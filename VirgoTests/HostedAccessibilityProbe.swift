@@ -103,6 +103,45 @@ func hostedAccessibilityLabels<Content: View>(
     return dump
 }
 
+/// Presses the accessibility element labeled `targetLabel` inside a hosted
+/// mount — same offscreen-window + enhanced-UI ritual as
+/// `hostedAccessibilityLabels`. Polls until the element materializes or the
+/// bounded deadline passes. Returns whether a labeled pressable element was
+/// found and accepted the press, so tests can assert hosted control actions.
+@MainActor
+func hostedPerformPress<Content: View>(
+    of content: Content,
+    viewport: CGSize,
+    targetLabel: String
+) -> (found: Bool, accepted: Bool) {
+    let hostingView = NSHostingView(rootView: AnyView(content))
+    hostingView.frame = CGRect(origin: .zero, size: viewport)
+    let window = NSWindow(
+        contentRect: CGRect(origin: .zero, size: viewport),
+        styleMask: [.borderless],
+        backing: .buffered,
+        defer: false
+    )
+    window.contentView = hostingView
+    window.orderBack(nil)
+    defer { window.orderOut(nil) }
+
+    let restoreEnhancedUI = setEnhancedUserInterface()
+    defer { restoreEnhancedUI() }
+
+    hostingView.layoutSubtreeIfNeeded()
+    hostingView.displayIfNeeded()
+
+    let deadline = Date().addingTimeInterval(2)
+    var outcome = (found: false, accepted: false)
+    repeat {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        hostingView.layoutSubtreeIfNeeded()
+        outcome = pressLabeledElement(roots: [hostingView, window], targetLabel: targetLabel)
+    } while !outcome.found && Date() < deadline
+    return outcome
+}
+
 /// Sets `AXEnhancedUserInterface` on this process's application element —
 /// SwiftUI materializes its accessibility subtree only for an enhanced-UI
 /// client (what VoiceOver sets). Same-process call, no TCC needed.
@@ -175,5 +214,47 @@ private func walkAccessibilityTree(roots: [Any]) -> HostedAccessibilityDump {
         queue.append(contentsOf: children)
     }
     return HostedAccessibilityDump(labels: labels, nodeKinds: nodeKinds)
+}
+
+/// Presses `object` through the informal `accessibilityPerformPress` member
+/// via IMP dispatch — `NSObject.perform` cannot transport the Bool return and
+/// Swift protocol casts cannot duck-type an unadopted @objc protocol.
+private func performAccessibilityPress(_ object: NSObject) -> Bool {
+    typealias PressIMP = @convention(c) (NSObject, Selector) -> Bool
+    let imp = object.method(for: accessibilityPressSelector)
+    return unsafeBitCast(imp, to: PressIMP.self)(object, accessibilityPressSelector)
+}
+
+private let accessibilityPressSelector = NSSelectorFromString("accessibilityPerformPress")
+
+/// Breadth-first walk (same queue discipline as `walkAccessibilityTree`) that
+/// presses the first element whose label equals `targetLabel` and implements
+/// the informal press member. Returns (found, accepted).
+private func pressLabeledElement(
+    roots: [Any],
+    targetLabel: String
+) -> (found: Bool, accepted: Bool) {
+    var queue = roots
+    var visited = Set<ObjectIdentifier>()
+    var head = 0
+    while head < queue.count {
+        let element = queue[head]
+        head += 1
+        guard let object = element as? NSObject,
+              visited.insert(ObjectIdentifier(object)).inserted else { continue }
+        let label = performAXString(object, NSSelectorFromString("accessibilityLabel"))
+        if label == targetLabel, object.responds(to: accessibilityPressSelector) {
+            return (true, performAccessibilityPress(object))
+        }
+        var children = performAXList(object, NSSelectorFromString("accessibilityChildren")) ?? []
+        children += performAXList(
+            object, NSSelectorFromString("accessibilityChildrenInNavigationOrder")
+        ) ?? []
+        if let view = object as? NSView {
+            children += view.subviews
+        }
+        queue.append(contentsOf: children)
+    }
+    return (false, false)
 }
 #endif

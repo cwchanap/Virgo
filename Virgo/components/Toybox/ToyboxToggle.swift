@@ -12,20 +12,28 @@ struct ToyboxPillToggleStyle: ToggleStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let theme = ToyboxTheme.resolve(colorScheme)
-        return configuration.label
-            .font(ToyboxType.rubik(15, weight: .extraBold))
-            .foregroundStyle(configuration.isOn ? theme.selectedText : theme.ink)
-            .padding(.leading, hasLeadingIcon ? 14 : 18)
-            .padding(.trailing, 18)
-            .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.togglePillHeight)
-            .toyboxSlab(
-                fill: configuration.isOn ? theme.selectedFill : theme.card,
-                outlineColor: theme.outline,
-                outlineWidth: ToyboxMetrics.outlineWidth,
-                cornerRadius: ToyboxMetrics.togglePillRadius,
-                shadowOffset: ToyboxMetrics.noShadow
-            )
-            .opacity(isEnabled ? 1 : 0.45)
+        // A custom ToggleStyle owns its own interaction: the native Button
+        // wires the isOn flip for pointer click + keyboard/VoiceOver
+        // activation, and stays inert when the environment disables it.
+        return Button(action: { configuration.isOn.toggle() }, label: {
+            configuration.label
+                .font(ToyboxType.rubik(15, weight: .extraBold))
+                .foregroundStyle(configuration.isOn ? theme.selectedText : theme.ink)
+                .padding(.leading, hasLeadingIcon ? 14 : 18)
+                .padding(.trailing, 18)
+                .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.togglePillHeight)
+                .toyboxSlab(
+                    fill: configuration.isOn ? theme.selectedFill : theme.card,
+                    outlineColor: theme.outline,
+                    outlineWidth: ToyboxMetrics.outlineWidth,
+                    cornerRadius: ToyboxMetrics.togglePillRadius,
+                    shadowOffset: ToyboxMetrics.noShadow
+                )
+        })
+        .buttonStyle(.plain)
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+        .opacity(isEnabled ? 1 : 0.45)
     }
 }
 
