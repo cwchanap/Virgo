@@ -272,18 +272,22 @@ struct ToyboxListDetailGallerySection: View {
 // Direct section previews: the selected/unselected row comparisons plus the
 // always-split wide board and both narrow boards in one column.
 #Preview("List + Detail Section — Light") {
-    ToyboxListDetailGallerySection()
-        .padding(24)
-        .frame(width: 1280, height: 832)
-        .toyboxSurface()
-        .environment(\.colorScheme, .light)
+    ScrollView {
+        ToyboxListDetailGallerySection()
+    }
+    .padding(24)
+    .frame(width: 1280, height: 832)
+    .toyboxSurface()
+    .environment(\.colorScheme, .light)
 }
 
 #Preview("List + Detail Section — Dark") {
-    ToyboxListDetailGallerySection()
-        .padding(24)
-        .frame(width: 1280, height: 832)
-        .toyboxSurface()
-        .environment(\.colorScheme, .dark)
+    ScrollView {
+        ToyboxListDetailGallerySection()
+    }
+    .padding(24)
+    .frame(width: 1280, height: 832)
+    .toyboxSurface()
+    .environment(\.colorScheme, .dark)
 }
 #endif
