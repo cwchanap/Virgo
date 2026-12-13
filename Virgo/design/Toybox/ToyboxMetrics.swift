@@ -31,6 +31,12 @@ enum ToyboxMetrics {
     static let segmentHeight: CGFloat = 44
     static let segmentedInset: CGFloat = 4
     static let segmentedGap: CGFloat = 4
+    static let sliderTrackHeight: CGFloat = 18
+    static let sliderTrackRadius: CGFloat = 9
+    static let knobSide: CGFloat = 30
+    static let knobRadius: CGFloat = 15
+    static let togglePillHeight: CGFloat = 52
+    static let togglePillRadius: CGFloat = 26
     static let chipHeight: CGFloat = 32
     static let statTileHeight: CGFloat = 60
     static let virgoStickerHeight: CGFloat = 52
