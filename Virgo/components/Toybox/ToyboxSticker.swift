@@ -1,0 +1,237 @@
+// Virgo/components/Toybox/ToyboxSticker.swift
+import SwiftUI
+
+// MARK: - Sticker
+
+/// Decorative outlined sticker family from the mockups. Every sticker goes
+/// through `.toyboxSlab(...)` so border/shadow geometry is never duplicated.
+///
+/// Tilt rule: ONLY decorative stickers tilt (1°–3°) — controls never tilt,
+/// and the combo-break state is deliberately flat (0° tilt, no shadow) to
+/// read as "dead" per the reference.
+struct ToyboxSticker: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private enum Kind: Equatable {
+        case virgoRegular
+        case virgoCompact
+        case celebration(String)
+        case bestScore(label: String, value: String)
+        case combo(count: Int, isBroken: Bool)
+    }
+
+    private struct Spec {
+        let height: CGFloat
+        let horizontalPadding: CGFloat
+        let cornerRadius: CGFloat
+        let shadowOffset: CGFloat
+        let rotationDegrees: Double
+    }
+
+    private let kind: Kind
+
+    private init(kind: Kind) {
+        self.kind = kind
+    }
+
+    // MARK: Constructors
+
+    /// Wordmark sticker; `compact` fits narrow headers.
+    static func virgo(compact: Bool = false) -> ToyboxSticker {
+        .init(kind: compact ? .virgoCompact : .virgoRegular)
+    }
+
+    /// e.g. "NEW HIGH SCORE!" — grape slab tilted +3°.
+    static func celebration(_ text: String) -> ToyboxSticker {
+        .init(kind: .celebration(text))
+    }
+
+    /// e.g. label "Best score" + value "128,450" — sun slab tilted -1.5°.
+    static func bestScore(label: String = "Best score", value: String) -> ToyboxSticker {
+        .init(kind: .bestScore(label: label, value: value))
+    }
+
+    /// Active combo tilts -3° with a shadow; the break state is flat (0°, none).
+    static func combo(count: Int, isBroken: Bool = false) -> ToyboxSticker {
+        .init(kind: .combo(count: count, isBroken: isBroken))
+    }
+
+    // MARK: Body
+
+    var body: some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        let spec = Self.spec(of: kind)
+        content
+            .foregroundStyle(Self.foreground(of: kind, theme: theme))
+            .padding(.horizontal, spec.horizontalPadding)
+            .frame(height: spec.height)
+            .toyboxSlab(
+                fill: Self.fill(of: kind, theme: theme),
+                outlineWidth: ToyboxMetrics.outlineWidth,
+                cornerRadius: spec.cornerRadius,
+                shadowOffset: spec.shadowOffset
+            )
+            .rotationEffect(.degrees(spec.rotationDegrees))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.accessibilityLabel(of: kind))
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch kind {
+        case .virgoRegular:
+            Text("VIRGO")
+                .font(ToyboxType.rubik(24, weight: .black))
+                .tracking(0.48)
+        case .virgoCompact:
+            Text("VIRGO")
+                .font(ToyboxType.rubik(20, weight: .black))
+                .tracking(0.40)
+        case .celebration(let text):
+            Text(text)
+                .font(ToyboxType.rubik(22, weight: .black))
+                .tracking(0.44)
+        case .bestScore(let label, let value):
+            HStack(spacing: 14) {
+                Text(label)
+                    .toyboxUppercaseLabel(ToyboxType.rubik(11, weight: .extraBold), tracking: 0.77)
+                Text(value)
+                    .font(ToyboxType.rubik(30, weight: .black))
+                    .monospacedDigit()
+            }
+        case .combo(let count, let isBroken):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(count)×")
+                    .font(ToyboxType.rubik(34, weight: .black))
+                    .monospacedDigit()
+                Text(isBroken ? "Combo break" : "Combo")
+                    .toyboxUppercaseLabel(ToyboxType.rubik(11, weight: .extraBold), tracking: 0.77)
+            }
+        }
+    }
+
+    // MARK: Per-variant resolution
+
+    private static func spec(of kind: Kind) -> Spec {
+        switch kind {
+        case .virgoRegular:
+            return Spec(
+                height: ToyboxMetrics.virgoStickerHeight,
+                horizontalPadding: 18,
+                cornerRadius: 16,
+                shadowOffset: ToyboxMetrics.smallShadow,
+                rotationDegrees: -3
+            )
+        case .virgoCompact:
+            return Spec(
+                height: 44,
+                horizontalPadding: 14,
+                cornerRadius: 14,
+                shadowOffset: ToyboxMetrics.smallShadow,
+                rotationDegrees: -3
+            )
+        case .celebration:
+            return Spec(
+                height: 52,
+                horizontalPadding: 19,
+                cornerRadius: 16,
+                shadowOffset: ToyboxMetrics.smallShadow,
+                rotationDegrees: 3
+            )
+        case .bestScore:
+            return Spec(
+                height: 54,
+                horizontalPadding: 18,
+                cornerRadius: 20,
+                shadowOffset: ToyboxMetrics.smallShadow,
+                rotationDegrees: -1.5
+            )
+        case .combo(_, let isBroken):
+            return Spec(
+                height: 68,
+                horizontalPadding: 16,
+                cornerRadius: 20,
+                // Combo break: 0° tilt and NO shadow per the reference.
+                shadowOffset: isBroken ? ToyboxMetrics.noShadow : ToyboxMetrics.smallShadow,
+                rotationDegrees: isBroken ? 0 : -3
+            )
+        }
+    }
+
+    private static func fill(of kind: Kind, theme: ToyboxTheme) -> Color {
+        switch kind {
+        case .virgoRegular, .virgoCompact, .bestScore:
+            return ToyboxCandy.sun.color
+        case .celebration, .combo(_, false):
+            return theme.progress
+        case .combo(_, true):
+            return theme.card
+        }
+    }
+
+    private static func foreground(of kind: Kind, theme: ToyboxTheme) -> Color {
+        switch kind {
+        case .combo(_, true):
+            return theme.ink
+        case .virgoRegular, .virgoCompact, .celebration, .bestScore, .combo(_, false):
+            return theme.textOnCandy
+        }
+    }
+
+    private static func accessibilityLabel(of kind: Kind) -> String {
+        switch kind {
+        case .virgoRegular, .virgoCompact:
+            return "VIRGO"
+        case .celebration(let text):
+            return text
+        case .bestScore(let label, let value):
+            return "\(label) \(value)"
+        case .combo(let count, let isBroken):
+            return isBroken ? "\(count)× Combo break" : "\(count)× Combo"
+        }
+    }
+}
+
+// MARK: - Judgment badge
+
+/// Toybox flat judgment badge driven strictly by the gameplay
+/// `TimingAccuracy` (no duplicate judgment enum): candy fill, NO outline,
+/// NO shadow, and the label always visible so color is never the sole cue.
+struct ToyboxJudgmentBadge: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private let accuracy: TimingAccuracy
+    private let detail: String?
+
+    init(accuracy: TimingAccuracy, detail: String? = nil) {
+        self.accuracy = accuracy
+        self.detail = detail
+    }
+
+    var body: some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        HStack(spacing: 8) {
+            Text(accuracy.toyboxLabel)
+                .font(ToyboxType.rubik(17, weight: .black))
+            if let detail {
+                Text(detail)
+                    .font(ToyboxType.rubik(13, weight: .bold))
+                    .monospacedDigit()
+            }
+        }
+        .foregroundStyle(theme.textOnCandy)
+        .padding(.horizontal, 16)
+        .frame(height: 44)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(accuracy.toyboxColor)
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(badgeAccessibilityLabel)
+    }
+
+    private var badgeAccessibilityLabel: String {
+        guard let detail else { return accuracy.toyboxLabel }
+        return "\(accuracy.toyboxLabel) \(detail)"
+    }
+}
