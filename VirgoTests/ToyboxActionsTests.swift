@@ -20,10 +20,10 @@ struct ToyboxActionsTests {
 #if os(macOS)
     // MARK: - Hosted press/disabled matrix (RenderRasterProbe is AppKit-backed)
 
-    /// Fixed canvas per variant: the button and the candy marker are siblings
-    /// in a real `HStack(spacing: 16)`, so the marker's laid-out position
-    /// depends on the button's measured size — any press-time change to the
-    /// button's width or height shifts the marker's pixels.
+    /// Fixed canvas per variant: the button, the mint marker and the sky
+    /// marker are siblings in a real top-anchored flow, so both markers'
+    /// laid-out positions depend on the button's measured size — a width
+    /// change moves the mint marker, a height change moves the sky marker.
     private static let pressCanvasSize = CGSize(width: 320, height: 88)
     private static let markerSide: CGFloat = 16
 
@@ -86,15 +86,20 @@ struct ToyboxActionsTests {
         let pressed = try rasterizePressCanvas(make(true, false))
         let disabled = try rasterizePressCanvas(make(false, true))
 
-        // The marker is the only mint ink; its resting bounding rect anchors
-        // both the button columns and the must-not-change region. The 8pt pad
-        // absorbs antialiasing so only a marker MOVE can trip the check.
-        let marker = try #require(
-            Self.markerBounds(of: resting),
-            "\(name): marker swatch not found in resting render"
+        // The mint marker is the only mint ink and trails the button, so it
+        // anchors the button columns and detects WIDTH reflow; the sky marker
+        // is the only sky ink and hangs under the HStack, detecting HEIGHT
+        // reflow (centered layouts would hide height-only reflow). Both must
+        // keep their exact bounding rect AND their pixels.
+        let restingMint = try #require(
+            Self.markerBounds(of: resting, matching: Self.isMarkerMint),
+            "\(name): mint marker swatch not found in resting render"
         )
-        let markerRegion = marker.insetBy(dx: -8, dy: -8)
-        let buttonColumns = 0..<Int(marker.minX)
+        let restingSky = try #require(
+            Self.markerBounds(of: resting, matching: Self.isMarkerSky),
+            "\(name): sky marker swatch not found in resting render"
+        )
+        let buttonColumns = 0..<Int(restingMint.minX)
         #expect(
             differingFraction(pressed, resting, columns: buttonColumns) > 0.005,
             "\(name): pressed render must differ from resting"
@@ -103,14 +108,25 @@ struct ToyboxActionsTests {
             differingFraction(disabled, resting, columns: buttonColumns) > 0.005,
             "\(name): disabled render must differ from resting"
         )
-        #expect(
-            regionIdentical(pressed, resting, region: markerRegion),
-            "\(name): sibling marker pixels changed on press — parent layout reflowed"
-        )
-        #expect(
-            regionIdentical(disabled, resting, region: markerRegion),
-            "\(name): sibling marker pixels changed when disabled — parent layout reflowed"
-        )
+        for (state, label) in [(pressed, "pressed"), (disabled, "disabled")] {
+            for (isMarker, restingRect, colorName) in [
+                (Self.isMarkerMint, restingMint, "mint"),
+                (Self.isMarkerSky, restingSky, "sky")
+            ] {
+                let rect = try #require(
+                    Self.markerBounds(of: state, matching: isMarker),
+                    "\(name): \(colorName) marker swatch not found in \(label) render"
+                )
+                #expect(
+                    rect == restingRect,
+                    "\(name): \(colorName) marker rect moved in \(label) render — parent layout reflowed"
+                )
+                #expect(
+                    regionIdentical(state, resting, region: restingRect),
+                    "\(name): \(colorName) marker pixels changed in \(label) render — parent layout reflowed"
+                )
+            }
+        }
     }
 
     @MainActor
@@ -123,30 +139,40 @@ struct ToyboxActionsTests {
     }
 
     private func pressCanvas<Sample: View>(@ViewBuilder button: () -> Sample) -> some View {
-        // Real sibling flow: the marker trails the button by exactly the 16pt
-        // spacing and centers in the shared height, so reflow in EITHER axis
-        // relocates the marker's pixels. The 16pt gap also keeps the resting
-        // 4pt hard shadow clear of the asserted marker region.
-        HStack(spacing: 16) {
-            button()
+        // Top-leading anchored sibling flow: the mint marker trails the button
+        // by exactly the 16pt spacing (width reflow relocates it) and the sky
+        // marker sits directly under the HStack (height reflow relocates it) —
+        // centering would let a height-only reflow split evenly above/below
+        // and go invisible. The 16pt gap also keeps the resting 4pt hard
+        // shadow clear of the asserted mint marker region.
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 16) {
+                button()
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(ToyboxCandy.mint.color)
+                    .frame(width: Self.markerSide, height: Self.markerSide)
+            }
             RoundedRectangle(cornerRadius: 4)
-                .fill(ToyboxCandy.mint.color)
+                .fill(Color(hex: 0x6BB2FF))
                 .frame(width: Self.markerSide, height: Self.markerSide)
         }
         .frame(
             width: Self.pressCanvasSize.width,
             height: Self.pressCanvasSize.height,
-            alignment: .center
+            alignment: .topLeading
         )
         .background(Color(hex: 0xFFFFFF))
     }
 
-    /// Bounding rect of the mint marker swatch — the only mint ink in the canvas.
-    private static func markerBounds(of bitmap: RasterBitmap) -> CGRect? {
+    /// Bounding rect of the marker swatch pixels matching `isMarker`.
+    private static func markerBounds(
+        of bitmap: RasterBitmap,
+        matching isMarker: (RasterPixel) -> Bool
+    ) -> CGRect? {
         var minX = bitmap.width, minY = bitmap.height
         var maxX = -1, maxY = -1
         for y in 0..<bitmap.height {
-            for x in 0..<bitmap.width where isMarkerMint(bitmap.pixel(at: y * bitmap.width + x)) {
+            for x in 0..<bitmap.width where isMarker(bitmap.pixel(at: y * bitmap.width + x)) {
                 minX = min(minX, x)
                 maxX = max(maxX, x)
                 minY = min(minY, y)
@@ -163,6 +189,14 @@ struct ToyboxActionsTests {
         abs(Int(pixel.red) - 0x35) <= 40
             && abs(Int(pixel.green) - 0xD6) <= 40
             && abs(Int(pixel.blue) - 0xAE) <= 40
+    }
+
+    /// Sky marker (#6BB2FF). The blue floor (>= 215) keeps this predicate
+    /// disjoint from the mint one, so no pixel can match both swatches.
+    private static func isMarkerSky(_ pixel: RasterPixel) -> Bool {
+        abs(Int(pixel.red) - 0x6B) <= 40
+            && abs(Int(pixel.green) - 0xB2) <= 40
+            && abs(Int(pixel.blue) - 0xFF) <= 40
     }
 
 #if DEBUG
