@@ -20,7 +20,9 @@ struct ToyboxInkPillButtonStyle: ButtonStyle {
             .font(ToyboxType.button)
             .foregroundStyle(theme.selectedText)
             .padding(.horizontal, 20)
-            .frame(minHeight: ToyboxMetrics.pillHeight)
+            // minWidth guarantees a >= 44x44 actionable area even for an
+            // iconless one-glyph label.
+            .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.pillHeight)
             .toyboxSlab(
                 fill: theme.selectedFill,
                 outlineColor: theme.outline,
@@ -94,7 +96,7 @@ struct ToyboxOutlineButtonStyle: ButtonStyle {
             .font(compact ? ToyboxType.rubik(14, weight: .extraBold) : ToyboxType.button)
             .foregroundStyle(theme.ink)
             .padding(.horizontal, 20)
-            .frame(minHeight: resolved)
+            .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: resolved)
             .toyboxSlab(
                 fill: chipPressed ? theme.neutralChip : theme.card,
                 outlineColor: theme.outline,
@@ -245,7 +247,7 @@ struct ToyboxDestructiveButtonStyle: ButtonStyle {
             .underline()
             .foregroundStyle(theme.ink)
             .padding(.horizontal, 6)
-            .frame(minHeight: ToyboxMetrics.minTouchTarget)
+            .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.minTouchTarget)
             .contentShape(Rectangle())
             .opacity(isEnabled ? (pressed ? 0.65 : 1) : 0.45)
     }

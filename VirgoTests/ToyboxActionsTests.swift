@@ -20,12 +20,29 @@ struct ToyboxActionsTests {
 #if os(macOS)
     // MARK: - Hosted press/disabled matrix (RenderRasterProbe is AppKit-backed)
 
-    /// Fixed canvas per variant: the button sits top-leading, the candy marker
-    /// is pinned at a fixed offset far right of every button footprint. Any
-    /// parent-layout reflow between states moves the marker pixels.
+    /// Fixed canvas per variant: the button and the candy marker are siblings
+    /// in a real `HStack(spacing: 16)`, so the marker's laid-out position
+    /// depends on the button's measured size — any press-time change to the
+    /// button's width or height shifts the marker's pixels.
     private static let pressCanvasSize = CGSize(width: 320, height: 88)
-    /// Columns right of this bound contain only background + the pinned marker.
-    private static let reflowSafeColumn = 200
+    private static let markerSide: CGFloat = 16
+
+    @MainActor
+    @Test("pill/outline/destructive buttons keep a 44pt minimum width for tiny labels")
+    func buttonsEnforceMinimumTouchWidth() {
+        for button in [
+            AnyView(ToyboxInkPillButton("") {}),
+            AnyView(ToyboxOutlineButton("") {}),
+            AnyView(ToyboxDestructiveButton("", systemImage: nil) {})
+        ] {
+            let host = NSHostingView(rootView: button)
+            host.layoutSubtreeIfNeeded()
+            #expect(
+                host.fittingSize.width >= ToyboxMetrics.minTouchTarget,
+                "tiny-label button laid out at \(host.fittingSize.width)pt — under the 44pt touch width"
+            )
+        }
+    }
 
     @MainActor
     @Test("press and disabled states differ from resting without sibling reflow")
@@ -69,7 +86,15 @@ struct ToyboxActionsTests {
         let pressed = try rasterizePressCanvas(make(true, false))
         let disabled = try rasterizePressCanvas(make(false, true))
 
-        let buttonColumns = 0..<Self.reflowSafeColumn
+        // The marker is the only mint ink; its resting bounding rect anchors
+        // both the button columns and the must-not-change region. The 8pt pad
+        // absorbs antialiasing so only a marker MOVE can trip the check.
+        let marker = try #require(
+            Self.markerBounds(of: resting),
+            "\(name): marker swatch not found in resting render"
+        )
+        let markerRegion = marker.insetBy(dx: -8, dy: -8)
+        let buttonColumns = 0..<Int(marker.minX)
         #expect(
             differingFraction(pressed, resting, columns: buttonColumns) > 0.005,
             "\(name): pressed render must differ from resting"
@@ -79,11 +104,11 @@ struct ToyboxActionsTests {
             "\(name): disabled render must differ from resting"
         )
         #expect(
-            regionIdentical(pressed, resting, fromColumn: Self.reflowSafeColumn),
+            regionIdentical(pressed, resting, region: markerRegion),
             "\(name): sibling marker pixels changed on press — parent layout reflowed"
         )
         #expect(
-            regionIdentical(disabled, resting, fromColumn: Self.reflowSafeColumn),
+            regionIdentical(disabled, resting, region: markerRegion),
             "\(name): sibling marker pixels changed when disabled — parent layout reflowed"
         )
     }
@@ -98,27 +123,54 @@ struct ToyboxActionsTests {
     }
 
     private func pressCanvas<Sample: View>(@ViewBuilder button: () -> Sample) -> some View {
-        ZStack(alignment: .topLeading) {
+        // Real sibling flow: the marker trails the button by exactly the 16pt
+        // spacing and centers in the shared height, so reflow in EITHER axis
+        // relocates the marker's pixels. The 16pt gap also keeps the resting
+        // 4pt hard shadow clear of the asserted marker region.
+        HStack(spacing: 16) {
             button()
-                .padding(20)
             RoundedRectangle(cornerRadius: 4)
                 .fill(ToyboxCandy.mint.color)
-                .frame(width: 16, height: 16)
-                .padding(.leading, 260)
-                .padding(.top, 36)
+                .frame(width: Self.markerSide, height: Self.markerSide)
         }
         .frame(
             width: Self.pressCanvasSize.width,
             height: Self.pressCanvasSize.height,
-            alignment: .topLeading
+            alignment: .center
         )
         .background(Color(hex: 0xFFFFFF))
+    }
+
+    /// Bounding rect of the mint marker swatch — the only mint ink in the canvas.
+    private static func markerBounds(of bitmap: RasterBitmap) -> CGRect? {
+        var minX = bitmap.width, minY = bitmap.height
+        var maxX = -1, maxY = -1
+        for y in 0..<bitmap.height {
+            for x in 0..<bitmap.width where isMarkerMint(bitmap.pixel(at: y * bitmap.width + x)) {
+                minX = min(minX, x)
+                maxX = max(maxX, x)
+                minY = min(minY, y)
+                maxY = max(maxY, y)
+            }
+        }
+        guard maxX >= 0 else { return nil }
+        return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+    }
+
+    /// Wide tolerance covers rasterization color drift; nothing else in the
+    /// canvas comes near this hue.
+    private static func isMarkerMint(_ pixel: RasterPixel) -> Bool {
+        abs(Int(pixel.red) - 0x35) <= 40
+            && abs(Int(pixel.green) - 0xD6) <= 40
+            && abs(Int(pixel.blue) - 0xAE) <= 40
     }
 
 #if DEBUG
     // MARK: - Actions gallery (references the DEBUG-only gallery section)
 
-    private static let gallerySize = CGSize(width: 1280, height: 1400)
+    // Height keeps the same content headroom the 1400pt canvas had before the
+    // outer 20pt padding was added.
+    private static let gallerySize = CGSize(width: 1280, height: 1440)
 
     @MainActor
     @Test("actions gallery renders light and dark and writes labeled PNGs")
@@ -127,11 +179,13 @@ struct ToyboxActionsTests {
         let lightURL = directory.appendingPathComponent("actions-light.png")
         let darkURL = directory.appendingPathComponent("actions-dark.png")
 
-        // Expand to the full canvas so `.toyboxSurface()` paints ground over
+        // The outer 20pt padding gives the slab hard shadows clearance on all
+        // four sides; the infinite frame + `.toyboxSurface()` paints ground over
         // every pixel — otherwise the centered section leaves transparent bands
         // and the edge-clipping check would compare transparent to transparent.
         let light = try rasterizeHostedView(
             ToyboxActionsGallerySection()
+                .padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .toyboxSurface(),
             size: Self.gallerySize,
@@ -140,6 +194,7 @@ struct ToyboxActionsTests {
         )
         let dark = try rasterizeHostedView(
             ToyboxActionsGallerySection()
+                .padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .toyboxSurface(),
             size: Self.gallerySize,
@@ -147,16 +202,15 @@ struct ToyboxActionsTests {
             outputURL: darkURL
         )
 
-        // Nothing clips: the probe buffer is top-down, so the first and last
-        // rows are pure ground when content fits the canvas.
-        let groundPixel = light.pixel(at: 0)
-        let edgeRowCount = 8 * light.width
-        let edgeRows = (0..<edgeRowCount).map { light.pixel(at: $0) }
-            + (light.pixelCount - edgeRowCount..<light.pixelCount).map { light.pixel(at: $0) }
-        #expect(
-            edgeRows.allSatisfy { channelDelta($0, groundPixel) <= 12 },
-            "actions gallery content clipped at a canvas edge"
-        )
+        // Nothing clips: all four 1px border edges (top/bottom rows, left/right
+        // columns) are pure resolved ground in BOTH schemes when content fits.
+        for (bitmap, label) in [(light, "light"), (dark, "dark")] {
+            let groundPixel = bitmap.pixel(at: 0)
+            #expect(
+                Self.borderPixels(of: bitmap).allSatisfy { channelDelta($0, groundPixel) <= 12 },
+                "\(label) actions gallery content clipped at a canvas edge"
+            )
+        }
 
         let minimumInk = Int(Self.gallerySize.width * Self.gallerySize.height / 50)
         for (bitmap, label) in [(light, "light"), (dark, "dark")] {
@@ -170,6 +224,21 @@ struct ToyboxActionsTests {
             let data = try #require(try? Data(contentsOf: url), "missing PNG at \(url.path)")
             #expect(data.count > 8, "PNG at \(url.path) is empty")
         }
+    }
+
+    /// The four 1px canvas border edges: top and bottom rows, left and right columns.
+    private static func borderPixels(of bitmap: RasterBitmap) -> [RasterPixel] {
+        var pixels: [RasterPixel] = []
+        let lastRowIndex = (bitmap.height - 1) * bitmap.width
+        for x in 0..<bitmap.width {
+            pixels.append(bitmap.pixel(at: x))
+            pixels.append(bitmap.pixel(at: lastRowIndex + x))
+        }
+        for y in 0..<bitmap.height {
+            pixels.append(bitmap.pixel(at: y * bitmap.width))
+            pixels.append(bitmap.pixel(at: y * bitmap.width + bitmap.width - 1))
+        }
+        return pixels
     }
 
     /// Honors `TOYBOX_ARTIFACT_DIR` (xcodebuild forwards `TEST_RUNNER_`-prefixed
@@ -232,12 +301,14 @@ private func differingFraction(_ a: RasterBitmap, _ b: RasterBitmap, columns: Ra
     return Double(differing) / Double(total)
 }
 
-/// Whole-pixel identity of the region right of `fromColumn` (2-channel-unit
-/// tolerance for antialiasing jitter between two mounts of identical layout).
-private func regionIdentical(_ a: RasterBitmap, _ b: RasterBitmap, fromColumn: Int) -> Bool {
+/// Whole-pixel identity of `region` (2-channel-unit tolerance for antialiasing
+/// jitter between two mounts of identical layout).
+private func regionIdentical(_ a: RasterBitmap, _ b: RasterBitmap, region: CGRect) -> Bool {
     guard a.width == b.width, a.height == b.height else { return false }
-    for y in 0..<a.height {
-        for x in fromColumn..<a.width
+    let xRange = max(0, Int(region.minX))..<min(a.width, Int(region.maxX) + 1)
+    let yRange = max(0, Int(region.minY))..<min(a.height, Int(region.maxY) + 1)
+    for y in yRange {
+        for x in xRange
         where channelDelta(a.pixel(at: y * a.width + x), b.pixel(at: y * b.width + x)) > 2 {
             return false
         }
