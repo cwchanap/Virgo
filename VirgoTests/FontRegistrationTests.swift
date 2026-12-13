@@ -9,6 +9,26 @@ import AppKit
 #endif
 @testable import Virgo
 
+/// The app-bundle `Rubik-Variable.ttf`, mirroring `AppFonts.registerAll()`'s
+/// scan (Bundle.main first, then all loaded bundles for the XCTest host).
+private func bundledRubikURL() -> URL? {
+    if let url = Bundle.main.url(forResource: "Rubik-Variable", withExtension: "ttf") {
+        return url
+    }
+    for bundle in Bundle.allBundles {
+        if let url = bundle.url(forResource: "Rubik-Variable", withExtension: "ttf") {
+            return url
+        }
+    }
+    return nil
+}
+
+/// File path backing `font` (kCTFontURLAttribute), standardized so it can be
+/// compared against the bundled TTF's own path.
+private func fontBackingPath(of font: CTFont) -> String? {
+    (CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL)?.standardizedFileURL.path
+}
+
 @Suite("Font registration")
 struct FontRegistrationTests {
     private func fontExists(_ name: String) -> Bool {
@@ -19,20 +39,6 @@ struct FontRegistrationTests {
         #else
         return false
         #endif
-    }
-
-    /// The app-bundle `Rubik-Variable.ttf`, mirroring `AppFonts.registerAll()`'s
-    /// scan (Bundle.main first, then all loaded bundles for the XCTest host).
-    private func bundledRubikURL() -> URL? {
-        if let url = Bundle.main.url(forResource: "Rubik-Variable", withExtension: "ttf") {
-            return url
-        }
-        for bundle in Bundle.allBundles {
-            if let url = bundle.url(forResource: "Rubik-Variable", withExtension: "ttf") {
-                return url
-            }
-        }
-        return nil
     }
 
     @Test("registering bundled fonts makes the three families resolvable")
@@ -51,21 +57,15 @@ struct FontRegistrationTests {
         #expect(fontExists("Rubik"))
     }
 
-    @Test("Rubik-Variable.ttf is bundled and its wght axis spans 500...900")
-    func rubikVariableAxisSpansRequiredWeights() throws {
-        AppFonts.registerAll()
-
-        let url = try #require(bundledRubikURL(), "Rubik-Variable.ttf must ship in the app bundle")
-        #expect(url.lastPathComponent == "Rubik-Variable.ttf")
-
-        let font = CTFontCreateWithName("Rubik" as CFString, 64, nil)
-        let family = CTFontCopyFamilyName(font) as String
+    /// `descriptor` must be a Rubik face whose single variation axis is 'wght'
+    /// spanning all required weights.
+    private func assertWghtAxis(of descriptor: CTFontDescriptor) throws {
+        let family = CTFontDescriptorCopyAttribute(descriptor, kCTFontFamilyNameAttribute) as? String
         #expect(family == "Rubik")
-        // PostScript name of the variable font's default instance; observed as
-        // "Rubik-Light_Regular" (this Google Fonts build's default wght is 300).
-        #expect((CTFontCopyPostScriptName(font) as String).hasPrefix("Rubik"))
-
-        let axes = try #require(CTFontCopyVariationAxes(font) as? [[String: Any]])
+        let axes = try #require(
+            CTFontDescriptorCopyAttribute(descriptor, kCTFontVariationAxesAttribute) as? [[String: Any]],
+            "every bundled Rubik face must expose its variation axes"
+        )
         #expect(axes.count == 1, "Rubik must expose exactly one variation axis")
 
         let axis = try #require(axes.first)
@@ -76,6 +76,40 @@ struct FontRegistrationTests {
         let maxValue = (axis[kCTFontVariationAxisMaximumValueKey as String] as? NSNumber)?.doubleValue
         #expect(minValue ?? 0 <= 500, "wght axis must reach down to 500")
         #expect(maxValue ?? 0 >= 900, "wght axis must reach up to 900")
+    }
+
+    @Test("Rubik-Variable.ttf is bundled, parses to Rubik, and its wght axis spans 500...900")
+    func rubikVariableAxisSpansRequiredWeights() throws {
+        AppFonts.registerAll()
+
+        let url = try #require(bundledRubikURL(), "Rubik-Variable.ttf must ship in the app bundle")
+        #expect(url.lastPathComponent == "Rubik-Variable.ttf")
+
+        // Inspect the bundled file's OWN descriptors: resolving "Rubik" by
+        // name alone could be hijacked by a Rubik installed elsewhere on the
+        // system. A variable TTF materializes one descriptor per named
+        // instance (7 in this build); every face in the file must be Rubik
+        // with the single 'wght' axis.
+        let descriptors = try #require(
+            CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor],
+            "bundled Rubik-Variable.ttf must parse into font descriptors"
+        )
+        for descriptor in descriptors {
+            try assertWghtAxis(of: descriptor)
+        }
+
+        let font = CTFontCreateWithFontDescriptor(try #require(descriptors.first), 64, nil)
+        // PostScript name of the variable font's default instance; observed as
+        // "Rubik-Light_Regular" (this Google Fonts build's default wght is 300).
+        #expect((CTFontCopyPostScriptName(font) as String).hasPrefix("Rubik"))
+
+        // Tie the registered name lookup back to the bundled file: it must
+        // resolve to Rubik-Variable.ttf itself, not a same-named system font.
+        let registered = CTFontCreateWithName("Rubik" as CFString, 64, nil)
+        #expect(
+            fontBackingPath(of: registered) == url.standardizedFileURL.path,
+            "'Rubik' lookup must resolve to the bundled file, got \(fontBackingPath(of: registered) ?? "nil")"
+        )
     }
 }
 
@@ -125,9 +159,11 @@ struct RubikWeightRasterProbeTests {
         AppFonts.registerAll()
 
         // Confirmed Rubik with a 'wght' axis covering all probe weights, so a
-        // failure below can never be a silently substituted system font.
+        // failure below can never be a silently substituted system font: the
+        // name lookup must resolve to the bundled Rubik-Variable.ttf itself.
         let font = CTFontCreateWithName("Rubik" as CFString, 64, nil)
         #expect(CTFontCopyFamilyName(font) == "Rubik" as CFString)
+        #expect(fontBackingPath(of: font) == bundledRubikURL()?.standardizedFileURL.path)
 
         let weights: [Double] = [500, 700, 800, 900]
         var inkCounts: [Int] = []
