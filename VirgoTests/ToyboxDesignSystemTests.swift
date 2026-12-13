@@ -183,25 +183,38 @@ struct ToyboxDesignSystemTests {
     @MainActor
     @Test("native controls render per-view appearance, independent of runner mode")
     func hostedNativeControlAppearanceAgreement() throws {
-        let sample = nativeControlSample
-        let light = try rasterizeHostedView(sample, size: Self.probeSize, colorScheme: .light)
-        let dark = try rasterizeHostedView(sample, size: Self.probeSize, colorScheme: .dark)
+        let lightRecord = AppearanceProbeRecord()
+        let darkRecord = AppearanceProbeRecord()
+        let appAppearanceBefore = NSApp.appearance
+
+        let light = try rasterizeHostedView(
+            nativeControlSample(probe: HostedAppearanceProbe(record: lightRecord)),
+            size: Self.probeSize,
+            colorScheme: .light
+        )
+        let dark = try rasterizeHostedView(
+            nativeControlSample(probe: HostedAppearanceProbe(record: darkRecord)),
+            size: Self.probeSize,
+            colorScheme: .dark
+        )
+
+        // The sample's background is a FIXED neutral gray in both schemes, so the
+        // bitmap difference can only come from the AppKit-backed controls themselves
+        // switching .aqua -> .darkAqua inside rasterizeHostedView.
         #expect(differingPixelFraction(light, dark) > 0.05, "light and dark hosted renders must differ")
 
-        // Mirror the probe's hosting setup so effectiveAppearance is inspectable:
-        // per-view NSAppearance must win without any window or global NSApp state.
-        for (scheme, expected) in [(ColorScheme.light, NSAppearance.Name.aqua), (.dark, .darkAqua)] {
-            let root = AnyView(
-                sample.frame(width: Self.probeSize.width, height: Self.probeSize.height)
-                    .environment(\.colorScheme, scheme)
-            )
-            let hosting = NSHostingView(rootView: root)
-            hosting.appearance = NSAppearance(named: expected)
-            hosting.layoutSubtreeIfNeeded()
-            #expect(hosting.effectiveAppearance.name == expected)
-        }
+        // The probe sat INSIDE the hosted render: both the SwiftUI environment and
+        // the AppKit effective appearance must resolve per-view, never per-app.
+        #expect(lightRecord.colorScheme == .light)
+        #expect(lightRecord.bestMatch == .aqua)
+        #expect(darkRecord.colorScheme == .dark)
+        #expect(darkRecord.bestMatch == .darkAqua)
+        #expect(NSApp.appearance == appAppearanceBefore, "rasterizeHostedView must not mutate NSApp.appearance")
     }
 
+    // The gallery section type is #if DEBUG-only in the app target; guard the
+    // test so non-DEBUG test builds still compile.
+    #if DEBUG
     @MainActor
     @Test("gallery section renders light and dark and writes labeled PNGs")
     func galleryRendersLightAndDarkWithPNGArtifacts() throws {
@@ -213,14 +226,16 @@ struct ToyboxDesignSystemTests {
         let light = try rasterizeHostedView(section, size: Self.gallerySize, colorScheme: .light, outputURL: lightURL)
         let dark = try rasterizeHostedView(section, size: Self.gallerySize, colorScheme: .dark, outputURL: darkURL)
 
-        // Content must fit the canvas so nothing clips: the probe's buffer stores
-        // the visual bottom in its first rows, and the gallery's bottom margin is
-        // pure ground when nothing overflows the render height.
+        // Content must fit the canvas so nothing clips: the probe buffer is
+        // top-down, so the first rows are the visual top and the last rows the
+        // visual bottom — both margins are pure ground when nothing overflows.
         let groundPixel = light.pixel(at: 0)
-        let bottomRows = (0..<(8 * light.width)).map { light.pixel(at: $0) }
+        let edgeRowCount = 8 * light.width
+        let edgeRows = (0..<edgeRowCount).map { light.pixel(at: $0) }
+            + (light.pixelCount - edgeRowCount..<light.pixelCount).map { light.pixel(at: $0) }
         #expect(
-            bottomRows.allSatisfy { channelDelta($0, groundPixel) <= 12 },
-            "gallery content clipped at the bottom edge"
+            edgeRows.allSatisfy { channelDelta($0, groundPixel) <= 12 },
+            "gallery content clipped at a canvas edge"
         )
 
         let minimumInk = Int(Self.gallerySize.width * Self.gallerySize.height / 50)
@@ -238,6 +253,7 @@ struct ToyboxDesignSystemTests {
             #expect(Array(data.prefix(8)) == signature, "\(url.lastPathComponent) is not a PNG")
         }
     }
+    #endif // DEBUG
 
     @MainActor
     @Test("nil colorScheme and outputURL preserve the original hosted behavior")
@@ -251,17 +267,64 @@ struct ToyboxDesignSystemTests {
         #expect(closeTo(plain.pixel(at: centerIndex), red: 255, green: 107, blue: 74))
     }
 
+    @MainActor
+    @Test("slab rests inside its frame and presses into the shadow footprint without reflow")
+    func slabRestAndPressGeometry() throws {
+        let white = RasterPixel(red: 255, green: 255, blue: 255, alpha: 255)
+        let ink = RasterPixel(red: 23, green: 19, blue: 31, alpha: 255) // #17131F
+        let candy = RasterPixel(red: 255, green: 107, blue: 74, alpha: 255) // #FF6B4A
+        let resting = try rasterizeView(slabCanvas(isPressed: false), size: slabCanvasSize)
+        let pressed = try rasterizeView(slabCanvas(isPressed: true), size: slabCanvasSize)
+
+        // Centered 120×60 slab: layout origin (20, 20); the offset shadow extends
+        // the resting footprint to (20, 20)-(146, 86).
+        let restingFootprint = CGRect(x: 20, y: 20, width: 126, height: 66)
+        #expect(
+            outsideFootprintInk(resting, footprint: restingFootprint) == 0,
+            "resting slab inflated past 120×60 + shadow; canvas must stay white outside"
+        )
+        for point in [(143, 40), (143, 60), (60, 83), (100, 83)] {
+            expectPixel(resting, point.0, point.1, ink, "resting shadow ink on the offset edge")
+        }
+        expectPixel(resting, 60, 45, candy, "resting fill inside the resting origin")
+        expectPixel(resting, 21, 40, ink, "resting inset outline on the top-left border")
+        expectPixel(resting, 60, 21, ink, "resting inset outline on the top border")
+
+        // Pressed: the slab shifts by (6, 6) into the shadow footprint
+        // (26, 26)-(146, 86): shadow hidden, zero parent-layout reflow, and the
+        // old top-left corner returns to white.
+        let pressedFootprint = CGRect(x: 26, y: 26, width: 120, height: 60)
+        #expect(
+            outsideFootprintInk(pressed, footprint: pressedFootprint) == 0,
+            "pressed slab ink escaped origin + size + shadowOffset"
+        )
+        expectPixel(pressed, 130, 45, candy, "pressed fill shifted into the shadow footprint")
+        expectPixel(pressed, 144, 40, ink, "pressed outline lands on the resting shadow far edge")
+        expectPixel(pressed, 60, 84, ink, "pressed outline lands on the resting shadow far edge")
+        for point in [(21, 21), (60, 21)] {
+            expectPixel(pressed, point.0, point.1, white, "old top-left slab area returns to white")
+        }
+    }
+
     // MARK: - Helpers
 
-    /// Representative AppKit-backed native SwiftUI controls inside a Toybox surface.
-    private var nativeControlSample: some View {
-        VStack(spacing: 18) {
-            TextField("Song title", text: .constant("Thunder Beat"))
+    /// AppKit-backed native SwiftUI controls on a FIXED neutral background
+    /// (identical in both schemes) with the appearance probe embedded, so any
+    /// light/dark bitmap difference comes from the controls themselves.
+    private func nativeControlSample(probe: HostedAppearanceProbe) -> some View {
+        VStack(spacing: 16) {
             Toggle("Metronome", isOn: .constant(true))
-            Slider(value: .constant(0.5))
+                .toggleStyle(.switch)
+            TextField("Song title", text: .constant("Thunder Beat"))
+            Picker("Style", selection: .constant(1)) {
+                Text("Rock").tag(1)
+                Text("Jazz").tag(2)
+            }
         }
         .padding(24)
-        .toyboxSurface()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(hex: 0xECECEC))
+        .background(probe)
     }
 
     /// Honors `TOYBOX_ARTIFACT_DIR` (xcodebuild forwards `TEST_RUNNER_`-prefixed
@@ -298,3 +361,82 @@ struct ToyboxDesignSystemTests {
     }
     #endif
 }
+
+#if os(macOS)
+// MARK: - Hosted-render probe & pixel helpers (stateless; file-private by design)
+
+/// Records what SwiftUI's environment and AppKit's effective appearance were
+/// inside a hosted render — the probe writes during updateNSView, the test
+/// reads after rasterizing.
+private final class AppearanceProbeRecord {
+    var colorScheme: ColorScheme?
+    var bestMatch: NSAppearance.Name?
+}
+
+/// Test-only representable embedded in the hosted render itself: captures the
+/// SwiftUI `colorScheme` environment AND the AppKit appearance the hosting view
+/// actually resolved, so the test inspects the real render, not a mirror copy.
+private struct HostedAppearanceProbe: NSViewRepresentable {
+    let record: AppearanceProbeRecord
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        record.colorScheme = context.environment.colorScheme
+        record.bestMatch = nsView.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
+    }
+}
+
+/// The slab pixel-test subject: an explicit 120×60 slab centered in a fixed
+/// white canvas.
+private let slabCanvasSize = CGSize(width: 160, height: 100)
+
+private func slabCanvas(isPressed: Bool) -> some View {
+    Color.clear
+        .frame(width: 120, height: 60)
+        .toyboxSlab(
+            fill: Color(hex: 0xFF6B4A),
+            outlineColor: Color(hex: 0x17131F),
+            outlineWidth: 3,
+            cornerRadius: 12,
+            shadowOffset: 6,
+            isPressed: isPressed
+        )
+        .frame(width: slabCanvasSize.width, height: slabCanvasSize.height)
+        .background(Color(hex: 0xFFFFFF))
+}
+
+/// Samples a pixel at visual top-left coordinates; the probe buffer is
+/// top-down (row 0 is the visual top row).
+private func visualPixel(_ bitmap: RasterBitmap, x: Int, y: Int) -> RasterPixel {
+    bitmap.pixel(at: y * bitmap.width + x)
+}
+
+/// Counts non-white pixels whose visual coordinates fall outside `footprint`
+/// (plus a 2px antialiasing margin) — 0 proves the render stayed contained.
+private func outsideFootprintInk(_ bitmap: RasterBitmap, footprint: CGRect) -> Int {
+    let margin = 2
+    var count = 0
+    for y in 0..<bitmap.height {
+        for x in 0..<bitmap.width {
+            let inside = x >= Int(footprint.minX) - margin && x <= Int(footprint.maxX) + margin
+                && y >= Int(footprint.minY) - margin && y <= Int(footprint.maxY) + margin
+            let pixel = bitmap.pixel(at: y * bitmap.width + x)
+            let delta = abs(Int(pixel.red) - 255) + abs(Int(pixel.green) - 255) + abs(Int(pixel.blue) - 255)
+            if !inside, delta > 6 {
+                count += 1
+            }
+        }
+    }
+    return count
+}
+
+/// Asserts the visual-coordinate pixel matches `expected` within tolerance.
+private func expectPixel(_ bitmap: RasterBitmap, _ x: Int, _ y: Int, _ expected: RasterPixel, _ label: String) {
+    let pixel = visualPixel(bitmap, x: x, y: y)
+    let delta = abs(Int(pixel.red) - Int(expected.red))
+        + abs(Int(pixel.green) - Int(expected.green))
+        + abs(Int(pixel.blue) - Int(expected.blue))
+    #expect(delta <= 6, "\(label) at visual (\(x), \(y))")
+}
+#endif
