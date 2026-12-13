@@ -93,12 +93,15 @@ struct ToyboxDifficultyPads: View {
             Button {
                 onSelect(difficulty)
             } label: {
+                // 44×44 native interactive target INSIDE the label — the frame
+                // and content shape must belong to the button's label so the
+                // whole square is the tappable hit region (the 38pt visual pad
+                // sits centered).
                 presentPadLabel(difficulty, level: level, theme: theme)
+                    .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.minTouchTarget)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            // 44×44 native interactive target; the 38pt visual pad sits centered.
-            .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.minTouchTarget)
-            .contentShape(Rectangle())
             .accessibilityLabel(
                 level.map { "\(difficulty.rawValue), level \($0)" } ?? difficulty.rawValue
             )
