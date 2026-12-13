@@ -1,0 +1,61 @@
+// Virgo/components/Toybox/ToyboxStatTile.swift
+import SwiftUI
+
+/// Surface style for `ToyboxStatTile`.
+enum ToyboxStatTileSurface: Equatable {
+    /// Gameplay header tiles sitting directly on the ground.
+    case card
+    /// Tiles nested inside a results card.
+    case neutral
+}
+
+/// Toybox flat stat tile: NO outline, NO shadow — a leading-aligned
+/// uppercase label over a large tabular value.
+struct ToyboxStatTile: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private let label: String
+    private let value: String
+    private let surface: ToyboxStatTileSurface
+    private let minWidth: CGFloat
+
+    init(
+        label: String,
+        value: String,
+        surface: ToyboxStatTileSurface = .card,
+        minWidth: CGFloat = 92
+    ) {
+        self.label = label
+        self.value = value
+        self.surface = surface
+        self.minWidth = minWidth
+    }
+
+    var body: some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .toyboxUppercaseLabel(ToyboxType.statLabel, tracking: ToyboxType.statLabelTracking)
+                .foregroundStyle(theme.mutedText)
+            Text(value)
+                .font(ToyboxType.rubik(22, weight: .black))
+                .monospacedDigit()
+                .foregroundStyle(theme.ink)
+        }
+        .padding(.horizontal, 14)
+        .frame(minWidth: minWidth, minHeight: ToyboxMetrics.statTileHeight, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: ToyboxMetrics.statTileRadius)
+                .fill(fill(theme))
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label), \(value)")
+    }
+
+    private func fill(_ theme: ToyboxTheme) -> Color {
+        switch surface {
+        case .card: return theme.card
+        case .neutral: return theme.neutralChip
+        }
+    }
+}

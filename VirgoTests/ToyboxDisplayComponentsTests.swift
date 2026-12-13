@@ -1,0 +1,222 @@
+// VirgoTests/ToyboxDisplayComponentsTests.swift
+import SwiftUI
+import Testing
+@testable import Virgo
+
+@Suite("Toybox display components")
+struct ToyboxDisplayComponentsTests {
+    // MARK: - ToyboxProgressMath (pure, all platforms)
+
+    @Test("clamped pins NaN, negatives and overflow into [0, 1]")
+    func clampedBounds() {
+        #expect(ToyboxProgressMath.clamped(-0.5) == 0)
+        #expect(ToyboxProgressMath.clamped(0) == 0)
+        #expect(ToyboxProgressMath.clamped(0.456) == 0.456)
+        #expect(ToyboxProgressMath.clamped(1.0) == 1)
+        #expect(ToyboxProgressMath.clamped(1.5) == 1)
+        #expect(ToyboxProgressMath.clamped(Double.nan) == 0)
+        #expect(ToyboxProgressMath.clamped(-Double.infinity) == 0)
+        #expect(ToyboxProgressMath.clamped(Double.infinity) == 1)
+    }
+
+    @Test("percentage rounds the clamped value to whole percent")
+    func percentageRoundsClampedValue() {
+        #expect(ToyboxProgressMath.percentage(-0.5) == 0)
+        #expect(ToyboxProgressMath.percentage(0) == 0)
+        #expect(ToyboxProgressMath.percentage(0.456) == 46)
+        #expect(ToyboxProgressMath.percentage(1.0) == 100)
+        #expect(ToyboxProgressMath.percentage(1.5) == 100)
+        #expect(ToyboxProgressMath.percentage(Double.nan) == 0)
+    }
+
+    // MARK: - Judgment badge inputs (pure, all platforms)
+
+    @Test("all four judgments map to distinct colors with non-empty labels")
+    func judgmentColorsAndLabels() {
+        let accuracies: [TimingAccuracy] = [.perfect, .great, .good, .miss]
+        #expect(Set(accuracies.map { $0.toyboxColor }).count == 4, "judgment fills must be distinct")
+        for accuracy in accuracies {
+            #expect(!accuracy.toyboxLabel.isEmpty)
+        }
+    }
+
+#if os(macOS)
+    // MARK: - Hosted renders (RenderRasterProbe is AppKit-backed)
+
+    @MainActor
+    @Test("progress bar at 0, 0.5 and 1.0 renders distinct bitmaps")
+    func progressBarFillsGrow() throws {
+        let size = CGSize(width: 320, height: 60)
+        func bar(value: Double) -> some View {
+            ToyboxProgressBar(value: value, label: "Song progress")
+                .padding(8)
+                .frame(width: size.width, height: size.height)
+                .toyboxSurface()
+        }
+        let empty = try rasterizeHostedView(bar(value: 0.0), size: size, colorScheme: .light)
+        let mid = try rasterizeHostedView(bar(value: 0.5), size: size, colorScheme: .light)
+        let full = try rasterizeHostedView(bar(value: 1.0), size: size, colorScheme: .light)
+        #expect(differingPixelFraction(empty, mid) > 0.02, "grape bar must grow from 0 to 0.5")
+        #expect(differingPixelFraction(mid, full) > 0.02, "grape bar must grow from 0.5 to 1.0")
+        #expect(differingPixelFraction(empty, full) > 0.02, "empty and full bars must differ")
+    }
+
+    @MainActor
+    @Test("active combo and combo break stickers render distinct bitmaps")
+    func comboStickerStatesRenderDistinctBitmaps() throws {
+        let size = CGSize(width: 340, height: 130)
+        func canvas(_ sticker: some View) -> some View {
+            sticker
+                .padding(24) // shadow + tilt clearance
+                .frame(width: size.width, height: size.height)
+                .toyboxSurface()
+        }
+        let active = try rasterizeHostedView(
+            canvas(ToyboxSticker.combo(count: 32)),
+            size: size,
+            colorScheme: .light
+        )
+        let broken = try rasterizeHostedView(
+            canvas(ToyboxSticker.combo(count: 0, isBroken: true)),
+            size: size,
+            colorScheme: .light
+        )
+        #expect(differingPixelFraction(active, broken) > 0.02, "combo break must render differently")
+    }
+
+#if DEBUG
+    // MARK: - Display gallery (references the DEBUG-only gallery section)
+
+    private static let gallerySize = CGSize(width: 1280, height: 1200)
+
+    @MainActor
+    @Test("display gallery renders light and dark and writes labeled PNGs")
+    func displayGalleryRendersLightAndDarkWithPNGArtifacts() throws {
+        let directory = Self.artifactDirectory()
+        let lightURL = directory.appendingPathComponent("display-light.png")
+        let darkURL = directory.appendingPathComponent("display-dark.png")
+        let light = try Self.renderGallery(colorScheme: .light, outputURL: lightURL)
+        let dark = try Self.renderGallery(colorScheme: .dark, outputURL: darkURL)
+
+        let minimumInk = Int(Double(Self.gallerySize.width * Self.gallerySize.height) / 50)
+        for (bitmap, label) in [(light, "light"), (dark, "dark")] {
+            let groundPixel = bitmap.pixel(at: 0)
+            // Nothing clips: all four 1px border edges are pure resolved
+            // ground in BOTH schemes (outer padding clears tilted stickers).
+            #expect(
+                Self.borderPixels(of: bitmap).allSatisfy { channelDelta($0, groundPixel) <= 12 },
+                "\(label) display gallery content clipped at a canvas edge"
+            )
+            let ink = bitmap.count { channelDelta($0, groundPixel) > 12 }
+            #expect(ink > minimumInk, "\(label) render has no ink")
+        }
+        #expect(
+            differingPixelFraction(light, dark) > 0.05,
+            "display gallery light and dark renders must differ"
+        )
+
+        for url in [lightURL, darkURL] {
+            let data = try #require(try? Data(contentsOf: url), "missing PNG at \(url.path)")
+            #expect(data.count > 8, "PNG at \(url.path) is empty")
+        }
+    }
+
+    /// The gallery section with outer 24pt shadow/tilt clearance and an
+    /// infinite ground-filled frame, so edge checks compare ground to ground.
+    @MainActor
+    private static func renderGallery(
+        colorScheme: ColorScheme,
+        outputURL: URL
+    ) throws -> RasterBitmap {
+        try rasterizeHostedView(
+            ToyboxDisplayGallerySection()
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toyboxSurface(),
+            size: gallerySize,
+            colorScheme: colorScheme,
+            outputURL: outputURL
+        )
+    }
+
+    // MARK: - Hosted accessibility
+
+    @MainActor
+    @Test("hosted accessibility exposes sticker, badge, tile, bar and header labels")
+    func hostedAccessibilityExposesDisplayLabels() {
+        let viewport = CGSize(width: 1280, height: 1200)
+        let dump = hostedAccessibilityLabels(
+            of: ToyboxDisplayGallerySection().padding(24).toyboxSurface(),
+            viewport: viewport
+        )
+        let expected = [
+            "VIRGO",
+            "NEW HIGH SCORE!",
+            "Best score 128,450",
+            "32× Combo",
+            "0× Combo break",
+            "Score, 48,250",
+            "Accuracy, 94%",
+            "Timing, 88%",
+            "Max combo, 212×",
+            "Song progress",
+            "Pick a beat"
+        ]
+        for label in expected {
+            #expect(
+                dump.labels.contains(label),
+                "missing accessibility label “\(label)”; tree exposed: \(dump.nodeKinds)"
+            )
+        }
+        // Judgment badges combine label + detail; the judgment word leads.
+        for judgment in ["Perfect", "Great", "Good", "Miss"] {
+            #expect(
+                dump.labels.contains { $0.hasPrefix(judgment) },
+                "missing judgment label “\(judgment)”; tree exposed: \(dump.nodeKinds)"
+            )
+        }
+    }
+
+    /// The four 1px canvas border edges: top and bottom rows, left and right columns.
+    private static func borderPixels(of bitmap: RasterBitmap) -> [RasterPixel] {
+        var pixels: [RasterPixel] = []
+        let lastRowIndex = (bitmap.height - 1) * bitmap.width
+        for x in 0..<bitmap.width {
+            pixels.append(bitmap.pixel(at: x))
+            pixels.append(bitmap.pixel(at: lastRowIndex + x))
+        }
+        for y in 0..<bitmap.height {
+            pixels.append(bitmap.pixel(at: y * bitmap.width))
+            pixels.append(bitmap.pixel(at: y * bitmap.width + bitmap.width - 1))
+        }
+        return pixels
+    }
+
+    /// Honors `TOYBOX_ARTIFACT_DIR` (xcodebuild forwards `TEST_RUNNER_`-prefixed
+    /// env vars stripped of the prefix); falls back to a clean temp directory.
+    private static func artifactDirectory() -> URL {
+        if let custom = ProcessInfo.processInfo.environment["TOYBOX_ARTIFACT_DIR"], !custom.isEmpty {
+            return URL(fileURLWithPath: custom, isDirectory: true)
+        }
+        return FileManager.default.temporaryDirectory
+            .appendingPathComponent("toybox-artifacts", isDirectory: true)
+    }
+#endif // DEBUG
+#endif // os(macOS)
+}
+
+#if os(macOS)
+// MARK: - Pixel comparison helpers (file-private; shared shape with ToyboxSongPiecesTests)
+
+private func channelDelta(_ a: RasterPixel, _ b: RasterPixel) -> Int {
+    abs(Int(a.red) - Int(b.red))
+        + abs(Int(a.green) - Int(b.green))
+        + abs(Int(a.blue) - Int(b.blue))
+}
+
+private func differingPixelFraction(_ a: RasterBitmap, _ b: RasterBitmap) -> Double {
+    guard a.pixelCount == b.pixelCount, a.pixelCount > 0 else { return 1 }
+    let differing = (0..<a.pixelCount).filter { channelDelta(a.pixel(at: $0), b.pixel(at: $0)) > 24 }.count
+    return Double(differing) / Double(a.pixelCount)
+}
+#endif
