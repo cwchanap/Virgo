@@ -126,7 +126,7 @@ struct ToyboxDisplayGallerySection: View {
             .padding(ToyboxMetrics.defaultColumnSpacing)
     }
     .toyboxSurface()
-    .frame(width: 1100, height: 1000)
+    .frame(width: 1280, height: 1000)
     .environment(\.colorScheme, .light)
 }
 
@@ -136,7 +136,7 @@ struct ToyboxDisplayGallerySection: View {
             .padding(ToyboxMetrics.defaultColumnSpacing)
     }
     .toyboxSurface()
-    .frame(width: 1100, height: 1000)
+    .frame(width: 1280, height: 1000)
     .environment(\.colorScheme, .dark)
 }
 #endif
