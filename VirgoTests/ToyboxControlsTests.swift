@@ -1,0 +1,281 @@
+// VirgoTests/ToyboxControlsTests.swift
+import SwiftUI
+import Testing
+@testable import Virgo
+
+@Suite("Toybox controls — segmented control, slider, pill toggle")
+struct ToyboxControlsTests {
+    // MARK: - ToyboxSliderMath (pure unit tests, all platforms)
+
+    @Test("clamp handles bounds, NaN and infinities")
+    func clampBasics() {
+        let range = 0.0...100.0
+        #expect(ToyboxSliderMath.clamp(42, to: range) == 42)
+        #expect(ToyboxSliderMath.clamp(-5, to: range) == 0)
+        #expect(ToyboxSliderMath.clamp(150, to: range) == 100)
+        #expect(ToyboxSliderMath.clamp(Double.nan, to: range) == 0)
+        #expect(ToyboxSliderMath.clamp(-Double.infinity, to: range) == 0)
+        #expect(ToyboxSliderMath.clamp(Double.infinity, to: range) == 100)
+    }
+
+    @Test("stepped snaps to the nearest step anchored at the lower bound")
+    func steppedSnapping() {
+        // 127 is closest to 125; 140 is closest to 150.
+        #expect(ToyboxSliderMath.stepped(127, in: 25.0...150.0, step: 25) == 125)
+        #expect(ToyboxSliderMath.stepped(140, in: 25.0...150.0, step: 25) == 150)
+        #expect(ToyboxSliderMath.stepped(137, in: 25.0...150.0, step: 5) == 135)
+        // Clamp after step on both edges, and before stepping for out-of-range input.
+        #expect(ToyboxSliderMath.stepped(300, in: 25.0...150.0, step: 25) == 150)
+        #expect(ToyboxSliderMath.stepped(10, in: 25.0...150.0, step: 25) == 25)
+        // step nil / 0 / negative / NaN passes the clamped value through.
+        #expect(ToyboxSliderMath.stepped(63.7, in: 25.0...150.0, step: nil) == 63.7)
+        #expect(ToyboxSliderMath.stepped(63.7, in: 25.0...150.0, step: 0) == 63.7)
+        #expect(ToyboxSliderMath.stepped(63.7, in: 25.0...150.0, step: -5) == 63.7)
+        #expect(ToyboxSliderMath.stepped(63.7, in: 25.0...150.0, step: .infinity) == 63.7)
+        #expect(ToyboxSliderMath.stepped(Double.nan, in: 25.0...150.0, step: 25) == 25)
+    }
+
+    @Test("normalized maps bounds and clamps; degenerate range yields 0")
+    func normalizedBasics() {
+        #expect(ToyboxSliderMath.normalized(0, in: 0.0...100.0) == 0)
+        #expect(ToyboxSliderMath.normalized(50, in: 0.0...100.0) == 0.5)
+        #expect(ToyboxSliderMath.normalized(100, in: 0.0...100.0) == 1)
+        #expect(ToyboxSliderMath.normalized(-20, in: 0.0...100.0) == 0)
+        #expect(ToyboxSliderMath.normalized(120, in: 0.0...100.0) == 1)
+        #expect(ToyboxSliderMath.normalized(40, in: 20.0...60.0) == 0.5)
+        // Degenerate 5...5 must return 0, never NaN.
+        #expect(ToyboxSliderMath.normalized(5, in: 5.0...5.0) == 0)
+    }
+
+    @Test("value(forFraction:) maps fractions through the range and step")
+    func fractionMapping() {
+        #expect(ToyboxSliderMath.value(forFraction: 0, in: 0.0...100.0, step: nil) == 0)
+        #expect(ToyboxSliderMath.value(forFraction: 0.5, in: 0.0...100.0, step: nil) == 50)
+        #expect(ToyboxSliderMath.value(forFraction: 1, in: 0.0...100.0, step: nil) == 100)
+        // Fractions outside 0...1 clamp first.
+        #expect(ToyboxSliderMath.value(forFraction: -0.5, in: 0.0...100.0, step: nil) == 0)
+        #expect(ToyboxSliderMath.value(forFraction: 1.5, in: 0.0...100.0, step: nil) == 100)
+        #expect(ToyboxSliderMath.value(forFraction: 0.5, in: 25.0...75.0, step: nil) == 50)
+        // 0.6 of 0...100 = 60, snapped to the nearest 25-step = 50.
+        #expect(ToyboxSliderMath.value(forFraction: 0.6, in: 0.0...100.0, step: 25) == 50)
+    }
+
+    @Test("adjusted increments and decrements with clamping at bounds")
+    func adjustedStepping() {
+        // No step: a tenth of the range per adjustment.
+        #expect(ToyboxSliderMath.adjusted(0, direction: 1, in: 0.0...100.0, step: nil) == 10)
+        #expect(ToyboxSliderMath.adjusted(100, direction: -1, in: 0.0...100.0, step: nil) == 90)
+        #expect(ToyboxSliderMath.adjusted(0, direction: -1, in: 0.0...100.0, step: nil) == 0)
+        #expect(ToyboxSliderMath.adjusted(100, direction: 1, in: 0.0...100.0, step: nil) == 100)
+        // With a step.
+        #expect(ToyboxSliderMath.adjusted(50, direction: 1, in: 0.0...100.0, step: 25) == 75)
+        #expect(ToyboxSliderMath.adjusted(50, direction: -1, in: 0.0...100.0, step: 25) == 25)
+        #expect(ToyboxSliderMath.adjusted(90, direction: 1, in: 0.0...100.0, step: 25) == 100)
+    }
+
+#if os(macOS)
+    // MARK: - Hosted renders (RenderRasterProbe is AppKit-backed)
+
+    private static let controlCanvasSize = CGSize(width: 320, height: 80)
+
+    @MainActor
+    @Test("slider renders distinct bitmaps at min, mid and max — fill and knob move")
+    func sliderBitmapsMoveWithValue() throws {
+        func canvas(value: Double) -> some View {
+            ToyboxSlider(value: .constant(value), range: 0...100, label: "Example slider")
+                .frame(width: 240)
+                .frame(width: Self.controlCanvasSize.width, height: Self.controlCanvasSize.height)
+                .background(Color(hex: 0xFFFFFF))
+        }
+        let min = try rasterizeHostedView(canvas(value: 0), size: Self.controlCanvasSize, colorScheme: .light)
+        let mid = try rasterizeHostedView(canvas(value: 50), size: Self.controlCanvasSize, colorScheme: .light)
+        let max = try rasterizeHostedView(canvas(value: 100), size: Self.controlCanvasSize, colorScheme: .light)
+
+        #expect(differingPixelFraction(min, mid) > 0.005, "slider mid render must differ from min")
+        #expect(differingPixelFraction(mid, max) > 0.005, "slider max render must differ from mid")
+        #expect(differingPixelFraction(min, max) > 0.005, "slider max render must differ from min")
+
+        // Grape (#B79CFF) progress pixels grow monotonically with the value.
+        let minGrape = min.count(where: Self.isProgressFill)
+        let midGrape = mid.count(where: Self.isProgressFill)
+        let maxGrape = max.count(where: Self.isProgressFill)
+        #expect(minGrape < midGrape, "grape fill must grow from min (\(minGrape)) to mid (\(midGrape))")
+        #expect(midGrape < maxGrape, "grape fill must grow from mid (\(midGrape)) to max (\(maxGrape))")
+    }
+
+    @MainActor
+    @Test("toggle renders distinct bitmaps for off, on and disabled")
+    func toggleBitmapsDifferByState() throws {
+        func canvas(isOn: Bool, disabled: Bool) -> some View {
+            ToyboxToggle(
+                onLabel: "Click on",
+                offLabel: "Click off",
+                systemImage: "metronome",
+                isOn: .constant(isOn)
+            )
+            .disabled(disabled)
+            .frame(width: Self.controlCanvasSize.width, height: Self.controlCanvasSize.height)
+            .background(Color(hex: 0xFFFFFF))
+        }
+        let off = try rasterizeHostedView(
+            canvas(isOn: false, disabled: false),
+            size: Self.controlCanvasSize,
+            colorScheme: .light
+        )
+        let on = try rasterizeHostedView(
+            canvas(isOn: true, disabled: false),
+            size: Self.controlCanvasSize,
+            colorScheme: .light
+        )
+        let disabled = try rasterizeHostedView(
+            canvas(isOn: false, disabled: true),
+            size: Self.controlCanvasSize,
+            colorScheme: .light
+        )
+
+        #expect(differingPixelFraction(off, on) > 0.005, "toggle on render must differ from off")
+        #expect(differingPixelFraction(off, disabled) > 0.005, "disabled toggle render must differ from off")
+        #expect(differingPixelFraction(on, disabled) > 0.005, "disabled toggle render must differ from on")
+    }
+
+    /// Grape progress fill (#B79CFF) with rasterization tolerance.
+    private static func isProgressFill(_ pixel: RasterPixel) -> Bool {
+        abs(Int(pixel.red) - 0xB7) <= 40
+            && abs(Int(pixel.green) - 0x9C) <= 40
+            && abs(Int(pixel.blue) - 0xFF) <= 40
+    }
+
+#if DEBUG
+    // MARK: - Controls gallery (references the DEBUG-only gallery section)
+
+    private static let gallerySize = CGSize(width: 1280, height: 900)
+
+    @MainActor
+    @Test("controls gallery renders light and dark and writes labeled PNGs")
+    func controlsGalleryRendersLightAndDarkWithPNGArtifacts() throws {
+        let directory = Self.artifactDirectory()
+        let lightURL = directory.appendingPathComponent("controls-light.png")
+        let darkURL = directory.appendingPathComponent("controls-dark.png")
+
+        // The outer 20pt padding gives the slab hard shadows clearance on all
+        // four sides; the infinite frame + `.toyboxSurface()` paints ground over
+        // every pixel — otherwise the centered section leaves transparent bands
+        // and the edge-clipping check would compare transparent to transparent.
+        let light = try rasterizeHostedView(
+            ToyboxControlsGallerySection()
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toyboxSurface(),
+            size: Self.gallerySize,
+            colorScheme: .light,
+            outputURL: lightURL
+        )
+        let dark = try rasterizeHostedView(
+            ToyboxControlsGallerySection()
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toyboxSurface(),
+            size: Self.gallerySize,
+            colorScheme: .dark,
+            outputURL: darkURL
+        )
+
+        // Nothing clips: all four 1px border edges (top/bottom rows, left/right
+        // columns) are pure resolved ground in BOTH schemes when content fits.
+        for (bitmap, label) in [(light, "light"), (dark, "dark")] {
+            let groundPixel = bitmap.pixel(at: 0)
+            #expect(
+                borderPixels(of: bitmap).allSatisfy { channelDelta($0, groundPixel) <= 12 },
+                "\(label) controls gallery content clipped at a canvas edge"
+            )
+        }
+
+        let minimumInk = Int(Self.gallerySize.width * Self.gallerySize.height / 50)
+        for (bitmap, label) in [(light, "light"), (dark, "dark")] {
+            let background = bitmap.pixel(at: 0)
+            let ink = bitmap.count { channelDelta($0, background) > 12 }
+            #expect(ink > minimumInk, "\(label) render has no ink")
+        }
+        #expect(differingPixelFraction(light, dark) > 0.05, "controls gallery light and dark renders must differ")
+
+        for url in [lightURL, darkURL] {
+            let data = try #require(try? Data(contentsOf: url), "missing PNG at \(url.path)")
+            #expect(data.count > 8, "PNG at \(url.path) is empty")
+        }
+    }
+
+    /// Honors `TOYBOX_ARTIFACT_DIR` (xcodebuild forwards `TEST_RUNNER_`-prefixed
+    /// env vars stripped of the prefix); falls back to a clean temp directory.
+    private static func artifactDirectory() -> URL {
+        if let custom = ProcessInfo.processInfo.environment["TOYBOX_ARTIFACT_DIR"], !custom.isEmpty {
+            return URL(fileURLWithPath: custom, isDirectory: true)
+        }
+        return FileManager.default.temporaryDirectory
+            .appendingPathComponent("toybox-artifacts", isDirectory: true)
+    }
+#endif // DEBUG
+
+    // MARK: - Hosted accessibility
+
+    @MainActor
+    @Test("hosted accessibility tree exposes segment, slider and toggle labels")
+    func hostedAccessibilityExposesControlLabels() {
+        let viewport = CGSize(width: 640, height: 460)
+        let canvas = VStack(alignment: .leading, spacing: 16) {
+            ToyboxSegmentedControl(
+                selection: .constant("Downloaded"),
+                options: [
+                    ToyboxSegmentOption(value: "Downloaded", label: "Downloaded"),
+                    ToyboxSegmentOption(value: "Server", label: "Server")
+                ],
+                accessibilityLabel: "Chart source"
+            )
+            ToyboxSlider(value: .constant(60), range: 0...100, label: "Example slider")
+            ToyboxToggle(onLabel: "Click on", offLabel: "Click off", systemImage: "metronome", isOn: .constant(true))
+            ToyboxToggle(onLabel: "Click on", offLabel: "Click off", systemImage: "metronome", isOn: .constant(false))
+        }
+        .padding(24)
+        .frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
+        .toyboxSurface()
+
+        let dump = hostedAccessibilityLabels(of: canvas, viewport: viewport)
+        for label in ["Downloaded", "Server", "Example slider", "Click on", "Click off"] {
+            #expect(
+                dump.labels.contains(label),
+                "missing accessibility label “\(label)”; tree exposed: \(dump.nodeKinds)"
+            )
+        }
+    }
+#endif // os(macOS)
+}
+
+#if os(macOS)
+// MARK: - Pixel comparison helpers (file-private; shared shape with ToyboxActionsTests)
+
+private func channelDelta(_ a: RasterPixel, _ b: RasterPixel) -> Int {
+    abs(Int(a.red) - Int(b.red))
+        + abs(Int(a.green) - Int(b.green))
+        + abs(Int(a.blue) - Int(b.blue))
+}
+
+/// The four 1px canvas border edges: top and bottom rows, left and right columns.
+private func borderPixels(of bitmap: RasterBitmap) -> [RasterPixel] {
+    var pixels: [RasterPixel] = []
+    let lastRowIndex = (bitmap.height - 1) * bitmap.width
+    for x in 0..<bitmap.width {
+        pixels.append(bitmap.pixel(at: x))
+        pixels.append(bitmap.pixel(at: lastRowIndex + x))
+    }
+    for y in 0..<bitmap.height {
+        pixels.append(bitmap.pixel(at: y * bitmap.width))
+        pixels.append(bitmap.pixel(at: y * bitmap.width + bitmap.width - 1))
+    }
+    return pixels
+}
+
+private func differingPixelFraction(_ a: RasterBitmap, _ b: RasterBitmap) -> Double {
+    guard a.pixelCount == b.pixelCount, a.pixelCount > 0 else { return 1 }
+    let differing = (0..<a.pixelCount).filter { channelDelta(a.pixel(at: $0), b.pixel(at: $0)) > 24 }.count
+    return Double(differing) / Double(a.pixelCount)
+}
+#endif

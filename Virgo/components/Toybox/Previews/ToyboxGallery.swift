@@ -11,6 +11,7 @@ struct ToyboxGallery: View {
             VStack(spacing: ToyboxMetrics.defaultColumnSpacing) {
                 ToyboxFoundationsGallerySection()
                 ToyboxActionsGallerySection()
+                ToyboxControlsGallerySection()
             }
             .padding(ToyboxMetrics.defaultColumnSpacing)
         }
