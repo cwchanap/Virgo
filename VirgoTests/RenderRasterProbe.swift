@@ -65,16 +65,11 @@ struct RasterBitmap {
 /// `scale = 1` so pixel coordinates match SwiftUI points and a caller can sample a
 /// layout rect directly. Throws rather than returning an empty bitmap, so a renderer
 /// that produces nothing in this host fails loudly instead of reading as "no ink".
-@MainActor
-func rasterizeView<V: View>(_ view: V, size: CGSize) throws -> RasterBitmap {
-    let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
-    renderer.scale = 1
-    guard let cgImage = renderer.cgImage else {
-        throw RenderRasterProbeError.missingCGImage
-    }
-
-    let width = cgImage.width
-    let height = cgImage.height
+/// Draws `cgImage` into a flat premultiplied-RGBA buffer of `size` points.
+/// Shared by both probe paths; pixel coordinates stay point-aligned (scale 1).
+private func rasterBitmap(from cgImage: CGImage, size: CGSize) throws -> RasterBitmap {
+    let width = Int(size.width)
+    let height = Int(size.height)
     let bytesPerRow = width * RasterBitmap.bytesPerPixel
     var bytes = [UInt8](repeating: 0, count: height * bytesPerRow)
 
@@ -98,6 +93,20 @@ func rasterizeView<V: View>(_ view: V, size: CGSize) throws -> RasterBitmap {
     }
 
     return RasterBitmap(bytes: bytes, width: width, height: height)
+}
+
+@MainActor
+func rasterizeView<V: View>(_ view: V, size: CGSize) throws -> RasterBitmap {
+    let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
+    renderer.scale = 1
+    guard let cgImage = renderer.cgImage else {
+        throw RenderRasterProbeError.missingCGImage
+    }
+
+    return try rasterBitmap(
+        from: cgImage,
+        size: CGSize(width: cgImage.width, height: cgImage.height)
+    )
 }
 
 /// The first `NSScrollView` in a hosted hierarchy — the production scroll
@@ -123,12 +132,26 @@ func firstHostedScrollView(in view: NSView) -> NSScrollView? {
 func rasterizeHostedView<V: View>(
     _ view: V,
     size: CGSize,
-    scrollY: CGFloat = 0
+    scrollY: CGFloat = 0,
+    colorScheme: ColorScheme? = nil,
+    outputURL: URL? = nil
 ) throws -> RasterBitmap {
-    let hostingView = NSHostingView(
-        rootView: AnyView(view.frame(width: size.width, height: size.height))
-    )
+    let content: AnyView
+    if let colorScheme {
+        content = AnyView(
+            view.frame(width: size.width, height: size.height)
+                .environment(\.colorScheme, colorScheme)
+        )
+    } else {
+        content = AnyView(view.frame(width: size.width, height: size.height))
+    }
+    let hostingView = NSHostingView(rootView: content)
     hostingView.frame = CGRect(origin: .zero, size: size)
+    // Per-view appearance (never NSApp.appearance) so light/dark hosted renders
+    // are independent of the runner's OS mode.
+    if let colorScheme {
+        hostingView.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
+    }
     hostingView.layoutSubtreeIfNeeded()
     hostingView.displayIfNeeded()
     RunLoop.current.run(until: Date().addingTimeInterval(0.05))
@@ -142,34 +165,23 @@ func rasterizeHostedView<V: View>(
         throw RenderRasterProbeError.missingPixelBuffer
     }
     hostingView.cacheDisplay(in: hostingView.bounds, to: rep)
+
+    if let outputURL {
+        try FileManager.default.createDirectory(
+            at: outputURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        guard let pngData = rep.representation(using: .png, properties: [:]) else {
+            throw RenderRasterProbeError.missingPNGData
+        }
+        try pngData.write(to: outputURL)
+    }
+
     guard let cgImage = rep.cgImage else {
         throw RenderRasterProbeError.missingCGImage
     }
 
-    let width = Int(size.width)
-    let height = Int(size.height)
-    let bytesPerRow = width * RasterBitmap.bytesPerPixel
-    var bytes = [UInt8](repeating: 0, count: height * bytesPerRow)
-
-    try bytes.withUnsafeMutableBytes { buffer in
-        guard let baseAddress = buffer.baseAddress else {
-            throw RenderRasterProbeError.missingPixelBuffer
-        }
-        guard let context = CGContext(
-            data: baseAddress,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            throw RenderRasterProbeError.missingBitmapContext
-        }
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
-    }
-
-    return RasterBitmap(bytes: bytes, width: width, height: height)
+    return try rasterBitmap(from: cgImage, size: size)
 }
 
 /// Mounts `view` at `size`, scrolls its first `NSScrollView` to `scrollY`,

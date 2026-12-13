@@ -1,0 +1,58 @@
+// Virgo/design/Toybox/ToyboxMetrics.swift
+import CoreGraphics
+
+/// Exact Toybox shape/metric constants from the foundations mockup. Values are
+/// spec-pinned; do not tune them per component.
+enum ToyboxMetrics {
+    // MARK: Outlines
+
+    static let outlineWidth: CGFloat = 3
+    static let sliderTrackOutlineWidth: CGFloat = 2.5
+    static let previewBadgeOutlineWidth: CGFloat = 2.5
+    static let dashedOutlineWidth: CGFloat = 2
+
+    // MARK: Radii
+
+    static let cardRadius: CGFloat = 26
+    static let smallCardRadius: CGFloat = 22
+    static let pillRadius: CGFloat = 24
+    static let segmentedShellRadius: CGFloat = 28
+    static let segmentRadius: CGFloat = 22
+    static let chipRadius: CGFloat = 11
+    static let stickerRadius: CGFloat = 16
+    static let statTileRadius: CGFloat = 16
+    static let confirmCardRadius: CGFloat = 28
+    static let swatchRadius: CGFloat = 18
+
+    // MARK: Heights / sizes
+
+    static let minTouchTarget: CGFloat = 44
+    static let pillHeight: CGFloat = 48
+    static let segmentHeight: CGFloat = 44
+    static let segmentedInset: CGFloat = 4
+    static let segmentedGap: CGFloat = 4
+    static let chipHeight: CGFloat = 32
+    static let statTileHeight: CGFloat = 60
+    static let virgoStickerHeight: CGFloat = 52
+    static let difficultyPadSize: CGFloat = 38
+    static let drumRingOuter: CGFloat = 84
+    static let drumRingInner: CGFloat = 53
+    static let drumRingCompactOuter: CGFloat = 56
+    static let drumRingCompactInner: CGFloat = 35
+    static let confirmCardWidth: CGFloat = 440
+
+    // MARK: Hard shadow offsets (x == y, no blur — `shadow(radius:)` is never used)
+
+    static let cardShadow: CGFloat = 6
+    static let smallShadow: CGFloat = 4
+    static let sheetShadow: CGFloat = 10
+    static let confirmShadow: CGFloat = 8
+    static let knobShadow: CGFloat = 2
+    static let noShadow: CGFloat = 0
+
+    // MARK: Layout
+
+    static let splitBreakpoint: CGFloat = 800
+    static let defaultListWidth: CGFloat = 392
+    static let defaultColumnSpacing: CGFloat = 26
+}
