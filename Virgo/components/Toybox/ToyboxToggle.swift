@@ -12,9 +12,10 @@ struct ToyboxPillToggleStyle: ToggleStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let theme = ToyboxTheme.resolve(colorScheme)
-        // A custom ToggleStyle owns its own interaction: the native Button
-        // wires the isOn flip for pointer click + keyboard/VoiceOver
-        // activation, and stays inert when the environment disables it.
+        // The pill's visual face is a Button (pointer click + keyboard flip,
+        // inert when the environment disables it), but the accessibility face
+        // is replaced with a native Toggle so VoiceOver sees a real
+        // checkbox/switch role with a 0/1 value — never a plain button.
         return Button(action: { configuration.isOn.toggle() }, label: {
             configuration.label
                 .font(ToyboxType.rubik(15, weight: .extraBold))
@@ -31,8 +32,11 @@ struct ToyboxPillToggleStyle: ToggleStyle {
                 )
         })
         .buttonStyle(.plain)
-        .accessibilityValue(configuration.isOn ? "On" : "Off")
-        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) {
+                configuration.label
+            }
+        }
         .opacity(isEnabled ? 1 : 0.45)
     }
 }

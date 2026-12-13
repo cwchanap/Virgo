@@ -142,6 +142,97 @@ func hostedPerformPress<Content: View>(
     return outcome
 }
 
+/// Role/value readback for the accessibility node labeled `targetLabel`, so
+/// tests can assert native control semantics (e.g. a Toggle exposing a real
+/// checkbox/switch role with a 0/1 value).
+struct HostedAccessibilityNodeInfo {
+    let label: String
+    let role: String?
+    let value: String?
+}
+
+/// Mounts the content and finds the first element labeled `targetLabel`,
+/// reading its informal `accessibilityRole` / `accessibilityValue` — same
+/// offscreen-window + enhanced-UI + polling ritual as `hostedAccessibilityLabels`.
+@MainActor
+func hostedAccessibilityNode<Content: View>(
+    of content: Content,
+    viewport: CGSize,
+    targetLabel: String
+) -> HostedAccessibilityNodeInfo? {
+    let hostingView = NSHostingView(rootView: AnyView(content))
+    hostingView.frame = CGRect(origin: .zero, size: viewport)
+    let window = NSWindow(
+        contentRect: CGRect(origin: .zero, size: viewport),
+        styleMask: [.borderless],
+        backing: .buffered,
+        defer: false
+    )
+    window.contentView = hostingView
+    window.orderBack(nil)
+    defer { window.orderOut(nil) }
+
+    let restoreEnhancedUI = setEnhancedUserInterface()
+    defer { restoreEnhancedUI() }
+
+    hostingView.layoutSubtreeIfNeeded()
+    hostingView.displayIfNeeded()
+
+    let deadline = Date().addingTimeInterval(2)
+    var info: HostedAccessibilityNodeInfo?
+    repeat {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        hostingView.layoutSubtreeIfNeeded()
+        info = labeledNodeInfo(roots: [hostingView, window], targetLabel: targetLabel)
+    } while info == nil && Date() < deadline
+    return info
+}
+
+/// Breadth-first walk (same queue discipline as `walkAccessibilityTree`) that
+/// returns the first labeled node matching `targetLabel` with its role/value.
+private func labeledNodeInfo(
+    roots: [Any],
+    targetLabel: String
+) -> HostedAccessibilityNodeInfo? {
+    var queue = roots
+    var visited = Set<ObjectIdentifier>()
+    var head = 0
+    while head < queue.count {
+        let element = queue[head]
+        head += 1
+        guard let object = element as? NSObject,
+              visited.insert(ObjectIdentifier(object)).inserted else { continue }
+        let label = performAXString(object, NSSelectorFromString("accessibilityLabel"))
+        if label == targetLabel {
+            return HostedAccessibilityNodeInfo(
+                label: label ?? "",
+                role: performAXString(object, NSSelectorFromString("accessibilityRole")),
+                value: performAXValueString(object)
+            )
+        }
+        var children = performAXList(object, NSSelectorFromString("accessibilityChildren")) ?? []
+        children += performAXList(
+            object, NSSelectorFromString("accessibilityChildrenInNavigationOrder")
+        ) ?? []
+        if let view = object as? NSView {
+            children += view.subviews
+        }
+        queue.append(contentsOf: children)
+    }
+    return nil
+}
+
+/// `accessibilityValue` implementations return a String (SwiftUI nodes) or an
+/// NSNumber 0/1 (AppKit checkbox readback) — normalize both to text.
+private func performAXValueString(_ object: NSObject) -> String? {
+    let selector = NSSelectorFromString("accessibilityValue")
+    guard object.responds(to: selector) else { return nil }
+    let raw = object.perform(selector)?.takeUnretainedValue()
+    if let string = raw as? String { return string }
+    if let number = raw as? NSNumber { return number.stringValue }
+    return nil
+}
+
 /// Sets `AXEnhancedUserInterface` on this process's application element —
 /// SwiftUI materializes its accessibility subtree only for an enhanced-UI
 /// client (what VoiceOver sets). Same-process call, no TCC needed.

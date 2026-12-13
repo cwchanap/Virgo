@@ -31,6 +31,9 @@ struct ToyboxControlsTests {
         #expect(ToyboxSliderMath.stepped(37.5, in: 25.0...150.0, step: 25) == 50)
         // Step product over the upper bound re-clamps (round(10/6) * 6 == 12 > 10).
         #expect(ToyboxSliderMath.stepped(10, in: 0.0...10.0, step: 6) == 10)
+        // Step product overflowing to +infinity clamps onto the upper bound
+        // (2 * 1e308 exceeds max Double; the upper bound is 1.7e308).
+        #expect(ToyboxSliderMath.stepped(1.6e308, in: 0.0...1.7e308, step: 1e308) == 1.7e308)
         // Denormal-tiny step: 50/1e-309 overflows to +infinity; keep the clamped value.
         #expect(ToyboxSliderMath.stepped(50, in: 0.0...100.0, step: 1e-309) == 50)
         // step nil / 0 / negative / NaN passes the clamped value through.
@@ -224,36 +227,58 @@ struct ToyboxControlsTests {
     // MARK: - Hosted accessibility
 
     @MainActor
-    @Test("pill toggle action flips the binding when enabled and stays inert when disabled")
-    func toggleActionFlipsBindingOnlyWhenEnabled() {
+    @Test("pill toggle exposes native toggle role, 0/1 value; press flips only when enabled")
+    func toggleActionFlipsBindingOnlyWhenEnabled() throws {
         final class StateBox {
             var isOn = false
         }
         let box = StateBox()
         let viewport = CGSize(width: 320, height: 80)
-        func canvas(disabled: Bool) -> some View {
+        func canvas(disabled: Bool, isOn: Bool) -> some View {
             ToyboxToggle(
                 onLabel: "Click on",
                 offLabel: "Click off",
                 systemImage: "metronome",
-                isOn: Binding(get: { box.isOn }, set: { box.isOn = $0 })
+                isOn: Binding(get: { isOn }, set: { box.isOn = $0 })
             )
             .disabled(disabled)
             .frame(width: viewport.width, height: viewport.height)
         }
 
+        // The accessibility face is a native toggle: checkbox/switch role and
+        // a 0/1 value readback — never a plain button with manual traits.
+        for (isOn, expectedValue, label) in [(false, "0", "Click off"), (true, "1", "Click on")] {
+            let info = hostedAccessibilityNode(
+                of: canvas(disabled: false, isOn: isOn),
+                viewport: viewport,
+                targetLabel: label
+            )
+            let node = try #require(info, "no accessibility element labeled \"\(label)\"")
+            #expect(
+                node.role == "AXCheckBox" || node.role == "AXSwitch",
+                "toggle must expose a native toggle role; got \(node.role ?? "nil")"
+            )
+            #expect(node.value == expectedValue, "toggle value must read \(expectedValue); got \(node.value ?? "nil")")
+        }
+
         // Enabled: activation dispatches the toggle action and flips the binding.
+        box.isOn = false
         let enabled = hostedPerformPress(
-            of: canvas(disabled: false),
+            of: canvas(disabled: false, isOn: box.isOn),
             viewport: viewport,
             targetLabel: "Click off"
         )
         #expect(enabled.found, "no pressable accessibility element labeled “Click off”")
         #expect(box.isOn, "activating the enabled toggle must flip isOn")
 
-        // Disabled: the native Button stays inert even when activated.
+        // Disabled: still present in the tree, but the press stays inert.
         box.isOn = false
-        _ = hostedPerformPress(of: canvas(disabled: true), viewport: viewport, targetLabel: "Click off")
+        let disabled = hostedPerformPress(
+            of: canvas(disabled: true, isOn: box.isOn),
+            viewport: viewport,
+            targetLabel: "Click off"
+        )
+        #expect(disabled.found, "disabled toggle must remain in the accessibility tree")
         #expect(!box.isOn, "activating a disabled toggle must not flip isOn")
     }
 
