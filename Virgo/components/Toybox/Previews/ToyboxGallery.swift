@@ -8,8 +8,11 @@ import SwiftUI
 struct ToyboxGallery: View {
     var body: some View {
         ScrollView {
-            ToyboxFoundationsGallerySection()
-                .padding(ToyboxMetrics.defaultColumnSpacing)
+            VStack(spacing: ToyboxMetrics.defaultColumnSpacing) {
+                ToyboxFoundationsGallerySection()
+                ToyboxActionsGallerySection()
+            }
+            .padding(ToyboxMetrics.defaultColumnSpacing)
         }
         .toyboxSurface()
     }

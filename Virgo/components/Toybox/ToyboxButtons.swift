@@ -1,0 +1,298 @@
+// Virgo/components/Toybox/ToyboxButtons.swift
+import SwiftUI
+
+// MARK: - Ink Pill (primary action)
+
+/// Toybox primary "ink pill": selected ink fill, selected text, 3pt outline and
+/// a 4pt hard shadow the press consumes by shifting into its footprint. All
+/// slab geometry is owned by `.toyboxSlab(...)` — this style only picks values.
+struct ToyboxInkPillButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// Forces the pressed appearance without a real press (gallery/tests only).
+    var previewPressed: Bool = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        let pressed = (configuration.isPressed && isEnabled) || previewPressed
+        return configuration.label
+            .font(ToyboxType.button)
+            .foregroundStyle(theme.selectedText)
+            .padding(.horizontal, 20)
+            .frame(minHeight: ToyboxMetrics.pillHeight)
+            .toyboxSlab(
+                fill: theme.selectedFill,
+                outlineColor: theme.outline,
+                outlineWidth: ToyboxMetrics.outlineWidth,
+                cornerRadius: ToyboxMetrics.pillRadius,
+                shadowOffset: isEnabled ? ToyboxMetrics.smallShadow : ToyboxMetrics.noShadow,
+                isPressed: pressed
+            )
+            .opacity(isEnabled ? 1 : 0.45)
+    }
+}
+
+/// Convenience ink pill with the mockup's `HStack(spacing: 8)` icon/label pairing.
+struct ToyboxInkPillButton: View {
+    private let title: String
+    private let systemImage: String?
+    private let previewPressed: Bool
+    private let action: () -> Void
+
+    init(
+        _ title: String,
+        systemImage: String? = nil,
+        previewPressed: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.previewPressed = previewPressed
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ToyboxIconLabel(title: title, systemImage: systemImage, spacing: 8)
+        }
+        .buttonStyle(ToyboxInkPillButtonStyle(previewPressed: previewPressed))
+    }
+}
+
+// MARK: - Outline (secondary action)
+
+/// Toybox outline button: card fill, ink label, 3pt outline. Shadowed variants
+/// press by shifting into the shadow footprint; flat variants (the default,
+/// `shadowOffset: 0`) press by tinting `theme.neutralChip` — either way zero
+/// parent layout reflow.
+struct ToyboxOutlineButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// Clamped up to `ToyboxMetrics.minTouchTarget` by `resolvedMinHeight`.
+    var minHeight: CGFloat = ToyboxMetrics.pillHeight
+    /// Foundations default is flat; pass `ToyboxMetrics.smallShadow` for shadowed screens.
+    var shadowOffset: CGFloat = ToyboxMetrics.noShadow
+    var previewPressed: Bool = false
+
+    var resolvedMinHeight: CGFloat {
+        max(minHeight, ToyboxMetrics.minTouchTarget)
+    }
+
+    private var compact: Bool {
+        resolvedMinHeight <= ToyboxMetrics.minTouchTarget
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        let resolved = resolvedMinHeight
+        let pressed = (configuration.isPressed && isEnabled) || previewPressed
+        let shiftPressed = pressed && shadowOffset > 0
+        let chipPressed = pressed && shadowOffset == 0
+        return configuration.label
+            .font(compact ? ToyboxType.rubik(14, weight: .extraBold) : ToyboxType.button)
+            .foregroundStyle(theme.ink)
+            .padding(.horizontal, 20)
+            .frame(minHeight: resolved)
+            .toyboxSlab(
+                fill: chipPressed ? theme.neutralChip : theme.card,
+                outlineColor: theme.outline,
+                outlineWidth: ToyboxMetrics.outlineWidth,
+                cornerRadius: resolved / 2,
+                shadowOffset: shadowOffset,
+                isPressed: shiftPressed
+            )
+            .opacity(isEnabled ? 1 : 0.45)
+    }
+}
+
+/// Convenience outline button with the mockup's `HStack(spacing: 8)` pairing.
+struct ToyboxOutlineButton: View {
+    private let title: String
+    private let systemImage: String?
+    private let minHeight: CGFloat
+    private let shadowOffset: CGFloat
+    private let previewPressed: Bool
+    private let action: () -> Void
+
+    init(
+        _ title: String,
+        systemImage: String? = nil,
+        minHeight: CGFloat = ToyboxMetrics.pillHeight,
+        shadowOffset: CGFloat = ToyboxMetrics.noShadow,
+        previewPressed: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.minHeight = minHeight
+        self.shadowOffset = shadowOffset
+        self.previewPressed = previewPressed
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ToyboxIconLabel(title: title, systemImage: systemImage, spacing: 8)
+        }
+        .buttonStyle(
+            ToyboxOutlineButtonStyle(
+                minHeight: minHeight,
+                shadowOffset: shadowOffset,
+                previewPressed: previewPressed
+            )
+        )
+    }
+}
+
+// MARK: - Round icon
+
+/// Toybox round icon button: circular slab at least 44pt. `prominent` swaps to
+/// the selected ink fill (Pause-style primary round button).
+struct ToyboxRoundIconButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// Clamped up to `ToyboxMetrics.minTouchTarget` by `resolvedDiameter`.
+    var diameter: CGFloat = ToyboxMetrics.pillHeight
+    var prominent: Bool = false
+    var shadowOffset: CGFloat = ToyboxMetrics.noShadow
+    var previewPressed: Bool = false
+
+    var resolvedDiameter: CGFloat {
+        max(diameter, ToyboxMetrics.minTouchTarget)
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        let resolved = resolvedDiameter
+        let pressed = (configuration.isPressed && isEnabled) || previewPressed
+        let shiftPressed = pressed && shadowOffset > 0
+        let flatPressed = pressed && shadowOffset == 0
+        return configuration.label
+            .font(ToyboxType.button)
+            .foregroundStyle(prominent ? theme.selectedText : theme.ink)
+            .frame(width: resolved, height: resolved)
+            .toyboxSlab(
+                fill: prominent ? theme.selectedFill : (flatPressed ? theme.neutralChip : theme.card),
+                outlineColor: theme.outline,
+                outlineWidth: ToyboxMetrics.outlineWidth,
+                cornerRadius: resolved / 2,
+                shadowOffset: shadowOffset,
+                isPressed: shiftPressed
+            )
+            .opacity(isEnabled ? (flatPressed && prominent ? 0.85 : 1) : 0.45)
+    }
+}
+
+/// Convenience round icon button. The explicit `accessibilityLabel` is
+/// required — icon-only buttons must never reach VoiceOver unnamed.
+struct ToyboxRoundIconButton: View {
+    private let systemImage: String
+    private let accessibilityLabel: String
+    private let diameter: CGFloat
+    private let prominent: Bool
+    private let previewPressed: Bool
+    private let action: () -> Void
+
+    init(
+        systemImage: String,
+        accessibilityLabel: String,
+        diameter: CGFloat = ToyboxMetrics.pillHeight,
+        prominent: Bool = false,
+        previewPressed: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.systemImage = systemImage
+        self.accessibilityLabel = accessibilityLabel
+        self.diameter = diameter
+        self.prominent = prominent
+        self.previewPressed = previewPressed
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+        }
+        .buttonStyle(
+            ToyboxRoundIconButtonStyle(
+                diameter: diameter,
+                prominent: prominent,
+                previewPressed: previewPressed
+            )
+        )
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
+// MARK: - Destructive text (asks first)
+
+/// Toybox destructive action: plain underlined text — no slab, no fill, no
+/// shadow. Never performs deletion itself; the caller presents confirmation.
+struct ToyboxDestructiveButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    var previewPressed: Bool = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        let pressed = (configuration.isPressed && isEnabled) || previewPressed
+        return configuration.label
+            .font(ToyboxType.rubik(14, weight: .extraBold))
+            .underline()
+            .foregroundStyle(theme.ink)
+            .padding(.horizontal, 6)
+            .frame(minHeight: ToyboxMetrics.minTouchTarget)
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? (pressed ? 0.65 : 1) : 0.45)
+    }
+}
+
+/// Convenience destructive text button with a leading trash icon by default.
+struct ToyboxDestructiveButton: View {
+    private let title: String
+    private let systemImage: String?
+    private let previewPressed: Bool
+    private let action: () -> Void
+
+    init(
+        _ title: String,
+        systemImage: String? = "trash",
+        previewPressed: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.previewPressed = previewPressed
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ToyboxIconLabel(title: title, systemImage: systemImage, spacing: 6)
+        }
+        .buttonStyle(ToyboxDestructiveButtonStyle(previewPressed: previewPressed))
+    }
+}
+
+// MARK: - Shared icon/label pairing
+
+/// Icon + label pairing shared by the pill/outline/destructive convenience
+/// buttons so leading icons and titles align identically to the mockup rows.
+private struct ToyboxIconLabel: View {
+    let title: String
+    let systemImage: String?
+    let spacing: CGFloat
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            if let systemImage {
+                Image(systemName: systemImage)
+            }
+            Text(title)
+        }
+    }
+}
