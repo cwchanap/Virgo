@@ -174,19 +174,6 @@ struct ToyboxDesignSystemTests {
         #expect(actual == expected, "role \(role): #\(actualText) but expected #\(expectedText)")
     }
 
-    /// Every appearance signal must agree on the capture host: SwiftUI's
-    /// environment, the NSHostingView's explicit + effective appearance, and the
-    /// probe view's own effective appearance.
-    private func assertProbeAgreement(
-        _ record: AppearanceProbeRecord, scheme: ColorScheme, appearance: NSAppearance.Name
-    ) {
-        #expect(record.colorScheme == scheme)
-        #expect(record.rootIsHostingView, "probe must inspect the NSHostingView capture host itself")
-        #expect(record.rootAppearanceName == appearance, "capture host must carry the explicit appearance")
-        #expect(record.rootBestMatch == appearance)
-        #expect(record.nsViewBestMatch == appearance)
-    }
-
 #if os(macOS)
     // MARK: - Hosted rendering (macOS only; RenderRasterProbe is AppKit-backed)
 
@@ -378,6 +365,19 @@ struct ToyboxDesignSystemTests {
 
     private func closeTo(_ pixel: RasterPixel, red: UInt8, green: UInt8, blue: UInt8) -> Bool {
         channelDelta(pixel, RasterPixel(red: red, green: green, blue: blue, alpha: 255)) <= 6
+    }
+
+    /// Every appearance signal must agree on the capture host: SwiftUI's
+    /// environment, the NSHostingView's explicit + effective appearance, and the
+    /// probe view's own effective appearance.
+    private func assertProbeAgreement(
+        _ record: AppearanceProbeRecord, scheme: ColorScheme, appearance: NSAppearance.Name
+    ) {
+        #expect(record.colorScheme == scheme)
+        #expect(record.rootIsHostingView, "probe must inspect the NSHostingView capture host itself")
+        #expect(record.rootAppearanceName == appearance, "capture host must carry the explicit appearance")
+        #expect(record.rootBestMatch == appearance)
+        #expect(record.nsViewBestMatch == appearance)
     }
     #endif
 }
