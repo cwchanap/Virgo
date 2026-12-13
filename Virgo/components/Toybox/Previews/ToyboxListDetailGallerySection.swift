@@ -142,8 +142,12 @@ struct ToyboxListDetailGallerySection: View {
 
     private var splitSection: some View {
         sectionCard("Split board — wide canvas (1280pt reference)") {
-            ToyboxListDetailGalleryFixture.frame(selection: .constant("Thunder Beat"))
-                .frame(height: 320)
+            // Explicit 1280pt width in a horizontal scroll: the board is
+            // ALWAYS in .split mode, regardless of the section's container width.
+            ScrollView(.horizontal) {
+                ToyboxListDetailGalleryFixture.frame(selection: .constant("Thunder Beat"))
+                    .frame(width: 1280, height: 320)
+            }
         }
     }
 
@@ -263,5 +267,23 @@ struct ToyboxListDetailGallerySection: View {
     .frame(width: 520, height: 832)
     .toyboxSurface()
     .environment(\.colorScheme, .dark)
+}
+
+// Direct section previews: the selected/unselected row comparisons plus the
+// always-split wide board and both narrow boards in one column.
+#Preview("List + Detail Section — Light") {
+    ToyboxListDetailGallerySection()
+        .padding(24)
+        .frame(width: 1280, height: 832)
+        .toyboxSurface()
+        .environment(\.colorScheme, .light)
+}
+
+#Preview("List + Detail Section — Dark") {
+    ToyboxListDetailGallerySection()
+        .padding(24)
+        .frame(width: 1280, height: 832)
+        .toyboxSurface()
+        .environment(\.colorScheme, .dark)
 }
 #endif

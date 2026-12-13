@@ -72,6 +72,46 @@ struct ToyboxSelectableRow<Leading: View, Trailing: View>: View {
     }
 }
 
+extension ToyboxSelectableRow where Leading == EmptyView {
+    /// Row with only a trailing accessory — no leading badge.
+    init(
+        title: String,
+        subtitle: String? = nil,
+        isSelected: Bool,
+        onActivate: @escaping () -> Void,
+        @ViewBuilder trailing: () -> Trailing
+    ) {
+        self.init(
+            title: title,
+            subtitle: subtitle,
+            isSelected: isSelected,
+            onActivate: onActivate,
+            leading: { EmptyView() },
+            trailing: trailing
+        )
+    }
+}
+
+extension ToyboxSelectableRow where Trailing == EmptyView {
+    /// Row with only a leading badge — no trailing accessory.
+    init(
+        title: String,
+        subtitle: String? = nil,
+        isSelected: Bool,
+        onActivate: @escaping () -> Void,
+        @ViewBuilder leading: () -> Leading
+    ) {
+        self.init(
+            title: title,
+            subtitle: subtitle,
+            isSelected: isSelected,
+            onActivate: onActivate,
+            leading: leading,
+            trailing: { EmptyView() }
+        )
+    }
+}
+
 extension ToyboxSelectableRow where Leading == EmptyView, Trailing == EmptyView {
     /// Plain text row with no badges or accessories.
     init(

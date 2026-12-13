@@ -142,6 +142,80 @@ func hostedPerformPress<Content: View>(
     return outcome
 }
 
+/// A long-lived hosted mount: ONE `NSHostingView` in ONE offscreen `NSWindow`
+/// that stays alive across label walks, presses and resizes — for tests that
+/// must drive every transition on the same live host (the per-call helpers
+/// above each mount a fresh host). `close()` restores the window and the
+/// prior enhanced-UI value; wrap the session in `defer { session.close() }`.
+@MainActor
+final class HostedAccessibilitySession {
+    private let hostingView: NSHostingView<AnyView>
+    private let window: NSWindow
+    private let restoreEnhancedUI: () -> Void
+
+    init<Content: View>(of content: Content, viewport: CGSize) {
+        hostingView = NSHostingView(rootView: AnyView(content))
+        hostingView.frame = CGRect(origin: .zero, size: viewport)
+        window = NSWindow(
+            contentRect: CGRect(origin: .zero, size: viewport),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = hostingView
+        window.orderBack(nil)
+        restoreEnhancedUI = setEnhancedUserInterface()
+        hostingView.layoutSubtreeIfNeeded()
+        hostingView.displayIfNeeded()
+    }
+
+    /// Resizes the SAME live host (window content + hosting view) so SwiftUI
+    /// re-renders live at the new size; callers observe via `labels()`.
+    func resize(to size: CGSize) {
+        window.setContentSize(size)
+        hostingView.frame = CGRect(origin: .zero, size: size)
+    }
+
+    /// Walks the live accessibility tree until the label set survives one
+    /// full poll unchanged (or the bounded deadline passes) — the same
+    /// bounded-stability ritual as `hostedAccessibilityLabels(of:viewport:)`.
+    func labels() -> HostedAccessibilityDump {
+        let deadline = Date().addingTimeInterval(2)
+        var dump = walkAccessibilityTree(roots: [hostingView, window])
+        var previousLabels: [String] = []
+        while Date() < deadline, dump.labels.isEmpty || dump.labels != previousLabels {
+            previousLabels = dump.labels
+            pump()
+            dump = walkAccessibilityTree(roots: [hostingView, window])
+        }
+        return dump
+    }
+
+    /// Polls the live tree until the element labeled `targetLabel`
+    /// materializes, then presses it — same bounded ritual as
+    /// `hostedPerformPress(of:viewport:targetLabel:)`.
+    func press(targetLabel: String) -> (found: Bool, accepted: Bool) {
+        let deadline = Date().addingTimeInterval(2)
+        var outcome = (found: false, accepted: false)
+        repeat {
+            pump()
+            outcome = pressLabeledElement(roots: [hostingView, window], targetLabel: targetLabel)
+        } while !outcome.found && Date() < deadline
+        return outcome
+    }
+
+    /// Orders the window out and restores the prior enhanced-UI value.
+    func close() {
+        window.orderOut(nil)
+        restoreEnhancedUI()
+    }
+
+    private func pump() {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        hostingView.layoutSubtreeIfNeeded()
+    }
+}
+
 /// Role/value readback for the accessibility node labeled `targetLabel`, so
 /// tests can assert native control semantics (e.g. a Toggle exposing a real
 /// checkbox/switch role with a 0/1 value).

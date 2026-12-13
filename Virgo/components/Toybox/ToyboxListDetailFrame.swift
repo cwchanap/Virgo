@@ -71,7 +71,7 @@ struct ToyboxListDetailFrame<
         columnSpacing: CGFloat = ToyboxMetrics.defaultColumnSpacing,
         backLabel: String = "Back",
         initialShowsDetail: Bool = false,
-        list: @escaping (_ select: @escaping (Selection) -> Void) -> ListContent,
+        @ViewBuilder list: @escaping (_ select: @escaping (Selection) -> Void) -> ListContent,
         @ViewBuilder detail: @escaping (Selection) -> DetailContent,
         @ViewBuilder emptyDetail: @escaping () -> EmptyDetail
     ) {
