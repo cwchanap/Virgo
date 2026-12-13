@@ -34,6 +34,13 @@ struct ToyboxControlsTests {
         // Step product overflowing to +infinity clamps onto the upper bound
         // (2 * 1e308 exceeds max Double; the upper bound is 1.7e308).
         #expect(ToyboxSliderMath.stepped(1.6e308, in: 0.0...1.7e308, step: 1e308) == 1.7e308)
+        // Overflow-safe path: delta is finite (1.7e308), steps round to 2, and
+        // FMA resolves 2 * 1e308 + (-1e308) to 1e308 with no intermediate
+        // overflow — the pre-FMA code wrongly clamped this to 1.5e308.
+        #expect(ToyboxSliderMath.stepped(7e307, in: -1e308...1.5e308, step: 1e308) == 1e308)
+        // Delta itself overflows (1e308 - (-1e308) == 2e308 > maxDouble); the
+        // divide-each-side fallback yields steps == 2 -> 1e308 via FMA.
+        #expect(ToyboxSliderMath.stepped(1e308, in: -1e308...1.5e308, step: 1e308) == 1e308)
         // Denormal-tiny step: 50/1e-309 overflows to +infinity; keep the clamped value.
         #expect(ToyboxSliderMath.stepped(50, in: 0.0...100.0, step: 1e-309) == 50)
         // step nil / 0 / negative / NaN passes the clamped value through.
