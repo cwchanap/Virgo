@@ -1,0 +1,152 @@
+import SwiftUI
+
+// MARK: - Mode
+
+/// Pure list/detail presentation decision from the available width and the
+/// current detail-presentation flag. Geometry-driven only — never `UIDevice`
+/// or `horizontalSizeClass`.
+enum ToyboxListDetailMode: Equatable, Sendable {
+    case split
+    case list
+    case detail
+
+    /// `>= 800pt` always splits; below the breakpoint the `showsDetail` flag
+    /// decides between the bare list and the detail-with-Back layout.
+    static func mode(width: CGFloat, showsDetail: Bool) -> ToyboxListDetailMode {
+        if width >= ToyboxMetrics.splitBreakpoint { return .split }
+        return showsDetail ? .detail : .list
+    }
+}
+
+// MARK: - Transition
+
+/// The single production activation/Back state seam — `ToyboxListDetailFrame`
+/// AND its unit tests call these functions directly, so the presentation
+/// rules live in exactly one place.
+enum ToyboxListDetailTransition {
+    /// Selects `item` and opens the detail column. Activation ALWAYS opens
+    /// the detail, even when re-tapping the already-selected row.
+    static func activate<Selection>(
+        _ item: Selection,
+        selection: inout Selection?,
+        showsDetail: inout Bool
+    ) {
+        selection = item
+        showsDetail = true
+    }
+
+    /// Back dismisses the detail presentation ONLY — the selection is
+    /// preserved so widening back to split (or re-activating) restores it.
+    static func goBack(showsDetail: inout Bool) {
+        showsDetail = false
+    }
+}
+
+// MARK: - Frame
+
+/// Toybox list + detail container: a fixed-width list column beside the
+/// detail on wide canvases (`>= 800pt`), and a Back-button detail page on
+/// narrow ones. Deliberately NOT `NavigationStack`/`NavigationSplitView` —
+/// the caller owns `selection`, the frame owns only the `showsDetail`
+/// presentation flag, and resizing between wide and narrow never resets
+/// either value.
+struct ToyboxListDetailFrame<
+    Selection: Hashable,
+    ListContent: View,
+    DetailContent: View,
+    EmptyDetail: View
+>: View {
+    @Binding private var selection: Selection?
+    private let listWidth: CGFloat
+    private let columnSpacing: CGFloat
+    private let backLabel: String
+    @State private var showsDetail: Bool
+    private let listContent: (_ select: @escaping (Selection) -> Void) -> ListContent
+    @ViewBuilder private let detail: (Selection) -> DetailContent
+    @ViewBuilder private let emptyDetail: () -> EmptyDetail
+
+    init(
+        selection: Binding<Selection?>,
+        listWidth: CGFloat = ToyboxMetrics.defaultListWidth,
+        columnSpacing: CGFloat = ToyboxMetrics.defaultColumnSpacing,
+        backLabel: String = "Back",
+        initialShowsDetail: Bool = false,
+        list: @escaping (_ select: @escaping (Selection) -> Void) -> ListContent,
+        @ViewBuilder detail: @escaping (Selection) -> DetailContent,
+        @ViewBuilder emptyDetail: @escaping () -> EmptyDetail
+    ) {
+        _selection = selection
+        self.listWidth = listWidth
+        self.columnSpacing = columnSpacing
+        self.backLabel = backLabel
+        _showsDetail = State(initialValue: initialShowsDetail)
+        self.listContent = list
+        self.detail = detail
+        self.emptyDetail = emptyDetail
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            switch ToyboxListDetailMode.mode(width: proxy.size.width, showsDetail: showsDetail) {
+            case .split:
+                HStack(alignment: .top, spacing: columnSpacing) {
+                    listContent(activate)
+                        .frame(width: listWidth, alignment: .topLeading)
+                    detailColumn
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+            case .list:
+                listContent(activate)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            case .detail:
+                VStack(alignment: .leading, spacing: 14) {
+                    backHeader
+                    detailColumn
+                }
+            }
+        }
+    }
+
+    private var detailColumn: some View {
+        Group {
+            if let selected = selection {
+                detail(selected)
+            } else {
+                emptyDetail()
+            }
+        }
+    }
+
+    private var backHeader: some View {
+        HStack(spacing: 12) {
+            ToyboxRoundIconButton(
+                systemImage: "chevron.left",
+                accessibilityLabel: backLabel,
+                action: { goBack() }
+            )
+            Text(backLabel)
+                .font(ToyboxType.rubik(15, weight: .extraBold))
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// Local copies keep the shared transition's `inout` calls out of the
+    /// binding/state property wrappers.
+    private func activate(_ item: Selection) {
+        var nextSelection = selection
+        var nextShowsDetail = showsDetail
+        ToyboxListDetailTransition.activate(
+            item,
+            selection: &nextSelection,
+            showsDetail: &nextShowsDetail
+        )
+        selection = nextSelection
+        showsDetail = nextShowsDetail
+    }
+
+    private func goBack() {
+        var nextShowsDetail = showsDetail
+        ToyboxListDetailTransition.goBack(showsDetail: &nextShowsDetail)
+        showsDetail = nextShowsDetail
+    }
+}

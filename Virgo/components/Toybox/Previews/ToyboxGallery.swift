@@ -15,6 +15,7 @@ struct ToyboxGallery: View {
                 ToyboxFeedbackGallerySection()
                 ToyboxSongPiecesGallerySection()
                 ToyboxDisplayGallerySection()
+                ToyboxListDetailGallerySection()
             }
             .padding(ToyboxMetrics.defaultColumnSpacing)
         }
