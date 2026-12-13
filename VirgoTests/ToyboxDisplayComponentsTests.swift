@@ -62,6 +62,40 @@ struct ToyboxDisplayComponentsTests {
     }
 
     @MainActor
+    @Test("low progress fill stays inside the rounded track corners")
+    func lowProgressFillStaysInsideRoundedTrack() throws {
+        // 8pt padding on a 320x60 canvas: the regular track spans (8, 19)–(311, 40),
+        // so canvas pixel (0, 0) is known ground and each track corner sits exactly
+        // on a rounded corner (radius 11) of the bar.
+        let size = CGSize(width: 320, height: 60)
+        let bitmap = try rasterizeHostedView(
+            ToyboxProgressBar(value: 0.03, label: "Song progress")
+                .padding(8)
+                .frame(width: size.width, height: size.height)
+                .toyboxSurface(),
+            size: size,
+            colorScheme: .light
+        )
+        let ground = bitmap.pixel(at: 0)
+        #expect(
+            bitmap.count(where: isProgressFill) > 0,
+            "grape fill must be visible inside the track at 0.03"
+        )
+        // ZERO grape/non-background ink at the track frame's outer corners.
+        let corners = [
+            CGPoint(x: 8, y: 19), CGPoint(x: 311, y: 19),
+            CGPoint(x: 8, y: 40), CGPoint(x: 311, y: 40)
+        ]
+        for corner in corners {
+            let index = Int(corner.y) * bitmap.width + Int(corner.x)
+            #expect(
+                channelDelta(bitmap.pixel(at: index), ground) <= 12,
+                "progress ink bled outside the rounded corner at \(corner)"
+            )
+        }
+    }
+
+    @MainActor
     @Test("active combo and combo break stickers render distinct bitmaps")
     func comboStickerStatesRenderDistinctBitmaps() throws {
         let size = CGSize(width: 340, height: 130)
@@ -218,5 +252,12 @@ private func differingPixelFraction(_ a: RasterBitmap, _ b: RasterBitmap) -> Dou
     guard a.pixelCount == b.pixelCount, a.pixelCount > 0 else { return 1 }
     let differing = (0..<a.pixelCount).filter { channelDelta(a.pixel(at: $0), b.pixel(at: $0)) > 24 }.count
     return Double(differing) / Double(a.pixelCount)
+}
+
+/// Grape progress fill (#B79CFF) with rasterization tolerance.
+private func isProgressFill(_ pixel: RasterPixel) -> Bool {
+    abs(Int(pixel.red) - 0xB7) <= 40
+        && abs(Int(pixel.green) - 0x9C) <= 40
+        && abs(Int(pixel.blue) - 0xFF) <= 40
 }
 #endif

@@ -57,9 +57,12 @@ struct ToyboxProgressBar: View {
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: size.cornerRadius)
                     .fill(theme.card)
-                RoundedRectangle(cornerRadius: size.cornerRadius)
+                Rectangle()
                     .fill(theme.progress)
                     .frame(width: proxy.size.width * ToyboxProgressMath.clamped(value))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: size.cornerRadius))
+            .overlay {
                 RoundedRectangle(cornerRadius: size.cornerRadius)
                     .strokeBorder(theme.outline, lineWidth: size.outlineWidth)
             }

@@ -37,13 +37,16 @@ struct ToyboxStatTile: View {
             Text(label)
                 .toyboxUppercaseLabel(ToyboxType.statLabel, tracking: ToyboxType.statLabelTracking)
                 .foregroundStyle(theme.mutedText)
+                .lineLimit(1)
             Text(value)
                 .font(ToyboxType.rubik(22, weight: .black))
                 .monospacedDigit()
                 .foregroundStyle(theme.ink)
+                .lineLimit(1)
         }
         .padding(.horizontal, 14)
-        .frame(minWidth: minWidth, minHeight: ToyboxMetrics.statTileHeight, alignment: .leading)
+        .frame(minWidth: minWidth, alignment: .leading)
+        .frame(height: ToyboxMetrics.statTileHeight, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: ToyboxMetrics.statTileRadius)
                 .fill(fill(theme))
