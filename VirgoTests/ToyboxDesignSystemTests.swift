@@ -174,6 +174,19 @@ struct ToyboxDesignSystemTests {
         #expect(actual == expected, "role \(role): #\(actualText) but expected #\(expectedText)")
     }
 
+    /// Every appearance signal must agree on the capture host: SwiftUI's
+    /// environment, the NSHostingView's explicit + effective appearance, and the
+    /// probe view's own effective appearance.
+    private func assertProbeAgreement(
+        _ record: AppearanceProbeRecord, scheme: ColorScheme, appearance: NSAppearance.Name
+    ) {
+        #expect(record.colorScheme == scheme)
+        #expect(record.rootIsHostingView, "probe must inspect the NSHostingView capture host itself")
+        #expect(record.rootAppearanceName == appearance, "capture host must carry the explicit appearance")
+        #expect(record.rootBestMatch == appearance)
+        #expect(record.nsViewBestMatch == appearance)
+    }
+
 #if os(macOS)
     // MARK: - Hosted rendering (macOS only; RenderRasterProbe is AppKit-backed)
 
@@ -203,12 +216,13 @@ struct ToyboxDesignSystemTests {
         // switching .aqua -> .darkAqua inside rasterizeHostedView.
         #expect(differingPixelFraction(light, dark) > 0.05, "light and dark hosted renders must differ")
 
-        // The probe sat INSIDE the hosted render: both the SwiftUI environment and
-        // the AppKit effective appearance must resolve per-view, never per-app.
-        #expect(lightRecord.colorScheme == .light)
-        #expect(lightRecord.bestMatch == .aqua)
-        #expect(darkRecord.colorScheme == .dark)
-        #expect(darkRecord.bestMatch == .darkAqua)
+        // The probe sat INSIDE the hosted render and reported on the capture host
+        // itself: SwiftUI's environment, the NSHostingView's explicit appearance,
+        // its effective appearance, and the probe view's effective appearance must
+        // all agree per-view, never per-app — so the bitmap difference above is
+        // attributable to AppKit appearance propagation.
+        assertProbeAgreement(lightRecord, scheme: .light, appearance: .aqua)
+        assertProbeAgreement(darkRecord, scheme: .dark, appearance: .darkAqua)
         #expect(NSApp.appearance == appAppearanceBefore, "rasterizeHostedView must not mutate NSApp.appearance")
     }
 
@@ -259,12 +273,18 @@ struct ToyboxDesignSystemTests {
     @Test("nil colorScheme and outputURL preserve the original hosted behavior")
     func hostedProbeDefaultsUnchanged() throws {
         let size = CGSize(width: 48, height: 32)
-        let view = Rectangle().fill(Color(hex: 0xFF6B4A))
-        let hosted = try rasterizeHostedView(view, size: size)
-        let plain = try rasterizeView(view, size: size)
+        let rectangle = Rectangle().fill(Color(hex: 0xFF6B4A))
+        let record = AppearanceProbeRecord()
+        let hosted = try rasterizeHostedView(rectangle.background(HostedAppearanceProbe(record: record)), size: size)
+        let plain = try rasterizeView(rectangle, size: size)
         let centerIndex = Int(size.height / 2) * Int(size.width) + Int(size.width / 2)
         #expect(closeTo(hosted.pixel(at: centerIndex), red: 255, green: 107, blue: 74))
         #expect(closeTo(plain.pixel(at: centerIndex), red: 255, green: 107, blue: 74))
+
+        // With colorScheme: nil the capture host keeps NO explicit appearance —
+        // exactly the original behavior, still inspected on the real host.
+        #expect(record.rootIsHostingView, "probe must inspect the NSHostingView capture host itself")
+        #expect(record.rootAppearanceName == nil, "colorScheme: nil must leave the capture host appearance unset")
     }
 
     @MainActor
@@ -365,25 +385,66 @@ struct ToyboxDesignSystemTests {
 #if os(macOS)
 // MARK: - Hosted-render probe & pixel helpers (stateless; file-private by design)
 
-/// Records what SwiftUI's environment and AppKit's effective appearance were
-/// inside a hosted render — the probe writes during updateNSView, the test
-/// reads after rasterizing.
+/// Records what SwiftUI's environment and AppKit's appearances were inside a
+/// hosted render — the probe writes during updateNSView/layout, the test reads
+/// after rasterizing. Appearances are read from the actual capture host (the
+/// outermost NSView, the NSHostingView the rasterizer snapshots), not the probe's
+/// own subview, which could carry an appearance override of its own.
 private final class AppearanceProbeRecord {
     var colorScheme: ColorScheme?
-    var bestMatch: NSAppearance.Name?
+    var rootIsHostingView = false
+    var rootAppearanceName: NSAppearance.Name?
+    var rootBestMatch: NSAppearance.Name?
+    var nsViewBestMatch: NSAppearance.Name?
+
+    /// Walks `nsView.superview` up to the capture root and records the host's
+    /// explicit + effective appearances alongside the probe view's own.
+    func capture(from nsView: NSView) {
+        var root: NSView = nsView
+        while let parent = root.superview { root = parent }
+        rootIsHostingView = String(describing: type(of: root)).contains("NSHostingView")
+        rootAppearanceName = root.appearance?.name
+        rootBestMatch = root.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
+        nsViewBestMatch = nsView.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
+    }
 }
 
 /// Test-only representable embedded in the hosted render itself: captures the
-/// SwiftUI `colorScheme` environment AND the AppKit appearance the hosting view
-/// actually resolved, so the test inspects the real render, not a mirror copy.
+/// SwiftUI `colorScheme` environment AND the AppKit appearance the capture host
+/// actually resolved. Recording re-runs on attach and on every layout pass so
+/// the final read reflects the state at snapshot time, not first touch.
 private struct HostedAppearanceProbe: NSViewRepresentable {
     let record: AppearanceProbeRecord
 
-    func makeNSView(context: Context) -> NSView { NSView() }
+    func makeNSView(context: Context) -> NSView { ProbeView(record: record) }
 
     func updateNSView(_ nsView: NSView, context: Context) {
         record.colorScheme = context.environment.colorScheme
-        record.bestMatch = nsView.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
+        record.capture(from: nsView)
+    }
+
+    private final class ProbeView: NSView {
+        let record: AppearanceProbeRecord
+
+        init(record: AppearanceProbeRecord) {
+            self.record = record
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            record.capture(from: self)
+        }
+
+        override func layout() {
+            super.layout()
+            record.capture(from: self)
+        }
     }
 }
 
