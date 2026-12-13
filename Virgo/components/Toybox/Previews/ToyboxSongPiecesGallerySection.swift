@@ -1,0 +1,106 @@
+#if DEBUG
+import SwiftUI
+
+/// Task 6 song-pieces gallery section: drum rings in all preview states plus
+/// the compact ring, summary difficulty pads, and interactive level pads.
+/// Rendered by `ToyboxGallery` and rasterized by
+/// `ToyboxSongPiecesTests`. Deterministic: fixed strings, no-op actions,
+/// no audio.
+struct ToyboxSongPiecesGallerySection: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var theme: ToyboxTheme { ToyboxTheme.resolve(colorScheme) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: ToyboxMetrics.defaultColumnSpacing) {
+            drumRingsSection
+            summaryPadsSection
+            interactivePadsSection
+        }
+    }
+
+    // MARK: - Drum rings
+
+    private var drumRingsSection: some View {
+        songPiecesCard("Drum rings & preview badge") {
+            HStack(alignment: .center, spacing: ToyboxMetrics.defaultColumnSpacing) {
+                ToyboxDrumRing(
+                    bpm: 140,
+                    tint: .tomato,
+                    preview: ToyboxPreviewAction(
+                        state: .idle,
+                        accessibilityLabel: "Preview of Thunder Beat",
+                        action: {}
+                    )
+                )
+                ToyboxDrumRing(
+                    bpm: 128,
+                    tint: .sky,
+                    preview: ToyboxPreviewAction(
+                        state: .playing,
+                        accessibilityLabel: "Stop preview of Electronic Pulse",
+                        action: {}
+                    )
+                )
+                ToyboxDrumRing(
+                    bpm: 95,
+                    tint: .pink,
+                    preview: ToyboxPreviewAction(
+                        state: .disabled,
+                        accessibilityLabel: "Preview of Latin Rhythm",
+                        action: {}
+                    )
+                )
+                ToyboxDrumRing(bpm: 120, tint: .sun, size: .compact)
+            }
+        }
+    }
+
+    // MARK: - Difficulty pads
+
+    private var summaryPadsSection: some View {
+        songPiecesCard("Summary pads — present H/EX, dashed E/M") {
+            ToyboxDifficultyPads(available: [.hard, .expert], tint: .mint)
+        }
+    }
+
+    private var interactivePadsSection: some View {
+        songPiecesCard("Interactive pads with levels") {
+            ToyboxDifficultyPads(
+                available: [.easy: 30, .medium: 50, .hard: 70],
+                tint: .grape,
+                onSelect: { _ in }
+            )
+        }
+    }
+
+    // MARK: - Chrome
+
+    private func songPiecesCard<Content: View>(
+        _ title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title)
+                .toyboxUppercaseLabel(ToyboxType.label, tracking: ToyboxType.labelTracking)
+                .foregroundStyle(theme.mutedText)
+            content()
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .toyboxSlab()
+    }
+}
+
+#Preview("Song Pieces — Light") {
+    ToyboxGallery()
+        .environment(\.colorScheme, .light)
+        .frame(width: 1280, height: 1200)
+}
+
+#Preview("Song Pieces — Dark") {
+    ToyboxGallery()
+        .environment(\.colorScheme, .dark)
+        .frame(width: 1280, height: 1200)
+}
+#endif
