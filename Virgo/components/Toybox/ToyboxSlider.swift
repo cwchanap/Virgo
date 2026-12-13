@@ -17,15 +17,21 @@ enum ToyboxSliderMath {
     static func stepped(_ value: Double, in range: ClosedRange<Double>, step: Double?) -> Double {
         let clamped = clamp(value, to: range)
         guard let step, step.isFinite, step > 0 else { return clamped }
-        let steps = ((clamped - range.lowerBound) / step).rounded()
+        let delta = clamped - range.lowerBound
+        let rawSteps = delta.isFinite
+            ? delta / step
+            // The subtraction itself overflowed (e.g. -1e308...1e308); divide
+            // each side first so the count stays finite.
+            : (clamped / step) - (range.lowerBound / step)
         // A denormal-tiny step (e.g. 1e-309) overflows the step count itself;
         // keep the clamped value rather than an infinite result.
+        let steps = rawSteps.rounded()
         guard steps.isFinite else { return clamped }
-        // The snapped product can still overflow past the upper bound (e.g.
-        // 2 * 1e308): NaN falls back to the clamped value, while +/-infinity
-        // clamps onto the nearest bound.
-        let snapped = range.lowerBound + steps * step
-        return snapped.isNaN ? clamped : clamp(snapped, to: range)
+        // FMA keeps steps * step + lowerBound in one operation, so the product
+        // never overflows before the offset is added (e.g. 2 * 1e308 - 1e308).
+        let snapped = range.lowerBound.addingProduct(steps, step)
+        guard !snapped.isNaN else { return clamped }
+        return clamp(snapped, to: range)
     }
 
     /// 0...1 fraction of `value` inside `range`; degenerate ranges return 0
