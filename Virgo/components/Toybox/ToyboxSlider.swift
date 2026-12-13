@@ -18,7 +18,13 @@ enum ToyboxSliderMath {
         let clamped = clamp(value, to: range)
         guard let step, step.isFinite, step > 0 else { return clamped }
         let steps = ((clamped - range.lowerBound) / step).rounded()
-        return clamp(range.lowerBound + steps * step, to: range)
+        // A denormal-tiny step (e.g. 1e-309) overflows the step count, and a
+        // huge step can overflow the snapped product; both fall back to the
+        // clamped value instead of an infinite result.
+        guard steps.isFinite else { return clamped }
+        let snapped = range.lowerBound + steps * step
+        guard snapped.isFinite else { return clamped }
+        return clamp(snapped, to: range)
     }
 
     /// 0...1 fraction of `value` inside `range`; degenerate ranges return 0

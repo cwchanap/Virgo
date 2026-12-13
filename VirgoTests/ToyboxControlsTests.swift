@@ -27,6 +27,12 @@ struct ToyboxControlsTests {
         // Clamp after step on both edges, and before stepping for out-of-range input.
         #expect(ToyboxSliderMath.stepped(300, in: 25.0...150.0, step: 25) == 150)
         #expect(ToyboxSliderMath.stepped(10, in: 25.0...150.0, step: 25) == 25)
+        // Midpoint rounding boundary: 12.5/25 rounds away from zero to 1 -> 50.
+        #expect(ToyboxSliderMath.stepped(37.5, in: 25.0...150.0, step: 25) == 50)
+        // Step product over the upper bound re-clamps (round(10/6) * 6 == 12 > 10).
+        #expect(ToyboxSliderMath.stepped(10, in: 0.0...10.0, step: 6) == 10)
+        // Denormal-tiny step: 50/1e-309 overflows to +infinity; keep the clamped value.
+        #expect(ToyboxSliderMath.stepped(50, in: 0.0...100.0, step: 1e-309) == 50)
         // step nil / 0 / negative / NaN passes the clamped value through.
         #expect(ToyboxSliderMath.stepped(63.7, in: 25.0...150.0, step: nil) == 63.7)
         #expect(ToyboxSliderMath.stepped(63.7, in: 25.0...150.0, step: 0) == 63.7)
@@ -216,6 +222,40 @@ struct ToyboxControlsTests {
 #endif // DEBUG
 
     // MARK: - Hosted accessibility
+
+    @MainActor
+    @Test("pill toggle action flips the binding when enabled and stays inert when disabled")
+    func toggleActionFlipsBindingOnlyWhenEnabled() {
+        final class StateBox {
+            var isOn = false
+        }
+        let box = StateBox()
+        let viewport = CGSize(width: 320, height: 80)
+        func canvas(disabled: Bool) -> some View {
+            ToyboxToggle(
+                onLabel: "Click on",
+                offLabel: "Click off",
+                systemImage: "metronome",
+                isOn: Binding(get: { box.isOn }, set: { box.isOn = $0 })
+            )
+            .disabled(disabled)
+            .frame(width: viewport.width, height: viewport.height)
+        }
+
+        // Enabled: activation dispatches the toggle action and flips the binding.
+        let enabled = hostedPerformPress(
+            of: canvas(disabled: false),
+            viewport: viewport,
+            targetLabel: "Click off"
+        )
+        #expect(enabled.found, "no pressable accessibility element labeled “Click off”")
+        #expect(box.isOn, "activating the enabled toggle must flip isOn")
+
+        // Disabled: the native Button stays inert even when activated.
+        box.isOn = false
+        _ = hostedPerformPress(of: canvas(disabled: true), viewport: viewport, targetLabel: "Click off")
+        #expect(!box.isOn, "activating a disabled toggle must not flip isOn")
+    }
 
     @MainActor
     @Test("hosted accessibility tree exposes segment, slider and toggle labels")
