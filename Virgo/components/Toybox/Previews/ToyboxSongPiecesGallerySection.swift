@@ -92,15 +92,25 @@ struct ToyboxSongPiecesGallerySection: View {
     }
 }
 
+// Previews open THIS section directly (the gallery stays the full-catalog
+// container — the section remains mounted there).
 #Preview("Song Pieces — Light") {
-    ToyboxGallery()
-        .environment(\.colorScheme, .light)
-        .frame(width: 1280, height: 1200)
+    ScrollView {
+        ToyboxSongPiecesGallerySection()
+            .padding(ToyboxMetrics.defaultColumnSpacing)
+    }
+    .toyboxSurface()
+    .environment(\.colorScheme, .light)
+    .frame(width: 900, height: 800)
 }
 
 #Preview("Song Pieces — Dark") {
-    ToyboxGallery()
-        .environment(\.colorScheme, .dark)
-        .frame(width: 1280, height: 1200)
+    ScrollView {
+        ToyboxSongPiecesGallerySection()
+            .padding(ToyboxMetrics.defaultColumnSpacing)
+    }
+    .toyboxSurface()
+    .environment(\.colorScheme, .dark)
+    .frame(width: 900, height: 800)
 }
 #endif

@@ -122,6 +122,9 @@ struct ToyboxDrumRing: View {
                         ToyboxPreviewBadge(state: preview.state)
                             .offset(x: Self.badgeOffset, y: Self.badgeOffset)
                     }
+                    // Rectangular hit region INSIDE the label — circular artwork
+                    // alone leaves the 84×84 square's corners untappable.
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(preview.state == .disabled)

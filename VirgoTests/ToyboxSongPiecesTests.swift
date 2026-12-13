@@ -1,6 +1,9 @@
 // VirgoTests/ToyboxSongPiecesTests.swift
 import SwiftUI
 import Testing
+#if os(macOS)
+import AppKit
+#endif
 @testable import Virgo
 
 @Suite("Toybox song pieces")
@@ -106,6 +109,78 @@ struct ToyboxSongPiecesTests {
                 dump.labels.contains(label),
                 "missing accessibility label “\(label)”; tree exposed: \(dump.nodeKinds)"
             )
+        }
+    }
+
+    // MARK: - Hosted hit regions (real NSApp.sendEvent dispatch)
+
+    /// Mutable hit log shared with component action closures.
+    private final class HitLog {
+        var hits: [String] = []
+    }
+
+    @MainActor
+    @Test("press at the pad's 44×44 corner margin invokes onSelect (outside the 38pt visual pad)")
+    func padCornerMarginPressInvokesOnSelect() throws {
+        let log = HitLog()
+        let viewport = CGSize(width: 200, height: 60)
+        // Only Easy present: its 44×44 button target spans x [0, 44] with the
+        // 38×38 visual pad centered inside (x [3, 41]); M/H/EX stay disabled.
+        let canvas = ToyboxDifficultyPads(
+            available: [.easy: nil],
+            tint: .grape,
+            onSelect: { log.hits.append($0.rawValue) }
+        )
+        .frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
+
+        try withMountedWindow(of: canvas, viewport: viewport) { window in
+            // Self-validation: the pad's center is on the visual pad.
+            dispatchClick(at: NSPoint(x: 22, y: 38), in: window)
+            #expect(log.hits == ["Easy"], "center click must select Easy; got \(log.hits)")
+
+            // Corner margin: inside the 44×44 target, outside the visual pad.
+            log.hits.removeAll()
+            dispatchClick(at: NSPoint(x: 2, y: 58), in: window)
+            #expect(log.hits == ["Easy"], "corner-margin click must still select Easy; got \(log.hits)")
+
+            // The gap between targets, and the disabled missing pads, stay inert.
+            log.hits.removeAll()
+            dispatchClick(at: NSPoint(x: 47, y: 58), in: window)
+            dispatchClick(at: NSPoint(x: 172, y: 38), in: window)
+            #expect(log.hits.isEmpty, "gap/missing-pad clicks must not select; got \(log.hits)")
+        }
+    }
+
+    @MainActor
+    @Test("press at the ring's 84×84 corner invokes the preview action")
+    func ringCornerPressInvokesPreviewAction() throws {
+        let log = HitLog()
+        let viewport = CGSize(width: 120, height: 120)
+        let canvas = ToyboxDrumRing(
+            bpm: 140,
+            tint: .tomato,
+            preview: ToyboxPreviewAction(
+                state: .idle,
+                accessibilityLabel: "Preview of Thunder Beat",
+                action: { log.hits.append("preview") }
+            )
+        )
+        .frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
+
+        try withMountedWindow(of: canvas, viewport: viewport) { window in
+            // Self-validation: the drum-head center is on the ring.
+            dispatchClick(at: NSPoint(x: 42, y: 78), in: window)
+            #expect(log.hits == ["preview"], "drum-head click must fire preview; got \(log.hits)")
+
+            // Corner: inside the 84×84 square, outside the circular artwork.
+            log.hits.removeAll()
+            dispatchClick(at: NSPoint(x: 2, y: 118), in: window)
+            #expect(log.hits == ["preview"], "corner click must still fire preview; got \(log.hits)")
+
+            // Outside the 84×84 square nothing is tappable.
+            log.hits.removeAll()
+            dispatchClick(at: NSPoint(x: 100, y: 118), in: window)
+            #expect(log.hits.isEmpty, "click outside the ring square must not fire; got \(log.hits)")
         }
     }
 
@@ -246,5 +321,59 @@ private func differingPixelFraction(_ a: RasterBitmap, _ b: RasterBitmap) -> Dou
     guard a.pixelCount == b.pixelCount, a.pixelCount > 0 else { return 1 }
     let differing = (0..<a.pixelCount).filter { channelDelta(a.pixel(at: $0), b.pixel(at: $0)) > 24 }.count
     return Double(differing) / Double(a.pixelCount)
+}
+
+// MARK: - Real-event hit-region helpers (file-private)
+
+/// Mounts `content` in an offscreen borderless window and runs `body` with it.
+/// An accessibility press would bypass the geometry entirely, so the hit-region
+/// proofs dispatch actual mouse events instead.
+@MainActor
+private func withMountedWindow<Content: View>(
+    of content: Content,
+    viewport: CGSize,
+    _ body: (NSWindow) throws -> Void
+) throws {
+    let hostingView = NSHostingView(rootView: AnyView(content))
+    hostingView.frame = CGRect(origin: .zero, size: viewport)
+    let window = NSWindow(
+        contentRect: CGRect(origin: .zero, size: viewport),
+        styleMask: [.borderless],
+        backing: .buffered,
+        defer: false
+    )
+    window.contentView = hostingView
+    window.orderBack(nil)
+    defer { window.orderOut(nil) }
+    hostingView.layoutSubtreeIfNeeded()
+    hostingView.displayIfNeeded()
+    RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+    try body(window)
+}
+
+/// Dispatches a real mouse down+up at the window point (screen and window
+/// coordinates coincide here — the window sits at the screen origin) and pumps
+/// the run loop so SwiftUI's button handling settles before assertions.
+@MainActor
+private func dispatchClick(at windowPoint: NSPoint, in window: NSWindow) {
+    let point = window.convertToScreen(CGRect(origin: windowPoint, size: .zero)).origin
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        guard let event = NSEvent.mouseEvent(
+            with: type,
+            location: point,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: type == .leftMouseUp ? 0 : 1
+        ) else {
+            Issue.record("failed to synthesize \(type.rawValue) at \(point)")
+            continue
+        }
+        NSApp.sendEvent(event)
+    }
+    RunLoop.current.run(until: Date().addingTimeInterval(0.2))
 }
 #endif
