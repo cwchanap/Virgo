@@ -113,14 +113,26 @@ struct ToyboxFeedbackAndConfirmationTests {
     // MARK: - Modifier/forwarding seam
 
     @Test("confirmation card defaults match the spec")
-    func cardDefaultsMatchSpec() {
-        let card = ToyboxConfirmationCard(
+    func cardDefaultsMatchSpec() throws {
+        // Exercise the production `View.toyboxConfirmation(...)` extension,
+        // omitting `cancelLabel` and `isConfirmDisabled` so the extension's
+        // own defaults are what gets forwarded to the card.
+        let modified = EmptyView().toyboxConfirmation(
+            isPresented: .constant(false),
             title: "Delete song?",
             message: "This removes the song from your library.",
             confirmLabel: "Delete",
-            onCancel: {},
             onConfirm: {}
         )
+        let modifierChild = Mirror(reflecting: modified).children.first { $0.label == "modifier" }
+        let confirmation = try #require(
+            modifierChild?.value as? ToyboxConfirmationModifier,
+            "toyboxConfirmation(...) must wrap content in ToyboxConfirmationModifier"
+        )
+        #expect(confirmation.cancelLabel == "Cancel")
+        #expect(confirmation.isConfirmDisabled == false)
+
+        let card = confirmation.confirmationCard()
         #expect(card.cancelLabel == "Cancel")
         #expect(card.isConfirmDisabled == false)
         #expect(card.confirmSystemImage == "trash")

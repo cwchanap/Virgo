@@ -97,24 +97,21 @@ struct ToyboxStatusLabel: View {
 struct ToyboxAlertBar: View {
     @Environment(\.colorScheme) private var colorScheme
 
+    private static let warningSymbol = "exclamationmark.triangle.fill"
+
     private let title: String
     private let message: String
-    private let systemImage: String
     private let actionLabel: String?
     private let onAction: (() -> Void)?
 
     init(
         title: String,
         message: String,
-        systemImage: String = "exclamationmark.triangle.fill",
         actionLabel: String? = nil,
         onAction: (() -> Void)? = nil
     ) {
         self.title = title
         self.message = message
-        // The warning icon is non-optional: callers may swap the symbol,
-        // never remove it.
-        self.systemImage = systemImage
         self.actionLabel = actionLabel
         self.onAction = onAction
     }
@@ -122,7 +119,8 @@ struct ToyboxAlertBar: View {
     var body: some View {
         let theme = ToyboxTheme.resolve(colorScheme)
         HStack(alignment: .center, spacing: 12) {
-            Image(systemName: systemImage)
+            // The warning icon is non-optional and not caller-overridable.
+            Image(systemName: Self.warningSymbol)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(ToyboxType.rubik(15, weight: .extraBold))
