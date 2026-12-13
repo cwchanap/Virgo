@@ -96,6 +96,38 @@ struct ToyboxDisplayComponentsTests {
     }
 
     @MainActor
+    @Test("half fill keeps a straight vertical trailing edge, not a rounded pill")
+    func halfFillTrailingEdgeStaysStraightThroughTheInterior() throws {
+        // Bar spans the whole 200x22 canvas: the 50% fill ends at x = 100 and
+        // the 3pt outline covers y 0–3 / 19–21, so y = 4 and y = 17 are the
+        // interior rows right inside the outline. A clipped rectangle keeps a
+        // straight trailing edge from y = 4 to y = 17; a separately rounded
+        // pill (cornerRadius 11) curves away from x = 98 at those rows and
+        // leaves white card there.
+        let size = CGSize(width: 200, height: 22)
+        let bitmap = try rasterizeHostedView(
+            ToyboxProgressBar(value: 0.5, label: "Song progress").toyboxSurface(),
+            size: size,
+            colorScheme: .light
+        )
+        func pixel(_ x: Int, _ y: Int) -> RasterPixel {
+            bitmap.pixel(at: y * bitmap.width + x)
+        }
+        // 2px inside the fill edge: grape across the full interior height.
+        for point in [(98, 4), (98, 11), (98, 17)] {
+            #expect(
+                isProgressFill(pixel(point.0, point.1)),
+                "fill must be grape at \(point) — the trailing edge must be straight, not pill-rounded"
+            )
+        }
+        // 2px past the fill edge: white card track, not grape.
+        #expect(
+            !isProgressFill(pixel(102, 11)),
+            "card track just past the fill edge must not be grape"
+        )
+    }
+
+    @MainActor
     @Test("active combo and combo break stickers render distinct bitmaps")
     func comboStickerStatesRenderDistinctBitmaps() throws {
         let size = CGSize(width: 340, height: 130)
