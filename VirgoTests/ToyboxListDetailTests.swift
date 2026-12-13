@@ -92,10 +92,8 @@ struct ToyboxListDetailTests {
 #if os(macOS)
     // MARK: - Hosted activation + Back seam (real mounted frame)
 
-    /// 520×832 / 1280×832 canvas wrapping the frame with the two rows "A"/"B".
-    /// Fresh mounts recreate each presentation state (`initialShowsDetail`)
-    /// while the caller-owned selection binding persists in `box` — exactly
-    /// the split of ownership production uses.
+    /// 520×832 / 1280×832 canvas wrapping the frame with the two rows "A"/"B"
+    /// for the hosted accessibility-label probes below.
     @MainActor
     private func seamCanvas(
         selection: Binding<String?>,
@@ -136,62 +134,54 @@ struct ToyboxListDetailTests {
     }
 
     @MainActor
-    @Test("hosted frame: tapping selected row opens detail, Back returns, re-activation and B work")
+    @Test("hosted frame: ONE live mount — activation, Back, re-activation, B, live resize")
     func hostedActivationAndBackSeam() {
-        final class SeamState {
-            var selection: String? = "A"
-        }
-        let box = SeamState()
-        let viewport = CGSize(width: 520, height: 832)
-        func canvas(showsDetail: Bool) -> some View {
-            seamCanvas(
-                selection: Binding(get: { box.selection }, set: { box.selection = $0 }),
-                initialShowsDetail: showsDetail,
-                size: viewport
-            )
-        }
+        let state = HostedSeamState()
+        let narrow = CGSize(width: 520, height: 832)
+        let wide = CGSize(width: 1280, height: 832)
+        let session = HostedAccessibilitySession(of: HostedTestHarness(state: state), viewport: narrow)
+        defer { session.close() }
 
-        // Starts on the list: the initial caller selection alone never pushes.
-        let listDump = hostedAccessibilityLabels(of: canvas(showsDetail: false), viewport: viewport)
-        #expect(listDump.labels.contains("A") && listDump.labels.contains("B"), "rows missing: \(listDump.labels)")
-        #expect(!listDump.labels.contains("Back to all songs"), "back header must not exist in list state")
-        #expect(!listDump.labels.contains("A detail"), "detail must not show before activation")
+        // 1. Initial mount: list rows only — no Back, no detail.
+        Self.assertList(on: session, context: "initial mount")
+        #expect(!session.labels().labels.contains("Detail: Alpha"), "detail must not show before activation")
 
-        // Pressing the ALREADY-SELECTED row "A" opens the detail.
-        let pressA = hostedPerformPress(of: canvas(showsDetail: false), viewport: viewport, targetLabel: "A")
-        #expect(pressA.found, "no pressable row labeled “A”")
-        #expect(pressA.accepted, "press on row “A” was not accepted")
-        #expect(box.selection == "A")
-        let detailDump = hostedAccessibilityLabels(of: canvas(showsDetail: true), viewport: viewport)
-        #expect(detailDump.labels.contains("Back to all songs"), "back button missing in detail state")
-        #expect(detailDump.labels.contains("A detail"), "detail content missing; tree: \(detailDump.labels)")
-        #expect(!detailDump.labels.contains("B"), "list rows must not coexist with narrow detail")
+        // 2. Pressing the ALREADY-SELECTED row "Alpha" opens the detail on
+        //    the SAME live host.
+        let pressA = session.press(targetLabel: "Alpha")
+        #expect(pressA.found && pressA.accepted, "press on row “Alpha” failed")
+        #expect(state.selection == "A")
+        Self.assertDetail(on: session, expected: "Detail: Alpha", context: "after Alpha press")
+        #expect(!session.labels().labels.contains("Beta"), "rows must not coexist with narrow detail")
 
-        // Back returns to the list while selection "A" survives.
-        let pressBack = hostedPerformPress(
-            of: canvas(showsDetail: true),
-            viewport: viewport,
-            targetLabel: "Back to all songs"
-        )
-        #expect(pressBack.found && pressBack.accepted, "back button press failed")
-        #expect(box.selection == "A", "Back must never clear the selection")
-        let listAgain = hostedAccessibilityLabels(of: canvas(showsDetail: false), viewport: viewport)
-        #expect(listAgain.labels.contains("A") && listAgain.labels.contains("B"), "list did not return after Back")
+        // 3. Back returns to the list while selection "A" survives.
+        Self.pressBack(on: session, expectSelection: "A", state: state, context: "after Back")
+        Self.assertList(on: session, context: "after Back")
 
-        // Re-activating "A" re-opens; Back again; "B" then updates selection + detail.
-        let pressA2 = hostedPerformPress(of: canvas(showsDetail: false), viewport: viewport, targetLabel: "A")
-        #expect(pressA2.found && pressA2.accepted)
-        let pressBack2 = hostedPerformPress(
-            of: canvas(showsDetail: true),
-            viewport: viewport,
-            targetLabel: "Back to all songs"
-        )
-        #expect(pressBack2.found && pressBack2.accepted)
-        let pressB = hostedPerformPress(of: canvas(showsDetail: false), viewport: viewport, targetLabel: "B")
-        #expect(pressB.found && pressB.accepted, "press on row “B” failed")
-        #expect(box.selection == "B", "activating B must update the selection")
-        let detailB = hostedAccessibilityLabels(of: canvas(showsDetail: true), viewport: viewport)
-        #expect(detailB.labels.contains("B detail"), "detail missing; tree: \(detailB.labels)")
+        // 4. Re-activating "Alpha" re-opens the detail.
+        let pressA2 = session.press(targetLabel: "Alpha")
+        #expect(pressA2.found && pressA2.accepted, "re-press on “Alpha” failed")
+        Self.assertDetail(on: session, expected: "Detail: Alpha", context: "after re-activation")
+
+        // 5. Back again, then "Beta": selection updates to "B", detail too.
+        Self.pressBack(on: session, expectSelection: "A", state: state, context: "before Beta")
+        let pressBeta = session.press(targetLabel: "Beta")
+        #expect(pressBeta.found && pressBeta.accepted, "press on row “Beta” failed")
+        #expect(state.selection == "B", "activating Beta must update the selection")
+        Self.assertDetail(on: session, expected: "Detail: Beta", context: "after Beta press")
+
+        // 6. Live resize of the SAME host to 1280×832: split shows the list
+        //    rows AND "Detail: Beta" simultaneously — nothing resets.
+        session.resize(to: wide)
+        let split = session.labels().labels
+        #expect(split.contains("Alpha") && split.contains("Beta"), "split rows missing; tree: \(split)")
+        #expect(split.contains("Detail: Beta"), "split detail column missing; tree: \(split)")
+        #expect(!split.contains("Back to all songs"), "split state must have no back header")
+
+        // 7. Resize back to 520×832: narrow detail for "B" with Back remains.
+        session.resize(to: narrow)
+        Self.assertDetail(on: session, expected: "Detail: Beta", context: "after narrowing back")
+        #expect(!session.labels().labels.contains("Beta"), "rows must not coexist with narrow detail after resize")
     }
 
     // MARK: - Hosted accessibility labels (list / split / narrow detail)
@@ -268,6 +258,102 @@ struct ToyboxListDetailTests {
 }
 
 #if os(macOS)
+// MARK: - Single-mount live-host seam harness (production types only)
+
+/// Reference box reporting the caller-owned selection out of the harness —
+/// production callers own `selection` exactly this way.
+private final class HostedSeamState {
+    var selection: String? = "A"
+}
+
+/// Minimal `@State`-owning harness around ONE `ToyboxListDetailFrame` so
+/// SwiftUI actually updates its `@State` and re-renders live inside the
+/// single `NSHostingView` across every transition and resize.
+private struct HostedTestHarness: View {
+    @State private var selection: String? = "A"
+    let state: HostedSeamState
+
+    /// Selection id → row display title, mirroring production's song lookup.
+    fileprivate static func displayTitle(for selection: String) -> String {
+        selection == "A" ? "Alpha" : "Beta"
+    }
+
+    var body: some View {
+        ToyboxListDetailFrame(
+            selection: Binding(
+                get: { selection },
+                set: { selection = $0; state.selection = $0 }
+            ),
+            backLabel: "Back to all songs",
+            initialShowsDetail: false,
+            list: { select in
+                VStack(spacing: 10) {
+                    ToyboxSelectableRow(
+                        title: "Alpha",
+                        isSelected: selection == "A",
+                        onActivate: { select("A") }
+                    )
+                    ToyboxSelectableRow(
+                        title: "Beta",
+                        isSelected: selection == "B",
+                        onActivate: { select("B") }
+                    )
+                }
+            },
+            detail: { selected in
+                Text("Detail: \(Self.displayTitle(for: selected))")
+                    .font(ToyboxType.rubik(24, weight: .black))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Detail: \(Self.displayTitle(for: selected))")
+            },
+            emptyDetail: {
+                Text("Pick a song")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Pick a song")
+            }
+        )
+        .toyboxSurface()
+    }
+}
+
+private extension ToyboxListDetailTests {
+    /// Presses the back button on the live host and pins the preserved selection.
+    @MainActor
+    static func pressBack(
+        on session: HostedAccessibilitySession,
+        expectSelection: String,
+        state: HostedSeamState,
+        context: String
+    ) {
+        let press = session.press(targetLabel: "Back to all songs")
+        #expect(press.found && press.accepted, "\(context): back press failed")
+        #expect(state.selection == expectSelection, "\(context): Back must never clear the selection")
+    }
+
+    /// The live host shows both list rows, no back header and no detail.
+    @MainActor
+    static func assertList(on session: HostedAccessibilitySession, context: String) {
+        let tree = session.labels().labels
+        #expect(tree.contains("Alpha") && tree.contains("Beta"), "\(context): rows missing: \(tree)")
+        #expect(!tree.contains("Back to all songs"), "\(context): back header must not exist in list state")
+        #expect(!tree.contains("Detail: Alpha") && !tree.contains("Detail: Beta"), "\(context): detail leaked: \(tree)")
+    }
+
+    /// The live host shows `expected` detail content with the back header.
+    @MainActor
+    static func assertDetail(
+        on session: HostedAccessibilitySession,
+        expected: String,
+        context: String
+    ) {
+        let tree = session.labels().labels
+        #expect(tree.contains(expected), "\(context): \(expected) missing; tree: \(tree)")
+        #expect(tree.contains("Back to all songs"), "\(context): back button missing")
+    }
+}
+#endif
+
+#if os(macOS) && DEBUG
 // MARK: - Shared file-private helpers (same shape as the other Toybox suites)
 
 private func channelDelta(_ a: RasterPixel, _ b: RasterPixel) -> Int {
