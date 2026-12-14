@@ -364,6 +364,68 @@ struct ToyboxActionsTests {
 }
 
 #if os(macOS)
+@Suite("Toybox slab hit geometry")
+struct ToyboxSlabHitTests {
+    @MainActor
+    @Test("pressed slab hit target stays in the unshifted shape; shadow strips stay inert")
+    func pressedSlabHitTargetStaysUnshifted() throws {
+        final class HitLog {
+            var count = 0
+        }
+        let log = HitLog()
+        let viewport = CGSize(width: 120, height: 80)
+
+        func makeCanvas(pressed: Bool) -> AnyView {
+            AnyView(
+                Button(
+                    action: { log.count += 1 },
+                    label: {
+                        Text("Play")
+                            .font(ToyboxType.button)
+                            .foregroundStyle(ToyboxTheme.light.ink)
+                            .frame(width: 100, height: 48)
+                            .toyboxSlab(
+                                fill: ToyboxTheme.light.card,
+                                cornerRadius: 24,
+                                shadowOffset: ToyboxMetrics.smallShadow,
+                                isPressed: pressed
+                            )
+                    }
+                )
+                .buttonStyle(.plain)
+                .frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
+                .environment(\.colorScheme, .light)
+            )
+        }
+
+        // The slab occupies view points x: 0...100, y: 0...48. Window points
+        // are bottom-left-flipped. x=102,y=24 is inside the 4pt shadow strip
+        // (and inside the shifted pressed artwork), but outside the control's
+        // unshifted rounded shape; x=3,y=24 is the strip the pressed artwork
+        // vacates, while the stable hit target must remain clickable there.
+        let center = NSPoint(x: 50, y: 80 - 24)
+        let rightShadowStrip = NSPoint(x: 102, y: 80 - 24)
+        let leftVacatedStrip = NSPoint(x: 3, y: 80 - 24)
+
+        try withMountedWindow(of: makeCanvas(pressed: false), viewport: viewport) { window in
+            dispatchClick(at: center, in: window)
+            #expect(log.count == 1, "resting slab center must be clickable")
+
+            dispatchClick(at: rightShadowStrip, in: window)
+            #expect(log.count == 1, "resting shadow strip must not be clickable")
+        }
+
+        log.count = 0
+        try withMountedWindow(of: makeCanvas(pressed: true), viewport: viewport) { window in
+            dispatchClick(at: leftVacatedStrip, in: window)
+            #expect(log.count == 1, "pressed hit target must not move with the artwork")
+
+            dispatchClick(at: rightShadowStrip, in: window)
+            #expect(log.count == 1, "shifted pressed artwork outside the hit target must not click")
+        }
+    }
+}
+
 // MARK: - Pixel comparison helpers (file-private; shared shape with ToyboxDesignSystemTests)
 
 private func channelDelta(_ a: RasterPixel, _ b: RasterPixel) -> Int {

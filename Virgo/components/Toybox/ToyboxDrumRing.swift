@@ -166,7 +166,7 @@ struct ToyboxDrumRing: View {
     private func drumRing(theme: ToyboxTheme) -> some View {
         let outer: CGFloat
         let inner: CGFloat
-        let bpmFont: Font
+        let bpmFont: ToyboxFontSpec
         switch size {
         case .regular:
             outer = ToyboxMetrics.drumRingOuter

@@ -102,13 +102,15 @@ struct FontRegistrationTests {
         // PostScript name of the variable font's default instance; observed as
         // "Rubik-Light_Regular" (this Google Fonts build's default wght is 300).
         #expect((CTFontCopyPostScriptName(font) as String).hasPrefix("Rubik"))
+    }
 
-        // Tie the registered name lookup back to the bundled file: it must
-        // resolve to Rubik-Variable.ttf itself, not a same-named system font.
-        let registered = CTFontCreateWithName("Rubik" as CFString, 64, nil)
+    @Test("RubikFont pins weights on the bundled file itself, never a system namesake")
+    func rubikFontUsesBundledFile() throws {
+        let url = try #require(bundledRubikURL(), "Rubik-Variable.ttf must ship in the app bundle")
+        let font = RubikFont.ctFont(weight: 800, size: 32)
         #expect(
-            fontBackingPath(of: registered) == url.standardizedFileURL.path,
-            "'Rubik' lookup must resolve to the bundled file, got \(fontBackingPath(of: registered) ?? "nil")"
+            fontBackingPath(of: font) == url.standardizedFileURL.path,
+            "RubikFont must load the bundled file, got \(fontBackingPath(of: font) ?? "nil")"
         )
     }
 }
@@ -158,10 +160,9 @@ struct RubikWeightRasterProbeTests {
     func coreTextWeightsRenderDistinctInk() throws {
         AppFonts.registerAll()
 
-        // Confirmed Rubik with a 'wght' axis covering all probe weights, so a
-        // failure below can never be a silently substituted system font: the
-        // name lookup must resolve to the bundled Rubik-Variable.ttf itself.
-        let font = CTFontCreateWithName("Rubik" as CFString, 64, nil)
+        // Confirm the production font path itself: RubikFont must resolve to
+        // the bundled Rubik-Variable.ttf, never a same-named system font.
+        let font = RubikFont.ctFont(weight: 500, size: 64)
         #expect(CTFontCopyFamilyName(font) == "Rubik" as CFString)
         #expect(fontBackingPath(of: font) == bundledRubikURL()?.standardizedFileURL.path)
 

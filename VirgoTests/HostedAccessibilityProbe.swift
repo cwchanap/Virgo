@@ -176,6 +176,23 @@ final class HostedAccessibilitySession {
         hostingView.frame = CGRect(origin: .zero, size: size)
     }
 
+    /// Scrolls the first hosted `NSScrollView` on the live mount and returns
+    /// the post-clamp document offset it actually reached.
+    @discardableResult
+    func scrollTo(y: CGFloat) -> CGFloat? {
+        guard let scrollView = firstHostedScrollView(in: hostingView) else { return nil }
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: y))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        pump()
+        return scrollView.contentView.bounds.origin.y
+    }
+
+    /// The live first-scroll-view document offset after one layout pass.
+    func scrollOffset() -> CGFloat? {
+        pump()
+        return firstHostedScrollView(in: hostingView)?.contentView.bounds.origin.y
+    }
+
     /// Walks the live accessibility tree until the label set survives one
     /// full poll unchanged (or the bounded deadline passes) — the same
     /// bounded-stability ritual as `hostedAccessibilityLabels(of:viewport:)`.
@@ -421,5 +438,56 @@ private func pressLabeledElement(
         queue.append(contentsOf: children)
     }
     return (false, false)
+}
+
+/// Mounts `content` in an offscreen borderless window and runs `body` with it.
+/// An accessibility press would bypass hit geometry entirely, so hit-region
+/// proofs dispatch actual mouse events instead.
+@MainActor
+func withMountedWindow<Content: View>(
+    of content: Content,
+    viewport: CGSize,
+    _ body: (NSWindow) throws -> Void
+) throws {
+    let hostingView = NSHostingView(rootView: AnyView(content))
+    hostingView.frame = CGRect(origin: .zero, size: viewport)
+    let window = NSWindow(
+        contentRect: CGRect(origin: .zero, size: viewport),
+        styleMask: [.borderless],
+        backing: .buffered,
+        defer: false
+    )
+    window.contentView = hostingView
+    window.orderBack(nil)
+    defer { window.orderOut(nil) }
+    hostingView.layoutSubtreeIfNeeded()
+    hostingView.displayIfNeeded()
+    RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+    try body(window)
+}
+
+/// Dispatches a real mouse down+up at the WINDOW point (`NSEvent.mouseEvent`
+/// takes window coordinates directly — no screen conversion) and pumps the
+/// run loop so SwiftUI's button handling settles before assertions.
+@MainActor
+func dispatchClick(at windowPoint: NSPoint, in window: NSWindow) {
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        guard let event = NSEvent.mouseEvent(
+            with: type,
+            location: windowPoint,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: type == .leftMouseUp ? 0 : 1
+        ) else {
+            Issue.record("failed to synthesize \(type.rawValue) at \(windowPoint)")
+            continue
+        }
+        NSApp.sendEvent(event)
+    }
+    RunLoop.current.run(until: Date().addingTimeInterval(0.2))
 }
 #endif

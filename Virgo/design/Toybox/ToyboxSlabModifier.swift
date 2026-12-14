@@ -23,8 +23,9 @@ struct ToyboxSlabModifier: ViewModifier {
         let resolvedFill = fill ?? theme.card
         let resolvedOutline = outlineColor ?? theme.outline
         let style = StrokeStyle(lineWidth: outlineWidth, dash: isDashed ? Self.dashPattern : [])
-        // Pressed shadowed slabs shift into their existing shadow footprint;
-        // offset() is visual-only, so the frame (and parent layout) never reflows.
+        // Pressed shadowed slabs shift into their existing shadow footprint.
+        // offset() leaves parent layout untouched, while the content shape below
+        // keeps hit testing in that same unshifted frame (and off the shadow).
         let pressedShift: CGFloat = isPressed && shadowOffset > 0 ? shadowOffset : 0
 
         // `.circular` (true circular arcs) is REQUIRED for capsules/circles:
@@ -53,6 +54,7 @@ struct ToyboxSlabModifier: ViewModifier {
                 shape.strokeBorder(resolvedOutline, style: style)
             )
             .offset(x: pressedShift, y: pressedShift)
+            .contentShape(shape)
     }
 }
 
