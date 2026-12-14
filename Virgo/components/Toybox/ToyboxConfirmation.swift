@@ -122,19 +122,22 @@ struct ToyboxConfirmationModifier: ViewModifier {
     let message: String
     let confirmLabel: String
     let cancelLabel: String
+    let confirmSystemImage: String?
     let isConfirmDisabled: Bool
     let onConfirm: () -> Void
 
     @State private var guardState = ToyboxConfirmationGuard()
 
     /// The exact card the sheet presents — also the seam tests use to verify
-    /// verbatim forwarding of `cancelLabel` / `isConfirmDisabled`.
+    /// verbatim forwarding of `cancelLabel` / `confirmSystemImage` /
+    /// `isConfirmDisabled`.
     func confirmationCard() -> ToyboxConfirmationCard {
         ToyboxConfirmationCard(
             title: title,
             message: message,
             confirmLabel: confirmLabel,
             cancelLabel: cancelLabel,
+            confirmSystemImage: confirmSystemImage,
             isConfirmDisabled: isConfirmDisabled,
             onCancel: { guardState.cancel { isPresented = false } },
             onConfirm: {
@@ -173,6 +176,7 @@ extension View {
         message: String,
         confirmLabel: String,
         cancelLabel: String = "Cancel",
+        confirmSystemImage: String? = "trash",
         isConfirmDisabled: Bool = false,
         onConfirm: @escaping () -> Void
     ) -> some View {
@@ -183,6 +187,7 @@ extension View {
                 message: message,
                 confirmLabel: confirmLabel,
                 cancelLabel: cancelLabel,
+                confirmSystemImage: confirmSystemImage,
                 isConfirmDisabled: isConfirmDisabled,
                 onConfirm: onConfirm
             )

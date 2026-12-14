@@ -64,7 +64,10 @@ struct ToyboxSticker: View {
         content
             .foregroundStyle(Self.foreground(of: kind, theme: theme))
             .padding(.horizontal, spec.horizontalPadding)
-            .frame(height: spec.height)
+            // minHeight, not fixed height: spec height at default sizes,
+            // growing with scaled text instead of clipping it.
+            .padding(.vertical, 6)
+            .frame(minHeight: spec.height)
             .toyboxSlab(
                 fill: Self.fill(of: kind, theme: theme),
                 outlineWidth: ToyboxMetrics.outlineWidth,
@@ -221,7 +224,10 @@ struct ToyboxJudgmentBadge: View {
         }
         .foregroundStyle(theme.textOnCandy)
         .padding(.horizontal, 16)
-        .frame(height: 44)
+        // minHeight, not fixed height: 44pt at default sizes, growing with
+        // scaled text instead of clipping it.
+        .padding(.vertical, 6)
+        .frame(minHeight: 44)
         .background(
             RoundedRectangle(cornerRadius: 14)
                 .fill(accuracy.toyboxColor)

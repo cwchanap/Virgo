@@ -85,13 +85,17 @@ enum ToyboxSliderMath {
     /// on the lower-bound-anchored step grid. The decimal count comes from the
     /// written precision of the step and both range endpoints (the upper end is
     /// reachable off-grid), so step `0.25` speaks `0.75` as "0.75", and
-    /// `0.05...1` with step `0.1` keeps `0.15` and `0.25` distinct. No finite
-    /// positive step falls back to one decimal; integers stay bare.
+    /// `0.05...1` with step `0.1` keeps `0.15` and `0.25` distinct. With no
+    /// finite positive step, `adjusted` walks a tenth-of-the-range grid, so
+    /// precision is endpoint precision + one (e.g. `0...0.1` steps by `0.01`
+    /// and must not speak both steps as "0.0"); integers stay bare.
     static func defaultValueText(_ value: Double, step: Double?, in range: ClosedRange<Double>) -> String {
         if value == value.rounded() { return String(format: "%.0f", value) }
         var decimals = max(decimalPlaces(in: range.lowerBound), decimalPlaces(in: range.upperBound))
         if let step, step.isFinite, step > 0 {
             decimals = max(decimals, decimalPlaces(in: step))
+        } else {
+            decimals += 1
         }
         return String(format: "%.\(max(decimals, 1))f", value)
     }

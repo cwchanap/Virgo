@@ -99,6 +99,13 @@ struct ToyboxControlsTests {
         // No step keeps the historical one-decimal/integer shapes.
         #expect(ToyboxSliderMath.defaultValueText(0.35, step: nil, in: 0...1) == "0.3")
         #expect(ToyboxSliderMath.defaultValueText(0.35, step: 0, in: 0...1) == "0.3")
+        // No-step adjustments walk a tenth-of-the-range grid (`adjusted`):
+        // in 0...0.1 that grid is 0.01, so successive values must not both
+        // speak as "0.0" — precision derives from the implicit grid.
+        let firstStep = ToyboxSliderMath.adjusted(0, direction: 1, in: 0...0.1, step: nil)
+        let secondStep = ToyboxSliderMath.adjusted(firstStep, direction: 1, in: 0...0.1, step: nil)
+        #expect(ToyboxSliderMath.defaultValueText(firstStep, step: nil, in: 0...0.1) == "0.01")
+        #expect(ToyboxSliderMath.defaultValueText(secondStep, step: nil, in: 0...0.1) == "0.02")
         #expect(ToyboxSliderMath.defaultValueText(8, step: 6, in: 0...8) == "8")
         #expect(ToyboxSliderMath.defaultValueText(8, step: nil, in: 0...8) == "8")
     }

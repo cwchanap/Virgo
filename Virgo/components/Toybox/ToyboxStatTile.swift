@@ -45,8 +45,12 @@ struct ToyboxStatTile: View {
                 .lineLimit(1)
         }
         .padding(.horizontal, 14)
+        // Vertical padding + minHeight (not fixed height): the mockup 60pt
+        // is the floor at default sizes, but scaled label/value text must
+        // grow the tile instead of painting outside its surface.
+        .padding(.vertical, 6)
         .frame(minWidth: minWidth, alignment: .leading)
-        .frame(height: ToyboxMetrics.statTileHeight, alignment: .leading)
+        .frame(minHeight: ToyboxMetrics.statTileHeight, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: ToyboxMetrics.statTileRadius)
                 .fill(fill(theme))

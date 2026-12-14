@@ -141,14 +141,22 @@ struct ToyboxFeedbackGallerySection: View {
 
 // 1280pt wide: the side-by-side 440pt confirmation cards fit without clipping.
 #Preview("Feedback & Dialog — Light") {
-    ToyboxGallery()
-        .environment(\.colorScheme, .light)
-        .frame(width: 1280, height: 1200)
+    ScrollView {
+        ToyboxFeedbackGallerySection()
+            .padding(24)
+    }
+    .toyboxSurface()
+    .frame(width: 1280, height: 1200)
+    .environment(\.colorScheme, .light)
 }
 
 #Preview("Feedback & Dialog — Dark") {
-    ToyboxGallery()
-        .environment(\.colorScheme, .dark)
-        .frame(width: 1280, height: 1200)
+    ScrollView {
+        ToyboxFeedbackGallerySection()
+            .padding(24)
+    }
+    .toyboxSurface()
+    .frame(width: 1280, height: 1200)
+    .environment(\.colorScheme, .dark)
 }
 #endif

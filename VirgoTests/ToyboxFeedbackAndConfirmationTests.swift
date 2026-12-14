@@ -115,8 +115,8 @@ struct ToyboxFeedbackAndConfirmationTests {
     @Test("confirmation card defaults match the spec")
     func cardDefaultsMatchSpec() throws {
         // Exercise the production `View.toyboxConfirmation(...)` extension,
-        // omitting `cancelLabel` and `isConfirmDisabled` so the extension's
-        // own defaults are what gets forwarded to the card.
+        // omitting `cancelLabel`, `confirmSystemImage` and `isConfirmDisabled`
+        // so the extension's own defaults are what gets forwarded to the card.
         let modified = EmptyView().toyboxConfirmation(
             isPresented: .constant(false),
             title: "Delete song?",
@@ -138,27 +138,41 @@ struct ToyboxFeedbackAndConfirmationTests {
         #expect(card.confirmSystemImage == "trash")
     }
 
-    @Test("modifier forwards cancelLabel and isConfirmDisabled verbatim")
+    @Test("modifier forwards cancelLabel, confirmSystemImage and isConfirmDisabled verbatim")
     func modifierForwardsValuesVerbatim() {
-        func card(cancelLabel: String, isConfirmDisabled: Bool) -> ToyboxConfirmationCard {
+        func card(
+            cancelLabel: String,
+            confirmSystemImage: String?,
+            isConfirmDisabled: Bool
+        ) -> ToyboxConfirmationCard {
             ToyboxConfirmationModifier(
                 isPresented: .constant(false),
                 title: "Delete song?",
                 message: "This removes the song from your library.",
                 confirmLabel: "Delete",
                 cancelLabel: cancelLabel,
+                confirmSystemImage: confirmSystemImage,
                 isConfirmDisabled: isConfirmDisabled,
                 onConfirm: {}
             )
             .confirmationCard()
         }
 
-        let custom = card(cancelLabel: "Keep song", isConfirmDisabled: true)
+        let custom = card(
+            cancelLabel: "Keep song",
+            confirmSystemImage: "arrow.clockwise",
+            isConfirmDisabled: true
+        )
         #expect(custom.cancelLabel == "Keep song")
+        #expect(custom.confirmSystemImage == "arrow.clockwise")
         #expect(custom.isConfirmDisabled == true)
         #expect(custom.confirmLabel == "Delete")
         #expect(custom.title == "Delete song?")
         #expect(custom.message == "This removes the song from your library.")
+
+        // A nil symbol (non-trash confirmations) forwards as nil, not "trash".
+        let noSymbol = card(cancelLabel: "Cancel", confirmSystemImage: nil, isConfirmDisabled: false)
+        #expect(noSymbol.confirmSystemImage == nil)
     }
 
 #if os(macOS)
