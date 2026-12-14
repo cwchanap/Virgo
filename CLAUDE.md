@@ -285,6 +285,59 @@ Fonts are bundled `.ttf` files registered at runtime by `AppFonts.registerAll()`
 `VirgoApp.init`), not via Info.plist — it falls back to scanning `Bundle.allBundles` so fonts also
 resolve in the XCTest host.
 
+#### Toybox Design System (temporary coexistence with Engraved)
+`Virgo/design/Toybox/` and `Virgo/components/Toybox/` coexist temporarily with the Engraved world
+while screens migrate one by one; HPA-1070 removes the Engraved tokens/fonts/components after
+migration completes. All Engraved and fixed-world Ink guidance above stays in force until then.
+
+**Theme & appearance:** `ToyboxTheme.light` / `.dark` / `.resolve(_ colorScheme: ColorScheme)`;
+components read `@Environment(\.colorScheme)` directly — there is no second theme
+`EnvironmentKey` and no fixed-world override; the existing `AppearanceMode` setting drives the
+effective scheme. `.toyboxSurface()` applies the resolved ground fill. Semantic roles: `ground`,
+`card`, `ink`, `mutedText`, `outline`, `unavailableOutline` (dashed `#7F7890` Light / `#7D72A3`
+Dark), `shadow`, `selectedFill`/`selectedText` (inverted ink), `neutralChip`, `textOnCandy`
+(`#17131F` in both modes), `progress` (grape `#B79CFF`), `alert` (pink `#FF94CE`), six `ToyboxCandy`
+tints (`tomato`, `mint`, `sun`, `sky`, `pink`, `grape`), and exhaustive `TimingAccuracy.toyboxColor`
+(`perfect`=mint, `great`=sky, `good`=sun, `miss`=tomato).
+
+**Design rules (HPA-1012 roadmap; apply to every screen ticket):**
+- Selected state is always ink fill with white text (inverted in Dark).
+- Grape is progress, values, and celebration; pink is alerts and conflicts, always with a warning icon.
+- Mint/sky/sun/tomato mean Perfect/Great/Good/Miss only, on gameplay and results (labels always accompany color).
+- 3pt outline = card or control; chips, status labels, and stat tiles are flat fills with no outline.
+- Dashed outline = unavailable only.
+- Hard offset shadows (6 cards, 4 small, 8 confirm, 10 sheets, 2 knob), never blurred; pressed
+  shadowed controls shift into their shadow footprint with zero parent reflow. Only decorative
+  stickers tilt (1–3°).
+- Minimum 44×44pt interactive targets; one ink pill per card is the main action; destructive
+  actions are text buttons that ask first via `.toyboxConfirmation(...)`.
+
+**Typography & Rubik:** single bundled variable TTF `Virgo/Resources/Fonts/Rubik-Variable.ttf`
+(+ `Rubik-OFL.txt`, official Google Fonts source) registered via the unchanged
+`AppFonts.registerAll()`. Because SwiftUI `.custom(...).weight(...)` collapses `.heavy`/`.black`,
+`RubikFont.font(weight:size:)` pins the CoreText `'wght'` axis (500/700/800/900) and bridges via
+cross-platform `Font(ctFont)`. `ToyboxType` defines semantic roles with `.monospacedDigit()` for
+numeric values.
+
+**Shared slab & component paths:**
+- `Virgo/design/Toybox/`: `RubikFont`, `ToyboxTheme`, `ToyboxCandy`, `ToyboxType`, `ToyboxMetrics`,
+  `ToyboxSlabModifier` (`.toyboxSlab(...)` — the single slab/shadow geometry owner),
+  `ToyboxSongTint` (deterministic CryptoKit SHA-256 first-byte `% 6` over `ServerSong.songId` /
+  `Song.serverSongId`; `nil` → `.sun`).
+- `Virgo/components/Toybox/`: `ToyboxCard`, `ToyboxButtons` (ink pill, outline, round icon,
+  destructive text), `ToyboxSegmentedControl`, `ToyboxSlider`, `ToyboxToggle`, `ToyboxFeedback`
+  (chip, status label, alert bar, empty-state card), `ToyboxConfirmation` (card, guard,
+  `.toyboxConfirmation(...)` native sheet), `ToyboxDrumRing` + `ToyboxPreviewBadge`,
+  `ToyboxDifficultyPads` (on the existing `Difficulty`), `ToyboxSticker` + `ToyboxJudgmentBadge`,
+  `ToyboxStatTile`, `ToyboxProgressBar`, `ToyboxScreenHeader`, `ToyboxListDetailFrame` (800pt split
+  breakpoint, local `showsDetail` only, explicit activation closure, no nested stack) +
+  `ToyboxSelectableRow`.
+
+**Previews & hosted verification:** `#if DEBUG` gallery sections and Light/Dark `#Preview`s live in
+`Virgo/components/Toybox/Previews/` (never linked from `MainMenuView`, `VirgoApp`, or launch
+arguments). Hosted tests use `rasterizeHostedView(..., colorScheme:, outputURL:)` (which syncs
+SwiftUI `colorScheme` and `NSHostingView.appearance`) and `hostedAccessibilityLabels(of:viewport:)`.
+
 ## Key Technical Patterns
 
 ### SwiftData Concurrency

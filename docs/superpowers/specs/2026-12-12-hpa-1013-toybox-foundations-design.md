@@ -1,7 +1,7 @@
 # HPA-1013 — Toybox foundations: design specification
 
 Date: 2026-12-12  
-Status: Proposed for implementation  
+Status: Implemented (pending final acceptance)  
 Issue: [HPA-1013](https://linear.app/cwchanap/issue/HPA-1013/ui-toybox-foundations-theme-rubik-and-shared-components) · [HPA-1012 roadmap](https://linear.app/cwchanap/issue/HPA-1012/roadmap-toybox-ui-redesign-for-the-whole-app)  
 Companion: [Implementation plan](../plans/2026-12-12-hpa-1013-toybox-foundations.md)  
 Baseline: main at `91f3d77026d2843b70c2b80de83a40228441fa45`.
@@ -110,3 +110,21 @@ Use small DEBUG-only gallery sections shared by named SwiftUI previews and hoste
 - Native sheet chrome and actual keyboard/accessibility modality: start native, compare card/presentation to reference when integrated; local overlay only on demonstrated need, with explicit modal behavior.
 - Width transitions: pure mode function and one local presentation bit, no nested or parent-stack routing; explicit activation (including unchanged selection) and tests for resize boundary and Back/re-select.
 - Hosted appearance and color-managed image differences: set both SwiftUI scheme and matching native hosting-view appearance for each render, verify exact semantic role values independently, and compare hosted output to reference visually at logical size without raw display-RGB or whole-image exactness requirements.
+
+## Implementation notes: mockup exceptions & Dark extrapolations
+
+Verified during implementation (Tasks 1–8). The foundations board is light-only; the components below intentionally deviate from the generic foundations values per their own mockups, and every light-only state (disabled controls, alert bar, confirmation dialog, empty-state cards, celebration/best stickers, narrow list/detail) resolves through the role-based Dark extrapolation.
+
+### Mockup exceptions (centralized in components)
+
+- Confirmation card (`ToyboxConfirmationCard`): 440pt max width, 28pt radius, 8pt hard offset shadow (vs the standard 26pt/6pt card) — `ToyboxMetrics.confirmCardWidth` / `confirmCardRadius` / `confirmShadow`.
+- Slider (`ToyboxSlider`): 18pt track with 2.5pt outline, 30pt circular knob with 3pt outline and 2pt hard shadow; compact progress bar 16pt high with 2.5pt outline vs regular 22pt/3pt.
+- Drum ring (`ToyboxDrumRing`): the inner drum head stays white `#FFFFFF` with `#17131F` ink in both Light and Dark per the dark Songs mockup, while its outline uses `theme.outline` (`#7D72A3` in Dark); the preview badge uses a 2.5pt outline.
+- Dashed unavailable outline (`ToyboxMetrics.dashedOutlineWidth = 2`, dash pattern `[6, 5]`) uses `#7F7890` in Light and `#7D72A3` in Dark.
+- Flat unbordered pieces (`ToyboxChip`, `ToyboxStatusLabel`, `ToyboxStatTile`, `ToyboxJudgmentBadge`, present `ToyboxDifficultyPads`, `ToyboxEmptyStateCard` icon badge) have no outline and no shadow.
+- Combo break sticker (`ToyboxSticker.combo(count:isBroken: true)`) uses `theme.card` fill, 3pt outline, 0 shadow, and 0° tilt per the Gameplay mockup.
+
+### Role-based Dark extrapolations for light-only states
+
+- All card/control surfaces resolve through `ToyboxTheme.dark`: `#1D182B` ground, `#2C2542` card, `#F7F3FF` ink, `#CBC2E2` muted, `#7D72A3` outline & unavailable dashed outline, `#0B0911` hard shadow, `#F7F3FF`/`#17131F` inverted selected, `#3B3258` neutral chip.
+- All candy fills (`ToyboxCandy`, pink `#FF94CE` alert, grape `#B79CFF` progress/celebration, sun `#FFD23F` VIRGO/best stickers, judgment fills) keep `#17131F` (`textOnCandy`) dark ink in Dark mode.
