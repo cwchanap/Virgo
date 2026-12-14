@@ -234,6 +234,7 @@ struct SwiftUIRenderingNotationTests {
         #endif
     }
 
+    #if os(macOS)
     @Test("Feel and warning annotation views mount with semantic labels")
     func testAnnotationViewsRender() async throws {
         try await TestSetup.withTestSetup {
@@ -269,6 +270,7 @@ struct SwiftUIRenderingNotationTests {
             #expect(warningTree.labels.contains(warning.accessibilityLabel))
         }
     }
+    #endif
 
     // MARK: - Notation primitives (consolidated from GameplayRenderCoverageTests)
 

@@ -42,6 +42,14 @@ enum ToyboxSliderMath {
         return clamp((value - range.lowerBound) / span, to: 0...1)
     }
 
+    /// Horizontal distance the knob center can travel in a width. Layouts can
+    /// legally propose less than the 30pt knob width (a horizontal ScrollView
+    /// or `.fixedSize()` bypasses the outer minimum); clamping here keeps the
+    /// drag range from becoming a reversed `ClosedRange` and trapping.
+    static func travel(forWidth width: CGFloat) -> CGFloat {
+        max(0, width - 2 * ToyboxMetrics.knobRadius)
+    }
+
     /// Maps a clamped 0...1 fraction into `range` and applies the step.
     /// The exact endpoints bypass snapping: with a non-divisible step
     /// (e.g. `0...8` step `6`) the far edge would otherwise snap back to
@@ -54,19 +62,36 @@ enum ToyboxSliderMath {
         return stepped(raw, in: range, step: step)
     }
 
-    /// Default spoken value text: enough decimals to distinguish every
-    /// value on the configured step grid (step `0.05` needs two places,
-    /// where a fixed one-decimal format merges adjacent values). No
-    /// finite positive step falls back to one decimal; integers stay bare.
-    static func defaultValueText(_ value: Double, step: Double?) -> String {
+    /// Decimal places needed to write `value` in its shortest round-tripping
+    /// form. `String(describing:)` already supplies that shortest decimal,
+    /// including scientific notation for tiny steps such as `1e-07`.
+    private static func decimalPlaces(in value: Double) -> Int {
+        guard value.isFinite else { return 0 }
+        var text = String(describing: abs(value))
+        var exponent = 0
+        if let exponentIndex = text.firstIndex(where: { $0 == "e" || $0 == "E" }) {
+            exponent = Int(text[text.index(after: exponentIndex)...]) ?? 0
+            text = String(text[..<exponentIndex])
+        }
+        guard let dotIndex = text.firstIndex(of: ".") else {
+            return max(0, -exponent)
+        }
+        let fraction = text[text.index(after: dotIndex)...]
+        let trailingZeros = fraction.reversed().prefix(while: { $0 == "0" }).count
+        return max(0, fraction.count - trailingZeros - exponent)
+    }
+
+    /// Default spoken value text: enough decimals to distinguish every value
+    /// on the lower-bound-anchored step grid. The decimal count comes from the
+    /// written precision of the step and both range endpoints (the upper end is
+    /// reachable off-grid), so step `0.25` speaks `0.75` as "0.75", and
+    /// `0.05...1` with step `0.1` keeps `0.15` and `0.25` distinct. No finite
+    /// positive step falls back to one decimal; integers stay bare.
+    static func defaultValueText(_ value: Double, step: Double?, in range: ClosedRange<Double>) -> String {
         if value == value.rounded() { return String(format: "%.0f", value) }
-        var decimals = 0
+        var decimals = max(decimalPlaces(in: range.lowerBound), decimalPlaces(in: range.upperBound))
         if let step, step.isFinite, step > 0 {
-            var scaled = step
-            while scaled < 1, decimals < 15 {
-                scaled *= 10
-                decimals += 1
-            }
+            decimals = max(decimals, decimalPlaces(in: step))
         }
         return String(format: "%.\(max(decimals, 1))f", value)
     }
@@ -181,7 +206,7 @@ struct ToyboxSlider: View {
 
     private func knobCenterX(width: CGFloat) -> CGFloat {
         let fraction = ToyboxSliderMath.normalized(value, in: range)
-        return ToyboxMetrics.knobRadius + CGFloat(fraction) * (width - 2 * ToyboxMetrics.knobRadius)
+        return ToyboxMetrics.knobRadius + CGFloat(fraction) * ToyboxSliderMath.travel(forWidth: width)
     }
 
     private func track(knobCenter: CGFloat) -> some View {
@@ -227,7 +252,7 @@ struct ToyboxSlider: View {
         DragGesture(minimumDistance: 0)
             .onChanged { gesture in
                 guard isEnabled else { return }
-                let travel = width - 2 * ToyboxMetrics.knobRadius
+                let travel = ToyboxSliderMath.travel(forWidth: width)
                 let fraction = ToyboxSliderMath.normalized(
                     gesture.location.x - ToyboxMetrics.knobRadius,
                     in: 0...travel
@@ -252,6 +277,6 @@ struct ToyboxSlider: View {
 
     private var resolvedValueText: String {
         if let valueText { return valueText(value) }
-        return ToyboxSliderMath.defaultValueText(value, step: step)
+        return ToyboxSliderMath.defaultValueText(value, step: step, in: range)
     }
 }

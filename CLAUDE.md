@@ -314,10 +314,12 @@ tints (`tomato`, `mint`, `sun`, `sky`, `pink`, `grape`), and exhaustive `TimingA
 
 **Typography & Rubik:** single bundled variable TTF `Virgo/Resources/Fonts/Rubik-Variable.ttf`
 (+ `Rubik-OFL.txt`, official Google Fonts source) registered via the unchanged
-`AppFonts.registerAll()`. Because SwiftUI `.custom(...).weight(...)` collapses `.heavy`/`.black`,
+`AppFonts.registerAll()`. `RubikFont` loads and caches that file directly (never a same-named
+system font). Because SwiftUI `.custom(...).weight(...)` collapses `.heavy`/`.black`,
 `RubikFont.font(weight:size:)` pins the CoreText `'wght'` axis (500/700/800/900) and bridges via
-cross-platform `Font(ctFont)`. `ToyboxType` defines semantic roles with `.monospacedDigit()` for
-numeric values.
+cross-platform `Font(ctFont)`. `ToyboxType` roles are `ToyboxFontSpec` values applied through the
+`.font(...)` overload, which scales sizes with Dynamic Type before pinning the axis;
+`.monospacedDigit()` is preserved for numeric values.
 
 **Shared slab & component paths:**
 - `Virgo/design/Toybox/`: `RubikFont`, `ToyboxTheme`, `ToyboxCandy`, `ToyboxType`, `ToyboxMetrics`,

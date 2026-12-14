@@ -88,23 +88,42 @@ struct ToyboxListDetailFrame<
 
     var body: some View {
         GeometryReader { proxy in
-            switch ToyboxListDetailMode.mode(width: proxy.size.width, showsDetail: showsDetail) {
-            case .split:
-                HStack(alignment: .top, spacing: columnSpacing) {
-                    listContent(activate)
-                        .frame(width: listWidth, alignment: .topLeading)
-                    detailColumn
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                }
-            case .list:
+            let mode = ToyboxListDetailMode.mode(width: proxy.size.width, showsDetail: showsDetail)
+            ZStack(alignment: .topLeading) {
+                // One list instance survives every mode. Remounting it in a
+                // `switch` branch would drop ScrollView position and row state
+                // on activation, Back, and every resize across the breakpoint.
                 listContent(activate)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-            case .detail:
-                VStack(alignment: .leading, spacing: 14) {
-                    backHeader
-                    detailColumn
+                    .frame(
+                        width: mode == .split ? listWidth : proxy.size.width,
+                        alignment: .topLeading
+                    )
+                    .opacity(mode == .detail ? 0 : 1)
+                    .allowsHitTesting(mode != .detail)
+                    .accessibilityHidden(mode == .detail)
+                    .disabled(mode == .detail)
+
+                if mode != .list {
+                    detailLayer(mode: mode, width: proxy.size.width)
                 }
             }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+        }
+    }
+
+    @ViewBuilder
+    private func detailLayer(mode: ToyboxListDetailMode, width: CGFloat) -> some View {
+        if mode == .split {
+            detailColumn
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .padding(.leading, listWidth + columnSpacing)
+                .frame(width: width, alignment: .topLeading)
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                backHeader
+                detailColumn
+            }
+            .frame(width: width, alignment: .topLeading)
         }
     }
 

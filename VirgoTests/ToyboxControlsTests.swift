@@ -84,14 +84,31 @@ struct ToyboxControlsTests {
     @Test("defaultValueText distinguishes every value on the step grid")
     func defaultValueTextPrecision() {
         // Step 0.05 needs two decimals: 0.30 and 0.35 must not both read 0.3.
-        #expect(ToyboxSliderMath.defaultValueText(0.30, step: 0.05) == "0.30")
-        #expect(ToyboxSliderMath.defaultValueText(0.35, step: 0.05) == "0.35")
-        #expect(ToyboxSliderMath.defaultValueText(0.25, step: 0.05) == "0.25")
+        #expect(ToyboxSliderMath.defaultValueText(0.30, step: 0.05, in: 0...1) == "0.30")
+        #expect(ToyboxSliderMath.defaultValueText(0.35, step: 0.05, in: 0...1) == "0.35")
+        #expect(ToyboxSliderMath.defaultValueText(0.25, step: 0.05, in: 0...1) == "0.25")
+        // Step 0.25 needs its own two decimals: 0.75 must not read 0.8.
+        #expect(ToyboxSliderMath.defaultValueText(0.75, step: 0.25, in: 0...1) == "0.75")
+        // The lower endpoint anchors the grid: 0.15 and 0.25 must not both read 0.2.
+        #expect(ToyboxSliderMath.defaultValueText(0.15, step: 0.1, in: 0.05...1) == "0.15")
+        #expect(ToyboxSliderMath.defaultValueText(0.25, step: 0.1, in: 0.05...1) == "0.25")
+        // The exact upper endpoint is reachable off-grid and keeps its own precision.
+        #expect(ToyboxSliderMath.defaultValueText(0.05, step: 0.1, in: 0...0.05) == "0.05")
+        // Scientific-notation steps still contribute their decimal precision.
+        #expect(ToyboxSliderMath.defaultValueText(0.0000001, step: 1e-7, in: 0...1) == "0.0000001")
         // No step keeps the historical one-decimal/integer shapes.
-        #expect(ToyboxSliderMath.defaultValueText(0.35, step: nil) == "0.3")
-        #expect(ToyboxSliderMath.defaultValueText(0.35, step: 0) == "0.3")
-        #expect(ToyboxSliderMath.defaultValueText(8, step: 6) == "8")
-        #expect(ToyboxSliderMath.defaultValueText(8, step: nil) == "8")
+        #expect(ToyboxSliderMath.defaultValueText(0.35, step: nil, in: 0...1) == "0.3")
+        #expect(ToyboxSliderMath.defaultValueText(0.35, step: 0, in: 0...1) == "0.3")
+        #expect(ToyboxSliderMath.defaultValueText(8, step: 6, in: 0...8) == "8")
+        #expect(ToyboxSliderMath.defaultValueText(8, step: nil, in: 0...8) == "8")
+    }
+
+    @Test("slider travel clamps to zero below the knob width")
+    func travelNeverReverses() {
+        #expect(ToyboxSliderMath.travel(forWidth: 0) == 0)
+        #expect(ToyboxSliderMath.travel(forWidth: 20) == 0)
+        #expect(ToyboxSliderMath.travel(forWidth: ToyboxMetrics.knobSide) == 0)
+        #expect(ToyboxSliderMath.travel(forWidth: ToyboxMetrics.minTouchTarget) == 14)
     }
 
     @Test("adjusted increments and decrements with clamping at bounds")
