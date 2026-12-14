@@ -69,8 +69,8 @@ enum ToyboxListDetailGalleryFixture {
     /// Settings-style rows: flat 44×44 candy squares + trailing chevrons
     /// (`toybox-10-settings.html`, 320pt list column).
     static let settingsSections: [SettingsSection] = [
-        SettingsSection(title: "MIDI input", subtitle: "Learn a kit", icon: "waveform", candy: .mint),
-        SettingsSection(title: "Metronome", subtitle: "Click and accents", icon: "metronome", candy: .pink),
+        SettingsSection(title: "Input", subtitle: "Keyboard and MIDI", icon: "keyboard.fill", candy: .mint),
+        SettingsSection(title: "Drum notation", subtitle: "Note positions", icon: "music.note", candy: .pink),
         SettingsSection(title: "Appearance", subtitle: "Light or dark", icon: "circle.lefthalf.filled", candy: .sun)
     ]
 
@@ -118,7 +118,7 @@ enum ToyboxListDetailGalleryFixture {
         ToyboxListDetailFrame(
             selection: selection,
             listWidth: 320,
-            backLabel: "Back to all songs",
+            backLabel: "Back to settings",
             initialShowsDetail: initialShowsDetail,
             list: { select in
                 settingsList(select: select, selected: selection.wrappedValue)
@@ -273,7 +273,7 @@ struct ToyboxListDetailGallerySection: View {
                 ForEach(ToyboxListDetailGalleryFixture.settingsSections) { section in
                     settingsRow(
                         for: section,
-                        isSelected: section.title == "MIDI input",
+                        isSelected: section.title == "Input",
                         onActivate: {}
                     )
                 }

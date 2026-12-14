@@ -217,6 +217,44 @@ struct ToyboxSongPiecesTests {
         }
     }
 
+    @MainActor
+    @Test("badge-center click reaches the preview button in idle and stays inert in disabled")
+    func badgeCenterPressInvokesPreviewAction() throws {
+        let log = HitLog()
+        let viewport = CGSize(width: 120, height: 120)
+        func canvas(state: ToyboxPreviewState) -> some View {
+            ToyboxDrumRing(
+                bpm: 140,
+                tint: .tomato,
+                preview: ToyboxPreviewAction(
+                    state: state,
+                    accessibilityLabel: "Preview of Thunder Beat",
+                    action: { log.hits.append("preview") }
+                )
+            )
+            .frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
+        }
+
+        // The 31pt badge sits bottom-trailing of the 84×84 ring at offset
+        // (6, 6): spans (59, 59)–(90, 90), so its center is (74.5, 74.5) in
+        // view coordinates — window points are flipped (120 − view y).
+        let badgeCenter = NSPoint(x: 74.5, y: 120 - 74.5)
+
+        try withMountedWindow(of: canvas(state: .idle), viewport: viewport) { window in
+            // The decorative badge must not swallow clicks aimed at the
+            // Button underneath it.
+            dispatchClick(at: badgeCenter, in: window)
+            #expect(log.hits == ["preview"], "badge-center click must fire preview; got \(log.hits)")
+        }
+
+        log.hits.removeAll()
+        try withMountedWindow(of: canvas(state: .disabled), viewport: viewport) { window in
+            // The Button is natively disabled: the badge center stays inert.
+            dispatchClick(at: badgeCenter, in: window)
+            #expect(log.hits.isEmpty, "disabled preview must stay inert at the badge center; got \(log.hits)")
+        }
+    }
+
     /// Rings and pads carrying exactly the labels the test asserts.
     @MainActor
     private static func piecesCanvas() -> some View {

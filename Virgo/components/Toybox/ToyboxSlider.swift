@@ -73,11 +73,16 @@ enum ToyboxSliderMath {
             // count stays finite.
             : (clamped / resolvedStep) - (range.lowerBound / resolvedStep)
         guard rawSteps.isFinite else { return clamped }
+        // Fractional steps land rawSteps a rounding hair off an integer
+        // (e.g. 24.999999999999996 at 0.25...1.5 step 0.05); normalize those
+        // to the integer so ceil/floor can never stall on the same grid point.
+        let nearest = rawSteps.rounded()
+        let normalized = abs(rawSteps - nearest) <= 1e-9 ? nearest : rawSteps
         let steps: Double
         if direction < 0 {
-            steps = max(0, rawSteps.rounded(.up) - 1)
+            steps = max(0, ceil(normalized) - 1)
         } else {
-            steps = rawSteps.rounded(.down) + 1
+            steps = floor(normalized) + 1
         }
         guard steps.isFinite else { return clamped }
         let snapped = range.lowerBound.addingProduct(steps, resolvedStep)

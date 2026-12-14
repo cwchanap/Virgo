@@ -317,18 +317,40 @@ struct ToyboxListDetailTests {
     }
 
     @MainActor
-    @Test("settings list+detail variant renders light/dark PNGs with clean borders")
+    @Test("settings split at 1280×832 renders light/dark PNGs with rows and detail")
     func settingsListDetailRendersLightAndDarkWithPNGArtifacts() throws {
         let directory = Self.artifactDirectory()
+        // Wide split mode: the 320pt Settings list column (candy squares,
+        // selected row, chevrons) beside the detail card, per the mockup.
+        let size = CGSize(width: 1280, height: 832)
         let check = try Self.renderCheck(
             variant: .settings,
             initialShowsDetail: true,
-            size: CGSize(width: 520, height: 832),
-            label: "settings narrow detail",
+            size: size,
+            label: "settings wide split",
             basename: "list-detail-settings",
             directory: directory
         )
         try Self.verifyPair(check)
+
+        // The same Settings split render must surface the list rows in the
+        // hosted accessibility tree (row labels combine title + subtitle).
+        let dump = hostedAccessibilityLabels(
+            of: ToyboxListDetailGalleryFixture.settingsFrame(
+                selection: .constant("Input"),
+                initialShowsDetail: true
+            )
+            .padding(24)
+            .frame(width: size.width, height: size.height)
+            .toyboxSurface(),
+            viewport: size
+        )
+        for row in ["Input", "Drum notation", "Appearance"] {
+            #expect(
+                dump.labels.contains { $0.hasPrefix(row) },
+                "settings row “\(row)” missing; tree: \(dump.labels)"
+            )
+        }
     }
 #endif // DEBUG
 #endif // os(macOS)
@@ -477,7 +499,7 @@ private extension ToyboxListDetailTests {
             let frame: AnyView = variant == .settings
                 ? AnyView(
                     ToyboxListDetailGalleryFixture.settingsFrame(
-                        selection: .constant("MIDI input"),
+                        selection: .constant("Input"),
                         initialShowsDetail: initialShowsDetail
                     )
                 )
