@@ -125,14 +125,22 @@ struct ToyboxDrumRing: View {
             // badge dims itself from its own state; the Button keeps native
             // disabled (inert) semantics and the single preview label.
             let isDisabled = preview.state == .disabled
-            ZStack {
+            // Top-leading anchor: the Button's hit region extends past the
+            // ring's bottom-trailing edge to cover the badge overhang
+            // (through 90×90), so the layout box is honestly 90×90 while
+            // the ring itself stays put at the origin.
+            ZStack(alignment: .topLeading) {
                 ring
                     .accessibilityHidden(true)
                 Button(action: preview.action) {
                     Color.clear
                         .frame(width: ToyboxMetrics.drumRingOuter, height: ToyboxMetrics.drumRingOuter)
+                        .padding(.trailing, Self.badgeOffset)
+                        .padding(.bottom, Self.badgeOffset)
                         // Rectangular hit region — circular artwork alone leaves
-                        // the 84×84 square's corners untappable.
+                        // the 84×84 square's corners untappable, and the badge
+                        // overhang must stay tappable even though the badge
+                        // itself excludes hit testing below.
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -140,8 +148,9 @@ struct ToyboxDrumRing: View {
                 .accessibilityLabel(preview.accessibilityLabel)
             }
             .overlay(alignment: .bottomTrailing) {
+                // No offset: the 90×90 layout box already ends where the
+                // badge's bottom-trailing corner lands (84 ring + 6 overhang).
                 ToyboxPreviewBadge(state: preview.state)
-                    .offset(x: Self.badgeOffset, y: Self.badgeOffset)
                     // Decorative only — the opaque badge must never intercept
                     // pointer clicks aimed at the preview Button underneath.
                     .allowsHitTesting(false)

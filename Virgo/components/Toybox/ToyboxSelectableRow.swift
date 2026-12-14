@@ -12,6 +12,10 @@ struct ToyboxSelectableRow<Leading: View, Trailing: View>: View {
 
     private let title: String
     private let subtitle: String?
+    /// Caller-supplied complete label; nil derives "title, subtitle". The
+    /// built-in derivation cannot see meaningful trailing content (e.g. a
+    /// best score), so rows with informative accessories pass it here.
+    private let accessibilityLabelOverride: String?
     private let isSelected: Bool
     private let previewPressed: Bool
     private let onActivate: () -> Void
@@ -21,6 +25,7 @@ struct ToyboxSelectableRow<Leading: View, Trailing: View>: View {
     init(
         title: String,
         subtitle: String? = nil,
+        accessibilityLabel: String? = nil,
         isSelected: Bool,
         previewPressed: Bool = false,
         onActivate: @escaping () -> Void,
@@ -29,6 +34,7 @@ struct ToyboxSelectableRow<Leading: View, Trailing: View>: View {
     ) {
         self.title = title
         self.subtitle = subtitle
+        self.accessibilityLabelOverride = accessibilityLabel
         self.isSelected = isSelected
         self.previewPressed = previewPressed
         self.onActivate = onActivate
@@ -65,7 +71,11 @@ struct ToyboxSelectableRow<Leading: View, Trailing: View>: View {
             .contentShape(RoundedRectangle(cornerRadius: ToyboxMetrics.smallCardRadius))
         }
         .buttonStyle(ToyboxSelectableRowButtonStyle(isSelected: isSelected, previewPressed: previewPressed))
-        .accessibilityLabel(subtitle.map { "\(title), \($0)" } ?? title)
+        .accessibilityLabel(
+            accessibilityLabelOverride
+                ?? subtitle.map { "\(title), \($0)" }
+                ?? title
+        )
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 }
@@ -105,6 +115,7 @@ extension ToyboxSelectableRow where Leading == EmptyView {
     init(
         title: String,
         subtitle: String? = nil,
+        accessibilityLabel: String? = nil,
         isSelected: Bool,
         onActivate: @escaping () -> Void,
         @ViewBuilder trailing: () -> Trailing
@@ -112,6 +123,7 @@ extension ToyboxSelectableRow where Leading == EmptyView {
         self.init(
             title: title,
             subtitle: subtitle,
+            accessibilityLabel: accessibilityLabel,
             isSelected: isSelected,
             onActivate: onActivate,
             leading: { EmptyView() },
@@ -125,6 +137,7 @@ extension ToyboxSelectableRow where Trailing == EmptyView {
     init(
         title: String,
         subtitle: String? = nil,
+        accessibilityLabel: String? = nil,
         isSelected: Bool,
         onActivate: @escaping () -> Void,
         @ViewBuilder leading: () -> Leading
@@ -132,6 +145,7 @@ extension ToyboxSelectableRow where Trailing == EmptyView {
         self.init(
             title: title,
             subtitle: subtitle,
+            accessibilityLabel: accessibilityLabel,
             isSelected: isSelected,
             onActivate: onActivate,
             leading: leading,
@@ -145,12 +159,14 @@ extension ToyboxSelectableRow where Leading == EmptyView, Trailing == EmptyView 
     init(
         title: String,
         subtitle: String? = nil,
+        accessibilityLabel: String? = nil,
         isSelected: Bool,
         onActivate: @escaping () -> Void
     ) {
         self.init(
             title: title,
             subtitle: subtitle,
+            accessibilityLabel: accessibilityLabel,
             isSelected: isSelected,
             onActivate: onActivate,
             leading: { EmptyView() },

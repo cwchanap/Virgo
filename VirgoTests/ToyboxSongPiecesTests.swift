@@ -108,10 +108,11 @@ struct ToyboxSongPiecesTests {
         }
         let idle = try rasterizeHostedView(ring(state: .idle), size: size, colorScheme: .light)
         let disabled = try rasterizeHostedView(ring(state: .disabled), size: size, colorScheme: .light)
-        // Ring spans (28, 28)-(112, 112); both samples sit on the tomato tint
-        // band (radius ~36 from the ring center at (70, 70)). The disabled
-        // state may dim ONLY the badge — the rim must keep crisp full color.
-        for point in [(34, 70), (106, 70)] {
+        // Ring spans (25, 25)-(109, 109) inside the 90pt preview layout box;
+        // both samples sit on the tomato tint band (radius 36 from the ring
+        // center at (67, 67), between the 53pt drum head and the outline).
+        // The disabled state may dim ONLY the badge — rim stays full color.
+        for point in [(31, 67), (103, 67)] {
             let index = Int(point.1) * idle.width + Int(point.0)
             #expect(isTomatoTint(idle.pixel(at: index)), "rim sample \(point) must be on the tint band")
             #expect(
@@ -210,10 +211,16 @@ struct ToyboxSongPiecesTests {
             dispatchClick(at: NSPoint(x: 2, y: 118), in: window)
             #expect(log.hits == ["preview"], "corner click must still fire preview; got \(log.hits)")
 
-            // Outside the 84×84 square nothing is tappable.
+            // Badge overhang: past the 84×84 ring edge (through 90×90) but
+            // inside the visible badge — view (87, 70), window-flipped y.
+            log.hits.removeAll()
+            dispatchClick(at: NSPoint(x: 87, y: 120 - 70), in: window)
+            #expect(log.hits == ["preview"], "badge-overhang click must fire preview; got \(log.hits)")
+
+            // Outside the 90×90 hit region nothing is tappable.
             log.hits.removeAll()
             dispatchClick(at: NSPoint(x: 100, y: 118), in: window)
-            #expect(log.hits.isEmpty, "click outside the ring square must not fire; got \(log.hits)")
+            #expect(log.hits.isEmpty, "click outside the hit region must not fire; got \(log.hits)")
         }
     }
 

@@ -74,6 +74,24 @@ struct ToyboxControlsTests {
         #expect(ToyboxSliderMath.value(forFraction: 0.5, in: 25.0...75.0, step: nil) == 50)
         // 0.6 of 0...100 = 60, snapped to the nearest 25-step = 50.
         #expect(ToyboxSliderMath.value(forFraction: 0.6, in: 0.0...100.0, step: 25) == 50)
+        // Exact endpoints bypass snapping: 0...8 step 6 must still reach 8
+        // by dragging to the far edge (interior fractions keep snapping).
+        #expect(ToyboxSliderMath.value(forFraction: 1, in: 0.0...8.0, step: 6) == 8)
+        #expect(ToyboxSliderMath.value(forFraction: 0, in: 0.0...8.0, step: 6) == 0)
+        #expect(ToyboxSliderMath.value(forFraction: 0.99, in: 0.0...8.0, step: 6) == 6)
+    }
+
+    @Test("defaultValueText distinguishes every value on the step grid")
+    func defaultValueTextPrecision() {
+        // Step 0.05 needs two decimals: 0.30 and 0.35 must not both read 0.3.
+        #expect(ToyboxSliderMath.defaultValueText(0.30, step: 0.05) == "0.30")
+        #expect(ToyboxSliderMath.defaultValueText(0.35, step: 0.05) == "0.35")
+        #expect(ToyboxSliderMath.defaultValueText(0.25, step: 0.05) == "0.25")
+        // No step keeps the historical one-decimal/integer shapes.
+        #expect(ToyboxSliderMath.defaultValueText(0.35, step: nil) == "0.3")
+        #expect(ToyboxSliderMath.defaultValueText(0.35, step: 0) == "0.3")
+        #expect(ToyboxSliderMath.defaultValueText(8, step: 6) == "8")
+        #expect(ToyboxSliderMath.defaultValueText(8, step: nil) == "8")
     }
 
     @Test("adjusted increments and decrements with clamping at bounds")

@@ -352,6 +352,23 @@ struct ToyboxListDetailTests {
             )
         }
     }
+
+    @MainActor
+    @Test("Scores fixture rows expose the trailing best score in their accessibility label")
+    func scoresFixtureRowLabelsIncludeScore() {
+        let narrow = CGSize(width: 520, height: 832)
+        let dump = hostedAccessibilityLabels(
+            of: ToyboxListDetailGalleryFixture.frame(selection: .constant(nil))
+                .padding(24)
+                .frame(width: narrow.width, height: narrow.height)
+                .toyboxSurface(),
+            viewport: narrow
+        )
+        #expect(
+            dump.labels.contains { $0.contains("Thunder Beat") && $0.contains("128,450") },
+            "Scores row label must include the visible best score; tree: \(dump.labels)"
+        )
+    }
 #endif // DEBUG
 #endif // os(macOS)
 }
