@@ -195,17 +195,17 @@ struct ToyboxEmptyStateCard: View {
             padding: 20
         ) {
             HStack(alignment: .center, spacing: 16) {
-                RoundedRectangle(cornerRadius: 22)
-                    .fill(theme.neutralChip)
-                    .frame(width: 64, height: 64)
-                    .overlay {
-                        if let systemImage {
+                if let systemImage {
+                    RoundedRectangle(cornerRadius: 22)
+                        .fill(theme.neutralChip)
+                        .frame(width: 64, height: 64)
+                        .overlay {
                             Image(systemName: systemImage)
                                 .font(.system(size: 26, weight: .bold))
                                 .foregroundStyle(theme.ink)
                         }
-                    }
-                    .accessibilityHidden(true)
+                        .accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(ToyboxType.rubik(19, weight: .extraBold))
