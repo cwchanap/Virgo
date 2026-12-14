@@ -138,17 +138,13 @@ struct ToyboxListDetailFrame<
     }
 
     private var backHeader: some View {
-        HStack(spacing: 12) {
-            ToyboxRoundIconButton(
-                systemImage: "chevron.left",
-                accessibilityLabel: backLabel,
-                action: { goBack() }
-            )
+        Button(action: goBack) {
             Text(backLabel)
                 .font(ToyboxType.rubik(15, weight: .extraBold))
                 .foregroundStyle(ToyboxTheme.resolve(colorScheme).ink)
-                .accessibilityHidden(true)
         }
+        .buttonStyle(ToyboxBackHeaderButtonStyle())
+        .accessibilityLabel(backLabel)
     }
 
     /// Local copies keep the shared transition's `inout` calls out of the
@@ -169,5 +165,34 @@ struct ToyboxListDetailFrame<
         var nextShowsDetail = showsDetail
         ToyboxListDetailTransition.goBack(showsDetail: &nextShowsDetail)
         showsDetail = nextShowsDetail
+    }
+}
+
+/// Renders the narrow-mode back header as one continuous interactive control so
+/// tapping either the round chevron badge or its text label triggers `goBack()`.
+private struct ToyboxBackHeaderButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        let diameter = max(ToyboxMetrics.pillHeight, ToyboxMetrics.minTouchTarget)
+        let pressed = configuration.isPressed && isEnabled
+        return HStack(spacing: 12) {
+            Image(systemName: "chevron.left")
+                .font(ToyboxType.button)
+                .foregroundStyle(theme.ink)
+                .frame(width: diameter, height: diameter)
+                .toyboxSlab(
+                    fill: pressed ? theme.neutralChip : theme.card,
+                    outlineColor: theme.outline,
+                    outlineWidth: ToyboxMetrics.outlineWidth,
+                    cornerRadius: diameter / 2,
+                    shadowOffset: ToyboxMetrics.noShadow
+                )
+            configuration.label
+        }
+        .contentShape(Rectangle())
+        .opacity(isEnabled ? 1 : 0.45)
     }
 }

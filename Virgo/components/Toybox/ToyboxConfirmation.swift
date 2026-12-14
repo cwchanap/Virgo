@@ -151,6 +151,7 @@ struct ToyboxConfirmationModifier: ViewModifier {
         content
             .sheet(isPresented: $isPresented) {
                 confirmationCard()
+                    .padding(16)
                     .onAppear { guardState.reset() }
             }
             // Re-presenting must always allow a fresh confirmation, even when

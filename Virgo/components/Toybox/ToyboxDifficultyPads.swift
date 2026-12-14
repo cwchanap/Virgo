@@ -150,7 +150,7 @@ struct ToyboxDifficultyPads: View {
         Text(difficulty.toyboxCode)
             .font(ToyboxType.rubik(14, weight: .extraBold))
             .foregroundStyle(theme.mutedText)
-            .frame(width: ToyboxMetrics.difficultyPadSize, height: ToyboxMetrics.difficultyPadSize)
+            .frame(minWidth: ToyboxMetrics.difficultyPadSize, minHeight: ToyboxMetrics.difficultyPadSize)
             .toyboxSlab(
                 fill: Color.clear,
                 outlineColor: theme.unavailableOutline,
