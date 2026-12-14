@@ -142,6 +142,9 @@ struct ToyboxDrumRing: View {
             .overlay(alignment: .bottomTrailing) {
                 ToyboxPreviewBadge(state: preview.state)
                     .offset(x: Self.badgeOffset, y: Self.badgeOffset)
+                    // Decorative only — the opaque badge must never intercept
+                    // pointer clicks aimed at the preview Button underneath.
+                    .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
         } else {

@@ -106,6 +106,47 @@ struct ToyboxControlsTests {
         #expect(ToyboxSliderMath.adjusted(4, direction: 0, in: 0.0...10.0, step: 6) == 4)
     }
 
+    /// Full round-trip walks: strict progress on every press and an exact
+    /// landing on both bounds. Fractional steps (`0.05`, `0.1`) and the
+    /// default tenth-of-range grid (`nil`) all stall under a one-ulp
+    /// `rawSteps` drift without the nearest-integer normalization.
+    @Test("adjusted round-trip walks never stall and land exactly on the bounds")
+    func adjustedRoundTripWalks() {
+        func walk(
+            _ range: ClosedRange<Double>,
+            step: Double?,
+            direction: Int,
+            expectedEnd: Double,
+            expectedSteps: Int
+        ) {
+            var value = direction > 0 ? range.lowerBound : range.upperBound
+            var previous = value
+            for stepIndex in 0..<expectedSteps {
+                value = ToyboxSliderMath.adjusted(value, direction: direction, in: range, step: step)
+                #expect(
+                    direction > 0 ? value > previous : value < previous,
+                    "walk stalled at \(previous) on step \(stepIndex) (got \(value))"
+                )
+                previous = value
+            }
+            #expect(value == expectedEnd, "walk ended at \(value), expected \(expectedEnd)")
+            #expect(
+                ToyboxSliderMath.adjusted(value, direction: direction, in: range, step: step) == value,
+                "walking past \(expectedEnd) must stay pinned"
+            )
+        }
+
+        // 0.25...1.5 step 0.05: exactly 25 grid points each way.
+        walk(0.25...1.5, step: 0.05, direction: 1, expectedEnd: 1.5, expectedSteps: 25)
+        walk(0.25...1.5, step: 0.05, direction: -1, expectedEnd: 0.25, expectedSteps: 25)
+        // 0...1 step 0.1: exactly 10 grid points each way.
+        walk(0.0...1.0, step: 0.1, direction: 1, expectedEnd: 1.0, expectedSteps: 10)
+        walk(0.0...1.0, step: 0.1, direction: -1, expectedEnd: 0.0, expectedSteps: 10)
+        // Default grid (step nil) is a tenth of the range: also 10 each way.
+        walk(0.0...1.0, step: nil, direction: 1, expectedEnd: 1.0, expectedSteps: 10)
+        walk(0.0...1.0, step: nil, direction: -1, expectedEnd: 0.0, expectedSteps: 10)
+    }
+
     @Test("keyboard mapping: left/down decrement, right/up increment, others ignored")
     func keyboardDirectionMapping() {
         #expect(ToyboxSliderKeyboard.direction(for: .leftArrow) == -1)

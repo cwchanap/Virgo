@@ -66,12 +66,14 @@ struct ToyboxActionsTests {
             )
         }
 
-        // 120×48 ink pill centered on a clean ground canvas: capsule end-cap
-        // centers at (40, 40)/(112, 40), radius 24 — the corner probes sit
-        // outside the circular end-caps, where tab protrusions would land.
+        // 120×48 ink pill slab — `minWidth` makes the painted SLAB itself
+        // 120pt wide — centered on a clean ground canvas: (16, 16)–(136, 64),
+        // capsule end-cap centers (40, 40)/(112, 40), radius 24. Corner
+        // probes sit outside the circular end-caps, where tab protrusions
+        // would land; interior probes sit inside both caps, proving the
+        // probe rasterizes the real pill slab instead of empty canvas.
         let pill = try rasterizeHostedView(
-            ToyboxInkPillButton("Play") {}
-                .frame(width: 120, height: ToyboxMetrics.pillHeight)
+            ToyboxInkPillButton("Play", minWidth: 120) {}
                 .frame(width: 152, height: 80)
                 .toyboxSurface(),
             size: CGSize(width: 152, height: 80),
@@ -82,6 +84,12 @@ struct ToyboxActionsTests {
             #expect(
                 channelDelta(pill.pixel(at: point.1 * pill.width + point.0), pillGround) <= 6,
                 "ink pill outline tab protrusion in the capsule corner at \(point)"
+            )
+        }
+        for point in [(28, 40), (128, 40)] {
+            #expect(
+                channelDelta(pill.pixel(at: point.1 * pill.width + point.0), pillGround) > 24,
+                "ink pill end-cap interior at \(point) must be pill ink, not ground"
             )
         }
     }
