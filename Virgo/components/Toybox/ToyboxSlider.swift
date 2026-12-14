@@ -43,10 +43,32 @@ enum ToyboxSliderMath {
     }
 
     /// Maps a clamped 0...1 fraction into `range` and applies the step.
+    /// The exact endpoints bypass snapping: with a non-divisible step
+    /// (e.g. `0...8` step `6`) the far edge would otherwise snap back to
+    /// the last grid point and the endpoint stays unreachable by dragging.
     static func value(forFraction fraction: Double, in range: ClosedRange<Double>, step: Double?) -> Double {
         let clamped = clamp(fraction, to: 0...1)
+        if clamped == 0 { return range.lowerBound }
+        if clamped == 1 { return range.upperBound }
         let raw = range.lowerBound + clamped * (range.upperBound - range.lowerBound)
         return stepped(raw, in: range, step: step)
+    }
+
+    /// Default spoken value text: enough decimals to distinguish every
+    /// value on the configured step grid (step `0.05` needs two places,
+    /// where a fixed one-decimal format merges adjacent values). No
+    /// finite positive step falls back to one decimal; integers stay bare.
+    static func defaultValueText(_ value: Double, step: Double?) -> String {
+        if value == value.rounded() { return String(format: "%.0f", value) }
+        var decimals = 0
+        if let step, step.isFinite, step > 0 {
+            var scaled = step
+            while scaled < 1, decimals < 15 {
+                scaled *= 10
+                decimals += 1
+            }
+        }
+        return String(format: "%.\(max(decimals, 1))f", value)
     }
 
     /// Keyboard/VoiceOver adjustment: steps on the LOWER-BOUND-ANCHORED grid
@@ -230,6 +252,6 @@ struct ToyboxSlider: View {
 
     private var resolvedValueText: String {
         if let valueText { return valueText(value) }
-        return String(format: value == value.rounded() ? "%.0f" : "%.1f", value)
+        return ToyboxSliderMath.defaultValueText(value, step: step)
     }
 }

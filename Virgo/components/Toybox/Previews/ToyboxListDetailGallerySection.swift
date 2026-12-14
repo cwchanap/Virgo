@@ -51,6 +51,7 @@ enum ToyboxListDetailGalleryFixture {
                 ToyboxSelectableRow(
                     title: song.title,
                     subtitle: song.artist,
+                    accessibilityLabel: "\(song.title), \(song.artist), best score \(song.bestScore)",
                     isSelected: selected == song.title,
                     onActivate: { select(song.title) },
                     leading: {
@@ -249,6 +250,7 @@ struct ToyboxListDetailGallerySection: View {
                 ToyboxSelectableRow(
                     title: "Thunder Beat",
                     subtitle: "Rock Masters",
+                    accessibilityLabel: "Thunder Beat, Rock Masters, best score 128,450",
                     isSelected: true,
                     onActivate: {},
                     leading: { ToyboxDrumRing(bpm: 140, tint: .tomato, size: .row) },
@@ -261,6 +263,7 @@ struct ToyboxListDetailGallerySection: View {
                 ToyboxSelectableRow(
                     title: "Neon Groove",
                     subtitle: "Synth Kids",
+                    accessibilityLabel: "Neon Groove, Synth Kids, best score 94,200",
                     isSelected: false,
                     onActivate: {},
                     leading: { ToyboxDrumRing(bpm: 96, tint: .mint, size: .row) },
