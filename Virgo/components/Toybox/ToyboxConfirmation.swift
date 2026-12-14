@@ -90,9 +90,11 @@ struct ToyboxConfirmationCard: View {
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
                 // Cancel always stays enabled — an unusable cancel is a trap.
-                ToyboxOutlineButton(cancelLabel, action: onCancel)
+                // Widths match toybox-05-song-sheet.html (120/140px) and still
+                // expand cleanly for longer localized strings.
+                ToyboxOutlineButton(cancelLabel, minWidth: 120, action: onCancel)
                     .keyboardShortcut(.cancelAction)
-                ToyboxInkPillButton(confirmLabel, systemImage: confirmSystemImage, action: onConfirm)
+                ToyboxInkPillButton(confirmLabel, systemImage: confirmSystemImage, minWidth: 140, action: onConfirm)
                     .disabled(isConfirmDisabled)
             }
             .padding(.top, 4)

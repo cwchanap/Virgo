@@ -112,7 +112,7 @@ struct ToyboxFeedbackGallerySection: View {
         _ name: String,
         @ViewBuilder sample: () -> Sample
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 16) {
             sample()
                 .frame(width: ToyboxMetrics.confirmCardWidth, alignment: .leading)
             Text(name)

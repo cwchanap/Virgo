@@ -88,6 +88,39 @@ struct ToyboxSongPiecesTests {
         #expect(differingPixelFraction(playing, disabled) > 0.005, "playing and disabled badges must differ")
     }
 
+    @MainActor
+    @Test("disabled preview keeps the candy rim crisp — only the badge dims")
+    func disabledPreviewKeepsRingRimCrisp() throws {
+        let size = CGSize(width: 140, height: 140)
+        func ring(state: ToyboxPreviewState) -> some View {
+            ToyboxDrumRing(
+                bpm: 140,
+                tint: .tomato,
+                preview: ToyboxPreviewAction(
+                    state: state,
+                    accessibilityLabel: "Preview",
+                    action: {}
+                )
+            )
+            .padding(24)
+            .frame(width: size.width, height: size.height)
+            .toyboxSurface()
+        }
+        let idle = try rasterizeHostedView(ring(state: .idle), size: size, colorScheme: .light)
+        let disabled = try rasterizeHostedView(ring(state: .disabled), size: size, colorScheme: .light)
+        // Ring spans (28, 28)-(112, 112); both samples sit on the tomato tint
+        // band (radius ~36 from the ring center at (70, 70)). The disabled
+        // state may dim ONLY the badge — the rim must keep crisp full color.
+        for point in [(34, 70), (106, 70)] {
+            let index = Int(point.1) * idle.width + Int(point.0)
+            #expect(isTomatoTint(idle.pixel(at: index)), "rim sample \(point) must be on the tint band")
+            #expect(
+                channelDelta(idle.pixel(at: index), disabled.pixel(at: index)) <= 6,
+                "disabled state washed out the candy rim at \(point)"
+            )
+        }
+    }
+
     // MARK: - Hosted accessibility
 
     @MainActor
@@ -323,6 +356,13 @@ private func differingPixelFraction(_ a: RasterBitmap, _ b: RasterBitmap) -> Dou
     return Double(differing) / Double(a.pixelCount)
 }
 
+/// Tomato candy rim (#FF6B4A) with rasterization tolerance.
+private func isTomatoTint(_ pixel: RasterPixel) -> Bool {
+    abs(Int(pixel.red) - 0xFF) <= 40
+        && abs(Int(pixel.green) - 0x6B) <= 40
+        && abs(Int(pixel.blue) - 0x4A) <= 40
+}
+
 // MARK: - Real-event hit-region helpers (file-private)
 
 /// Mounts `content` in an offscreen borderless window and runs `body` with it.
@@ -351,16 +391,15 @@ private func withMountedWindow<Content: View>(
     try body(window)
 }
 
-/// Dispatches a real mouse down+up at the window point (screen and window
-/// coordinates coincide here — the window sits at the screen origin) and pumps
-/// the run loop so SwiftUI's button handling settles before assertions.
+/// Dispatches a real mouse down+up at the WINDOW point (`NSEvent.mouseEvent`
+/// takes window coordinates directly — no screen conversion) and pumps the
+/// run loop so SwiftUI's button handling settles before assertions.
 @MainActor
 private func dispatchClick(at windowPoint: NSPoint, in window: NSWindow) {
-    let point = window.convertToScreen(CGRect(origin: windowPoint, size: .zero)).origin
     for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
         guard let event = NSEvent.mouseEvent(
             with: type,
-            location: point,
+            location: windowPoint,
             modifierFlags: [],
             timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber,
@@ -369,7 +408,7 @@ private func dispatchClick(at windowPoint: NSPoint, in window: NSWindow) {
             clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
         ) else {
-            Issue.record("failed to synthesize \(type.rawValue) at \(point)")
+            Issue.record("failed to synthesize \(type.rawValue) at \(windowPoint)")
             continue
         }
         NSApp.sendEvent(event)

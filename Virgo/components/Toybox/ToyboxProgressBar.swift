@@ -53,18 +53,30 @@ struct ToyboxProgressBar: View {
 
     var body: some View {
         let theme = ToyboxTheme.resolve(colorScheme)
-        GeometryReader { proxy in
+        // A true capsule (the corner radii equal half the track height); the
+        // default `.continuous` squircle paints square tabs under strokeBorder.
+        let shape = Capsule(style: .circular)
+        return GeometryReader { proxy in
+            let clamped = ToyboxProgressMath.clamped(value)
+            let fillWidth = proxy.size.width * clamped
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: size.cornerRadius)
+                shape
                     .fill(theme.card)
                 Rectangle()
                     .fill(theme.progress)
-                    .frame(width: proxy.size.width * ToyboxProgressMath.clamped(value))
+                    .frame(width: fillWidth)
+                // Partial fill only: an ink divider marks the fill's trailing
+                // edge so the boundary reads exactly; 0 and 1 need no divider.
+                if clamped > 0 && clamped < 1 {
+                    Rectangle()
+                        .fill(theme.outline)
+                        .frame(width: size.outlineWidth)
+                        .offset(x: fillWidth)
+                }
             }
-            .clipShape(RoundedRectangle(cornerRadius: size.cornerRadius))
+            .clipShape(shape)
             .overlay {
-                RoundedRectangle(cornerRadius: size.cornerRadius)
-                    .strokeBorder(theme.outline, lineWidth: size.outlineWidth)
+                shape.strokeBorder(theme.outline, lineWidth: size.outlineWidth)
             }
         }
         .frame(height: size.height)

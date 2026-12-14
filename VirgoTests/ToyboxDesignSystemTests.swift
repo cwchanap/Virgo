@@ -127,6 +127,8 @@ struct ToyboxDesignSystemTests {
         #expect(ToyboxMetrics.drumRingInner == 53)
         #expect(ToyboxMetrics.drumRingCompactOuter == 56)
         #expect(ToyboxMetrics.drumRingCompactInner == 35)
+        #expect(ToyboxMetrics.drumRingRowOuter == 48)
+        #expect(ToyboxMetrics.drumRingRowInner == 30)
         #expect(ToyboxMetrics.confirmCardWidth == 440)
         #expect(ToyboxMetrics.cardShadow == 6)
         #expect(ToyboxMetrics.smallShadow == 4)
@@ -178,7 +180,7 @@ struct ToyboxDesignSystemTests {
     // MARK: - Hosted rendering (macOS only; RenderRasterProbe is AppKit-backed)
 
     private static let probeSize = CGSize(width: 320, height: 220)
-    private static let gallerySize = CGSize(width: 1280, height: 1760)
+    private static let gallerySize = CGSize(width: 1280, height: 1840)
 
     @MainActor
     @Test("native controls render per-view appearance, independent of runner mode")
@@ -219,25 +221,34 @@ struct ToyboxDesignSystemTests {
     @MainActor
     @Test("gallery section renders light and dark and writes labeled PNGs")
     func galleryRendersLightAndDarkWithPNGArtifacts() throws {
-        let section = ToyboxFoundationsGallerySection().toyboxSurface()
         let directory = Self.artifactDirectory()
         let lightURL = directory.appendingPathComponent("toybox-foundations-light.png")
         let darkURL = directory.appendingPathComponent("toybox-foundations-dark.png")
 
-        let light = try rasterizeHostedView(section, size: Self.gallerySize, colorScheme: .light, outputURL: lightURL)
-        let dark = try rasterizeHostedView(section, size: Self.gallerySize, colorScheme: .dark, outputURL: darkURL)
+        func render(_ colorScheme: ColorScheme, outputURL: URL) throws -> RasterBitmap {
+            try rasterizeHostedView(
+                ToyboxFoundationsGallerySection()
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .toyboxSurface(),
+                size: Self.gallerySize,
+                colorScheme: colorScheme,
+                outputURL: outputURL
+            )
+        }
+        let light = try render(.light, outputURL: lightURL)
+        let dark = try render(.dark, outputURL: darkURL)
 
-        // Content must fit the canvas so nothing clips: the probe buffer is
-        // top-down, so the first rows are the visual top and the last rows the
-        // visual bottom — both margins are pure ground when nothing overflows.
-        let groundPixel = light.pixel(at: 0)
-        let edgeRowCount = 8 * light.width
-        let edgeRows = (0..<edgeRowCount).map { light.pixel(at: $0) }
-            + (light.pixelCount - edgeRowCount..<light.pixelCount).map { light.pixel(at: $0) }
-        #expect(
-            edgeRows.allSatisfy { channelDelta($0, groundPixel) <= 12 },
-            "gallery content clipped at a canvas edge"
-        )
+        // Content must fit the canvas: ALL FOUR 1px border edges (top/bottom
+        // rows, left/right columns) match the RESOLVED ground sRGB color in
+        // BOTH schemes — never a transparent pixel and never a clipped slab.
+        for (bitmap, scheme, label) in [(light, ColorScheme.light, "light"), (dark, .dark, "dark")] {
+            let expectedGround = rasterPixel(hex: try sRGBHex(ToyboxTheme.resolve(scheme).ground))
+            #expect(
+                borderPixels(of: bitmap).allSatisfy { channelDelta($0, expectedGround) <= 12 },
+                "\(label) foundations gallery content clipped at a canvas edge"
+            )
+        }
 
         let minimumInk = Int(Self.gallerySize.width * Self.gallerySize.height / 50)
         for (bitmap, label) in [(light, "light"), (dark, "dark")] {
@@ -254,6 +265,7 @@ struct ToyboxDesignSystemTests {
             #expect(Array(data.prefix(8)) == signature, "\(url.lastPathComponent) is not a PNG")
         }
     }
+
     #endif // DEBUG
 
     @MainActor
@@ -367,18 +379,6 @@ struct ToyboxDesignSystemTests {
         channelDelta(pixel, RasterPixel(red: red, green: green, blue: blue, alpha: 255)) <= 6
     }
 
-    /// Every appearance signal must agree on the capture host: SwiftUI's
-    /// environment, the NSHostingView's explicit + effective appearance, and the
-    /// probe view's own effective appearance.
-    private func assertProbeAgreement(
-        _ record: AppearanceProbeRecord, scheme: ColorScheme, appearance: NSAppearance.Name
-    ) {
-        #expect(record.colorScheme == scheme)
-        #expect(record.rootIsHostingView, "probe must inspect the NSHostingView capture host itself")
-        #expect(record.rootAppearanceName == appearance, "capture host must carry the explicit appearance")
-        #expect(record.rootBestMatch == appearance)
-        #expect(record.nsViewBestMatch == appearance)
-    }
     #endif
 }
 
@@ -499,5 +499,42 @@ private func expectPixel(_ bitmap: RasterBitmap, _ x: Int, _ y: Int, _ expected:
         + abs(Int(pixel.green) - Int(expected.green))
         + abs(Int(pixel.blue) - Int(expected.blue))
     #expect(delta <= 6, "\(label) at visual (\(x), \(y))")
+}
+/// Builds the expected probe pixel for a resolved sRGB hex value.
+private func rasterPixel(hex: UInt32) -> RasterPixel {
+    RasterPixel(
+        red: UInt8((hex >> 16) & 0xFF),
+        green: UInt8((hex >> 8) & 0xFF),
+        blue: UInt8(hex & 0xFF),
+        alpha: 255
+    )
+}
+
+/// The four 1px canvas border edges: top and bottom rows, left and right columns.
+private func borderPixels(of bitmap: RasterBitmap) -> [RasterPixel] {
+    var pixels: [RasterPixel] = []
+    let lastRowIndex = (bitmap.height - 1) * bitmap.width
+    for x in 0..<bitmap.width {
+        pixels.append(bitmap.pixel(at: x))
+        pixels.append(bitmap.pixel(at: lastRowIndex + x))
+    }
+    for y in 0..<bitmap.height {
+        pixels.append(bitmap.pixel(at: y * bitmap.width))
+        pixels.append(bitmap.pixel(at: y * bitmap.width + bitmap.width - 1))
+    }
+    return pixels
+}
+
+/// Every appearance signal must agree on the capture host: SwiftUI's
+/// environment, the NSHostingView's explicit + effective appearance, and the
+/// probe view's own effective appearance.
+private func assertProbeAgreement(
+    _ record: AppearanceProbeRecord, scheme: ColorScheme, appearance: NSAppearance.Name
+) {
+    #expect(record.colorScheme == scheme)
+    #expect(record.rootIsHostingView, "probe must inspect the NSHostingView capture host itself")
+    #expect(record.rootAppearanceName == appearance, "capture host must carry the explicit appearance")
+    #expect(record.rootBestMatch == appearance)
+    #expect(record.nsViewBestMatch == appearance)
 }
 #endif

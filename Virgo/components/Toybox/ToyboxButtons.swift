@@ -10,6 +10,9 @@ struct ToyboxInkPillButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
 
+    /// Matches the mockup confirm width (140pt) while still expanding for
+    /// longer localized labels; clamped to the 44pt touch target.
+    var minWidth: CGFloat = ToyboxMetrics.minTouchTarget
     /// Forces the pressed appearance without a real press (gallery/tests only).
     var previewPressed: Bool = false
 
@@ -22,7 +25,7 @@ struct ToyboxInkPillButtonStyle: ButtonStyle {
             .padding(.horizontal, 20)
             // minWidth guarantees a >= 44x44 actionable area even for an
             // iconless one-glyph label.
-            .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.pillHeight)
+            .frame(minWidth: max(minWidth, ToyboxMetrics.minTouchTarget), minHeight: ToyboxMetrics.pillHeight)
             .toyboxSlab(
                 fill: theme.selectedFill,
                 outlineColor: theme.outline,
@@ -39,17 +42,20 @@ struct ToyboxInkPillButtonStyle: ButtonStyle {
 struct ToyboxInkPillButton: View {
     private let title: String
     private let systemImage: String?
+    private let minWidth: CGFloat
     private let previewPressed: Bool
     private let action: () -> Void
 
     init(
         _ title: String,
         systemImage: String? = nil,
+        minWidth: CGFloat = ToyboxMetrics.minTouchTarget,
         previewPressed: Bool = false,
         action: @escaping () -> Void
     ) {
         self.title = title
         self.systemImage = systemImage
+        self.minWidth = minWidth
         self.previewPressed = previewPressed
         self.action = action
     }
@@ -58,7 +64,7 @@ struct ToyboxInkPillButton: View {
         Button(action: action) {
             ToyboxIconLabel(title: title, systemImage: systemImage, spacing: 8)
         }
-        .buttonStyle(ToyboxInkPillButtonStyle(previewPressed: previewPressed))
+        .buttonStyle(ToyboxInkPillButtonStyle(minWidth: minWidth, previewPressed: previewPressed))
     }
 }
 
@@ -74,6 +80,9 @@ struct ToyboxOutlineButtonStyle: ButtonStyle {
 
     /// Clamped up to `ToyboxMetrics.minTouchTarget` by `resolvedMinHeight`.
     var minHeight: CGFloat = ToyboxMetrics.pillHeight
+    /// Matches the mockup cancel width (120pt) while still expanding for
+    /// longer localized labels.
+    var minWidth: CGFloat = ToyboxMetrics.minTouchTarget
     /// Foundations default is flat; pass `ToyboxMetrics.smallShadow` for shadowed screens.
     var shadowOffset: CGFloat = ToyboxMetrics.noShadow
     var previewPressed: Bool = false
@@ -96,7 +105,7 @@ struct ToyboxOutlineButtonStyle: ButtonStyle {
             .font(compact ? ToyboxType.rubik(14, weight: .extraBold) : ToyboxType.button)
             .foregroundStyle(theme.ink)
             .padding(.horizontal, 20)
-            .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: resolved)
+            .frame(minWidth: max(minWidth, ToyboxMetrics.minTouchTarget), minHeight: resolved)
             .toyboxSlab(
                 fill: chipPressed ? theme.neutralChip : theme.card,
                 outlineColor: theme.outline,
@@ -114,6 +123,7 @@ struct ToyboxOutlineButton: View {
     private let title: String
     private let systemImage: String?
     private let minHeight: CGFloat
+    private let minWidth: CGFloat
     private let shadowOffset: CGFloat
     private let previewPressed: Bool
     private let action: () -> Void
@@ -122,6 +132,7 @@ struct ToyboxOutlineButton: View {
         _ title: String,
         systemImage: String? = nil,
         minHeight: CGFloat = ToyboxMetrics.pillHeight,
+        minWidth: CGFloat = ToyboxMetrics.minTouchTarget,
         shadowOffset: CGFloat = ToyboxMetrics.noShadow,
         previewPressed: Bool = false,
         action: @escaping () -> Void
@@ -129,6 +140,7 @@ struct ToyboxOutlineButton: View {
         self.title = title
         self.systemImage = systemImage
         self.minHeight = minHeight
+        self.minWidth = minWidth
         self.shadowOffset = shadowOffset
         self.previewPressed = previewPressed
         self.action = action
@@ -141,6 +153,7 @@ struct ToyboxOutlineButton: View {
         .buttonStyle(
             ToyboxOutlineButtonStyle(
                 minHeight: minHeight,
+                minWidth: minWidth,
                 shadowOffset: shadowOffset,
                 previewPressed: previewPressed
             )

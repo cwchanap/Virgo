@@ -45,6 +45,48 @@ struct ToyboxActionsTests {
     }
 
     @MainActor
+    @Test("round icon and ink pill silhouettes leave corner regions strictly ground")
+    func circularSilhouettesHaveNoCornerTabs() throws {
+        // 48×48 round icon centered at (40, 40) on an 80×80 ground canvas:
+        // radius 24, so the square-corner probes sit ~31pt from the center —
+        // far outside the circular slab + outline. Any strokeBorder tab on a
+        // `.continuous` squircle would paint ink exactly there.
+        let round = try rasterizeHostedView(
+            ToyboxRoundIconButton(systemImage: "arrow.counterclockwise", accessibilityLabel: "Restart") {}
+                .frame(width: 80, height: 80)
+                .toyboxSurface(),
+            size: CGSize(width: 80, height: 80),
+            colorScheme: .light
+        )
+        let roundGround = round.pixel(at: 0)
+        for point in [(18, 18), (61, 18), (18, 61), (61, 61)] {
+            #expect(
+                channelDelta(round.pixel(at: point.1 * round.width + point.0), roundGround) <= 6,
+                "round icon outline tab protrusion in the corner region at \(point)"
+            )
+        }
+
+        // 120×48 ink pill centered on a clean ground canvas: capsule end-cap
+        // centers at (40, 40)/(112, 40), radius 24 — the corner probes sit
+        // outside the circular end-caps, where tab protrusions would land.
+        let pill = try rasterizeHostedView(
+            ToyboxInkPillButton("Play") {}
+                .frame(width: 120, height: ToyboxMetrics.pillHeight)
+                .frame(width: 152, height: 80)
+                .toyboxSurface(),
+            size: CGSize(width: 152, height: 80),
+            colorScheme: .light
+        )
+        let pillGround = pill.pixel(at: 0)
+        for point in [(18, 18), (134, 18), (18, 61), (134, 61)] {
+            #expect(
+                channelDelta(pill.pixel(at: point.1 * pill.width + point.0), pillGround) <= 6,
+                "ink pill outline tab protrusion in the capsule corner at \(point)"
+            )
+        }
+    }
+
+    @MainActor
     @Test("press and disabled states differ from resting without sibling reflow")
     func buttonStatesDifferWithoutSiblingReflow() throws {
         try assertPressBehavior("ink pill") { press, disabled in

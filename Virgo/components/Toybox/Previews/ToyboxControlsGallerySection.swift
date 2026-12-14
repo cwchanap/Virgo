@@ -138,14 +138,22 @@ struct ToyboxControlsGallerySection: View {
 }
 
 #Preview("Controls — Light") {
-    ToyboxGallery()
-        .environment(\.colorScheme, .light)
-        .frame(width: 900, height: 1200)
+    ScrollView {
+        ToyboxControlsGallerySection()
+            .padding(24)
+    }
+    .toyboxSurface()
+    .frame(width: 1280, height: 1000)
+    .environment(\.colorScheme, .light)
 }
 
 #Preview("Controls — Dark") {
-    ToyboxGallery()
-        .environment(\.colorScheme, .dark)
-        .frame(width: 900, height: 1200)
+    ScrollView {
+        ToyboxControlsGallerySection()
+            .padding(24)
+    }
+    .toyboxSurface()
+    .frame(width: 1280, height: 1000)
+    .environment(\.colorScheme, .dark)
 }
 #endif

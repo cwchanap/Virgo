@@ -43,7 +43,10 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
                 segment(option, theme: theme)
             }
         }
-        .padding(ToyboxMetrics.segmentedInset)
+        // strokeBorder draws INSIDE the frame, so the shell pads by outline +
+        // inset: 3pt outline + 4pt inset = the exact 4pt visible gap between
+        // the outline's inner edge and the selected segment pill.
+        .padding(ToyboxMetrics.segmentedInset + ToyboxMetrics.outlineWidth)
         .toyboxSlab(
             fill: theme.card,
             outlineColor: theme.outline,
@@ -69,11 +72,13 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
                 .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.segmentHeight)
                 .background {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: ToyboxMetrics.segmentRadius)
+                        // Radius == half the 44pt segment height: a true
+                        // circular-style capsule, matching the mockup pill.
+                        RoundedRectangle(cornerRadius: ToyboxMetrics.segmentRadius, style: .circular)
                             .fill(theme.selectedFill)
                     }
                 }
-                .contentShape(RoundedRectangle(cornerRadius: ToyboxMetrics.segmentRadius))
+                .contentShape(RoundedRectangle(cornerRadius: ToyboxMetrics.segmentRadius, style: .circular))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

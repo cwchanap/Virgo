@@ -19,8 +19,10 @@ struct ToyboxScreenHeader: View {
 
     var body: some View {
         let theme = ToyboxTheme.resolve(colorScheme)
+        // Spacings combine the mockup flex gap with the title's margin-left:
+        // full 16px + 12px = 28pt; narrow 12px + 8px = 20pt.
         if isNarrow {
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: 20) {
                 ToyboxSticker.virgo(compact: true)
                 VStack(alignment: .leading, spacing: 2) {
                     headerText(title)
@@ -35,7 +37,7 @@ struct ToyboxScreenHeader: View {
                 }
             }
         } else {
-            HStack(alignment: .center, spacing: 16) {
+            HStack(alignment: .center, spacing: 28) {
                 ToyboxSticker.virgo(compact: false)
                 headerText(title)
                     .font(ToyboxType.display)

@@ -2,11 +2,13 @@ import SwiftUI
 
 // MARK: - Ring size
 
-/// `ToyboxDrumRing` variants: the song-card ring (optional preview badge) and
-/// the compact summary ring — which is always noninteractive.
+/// `ToyboxDrumRing` variants: the song-card ring (optional preview badge),
+/// the compact summary ring (always noninteractive), and the 48/30 row ring
+/// inside 68pt selectable rows (`toybox-09-scores.html`).
 enum ToyboxDrumRingSize: Equatable, Sendable {
     case regular
     case compact
+    case row
 }
 
 // MARK: - Preview state & action
@@ -112,23 +114,36 @@ struct ToyboxDrumRing: View {
         self.preview = preview
     }
 
+    @ViewBuilder
     var body: some View {
         let theme = ToyboxTheme.resolve(colorScheme)
         let ring = drumRing(theme: theme)
         if let preview {
-            Button(action: preview.action) {
+            // macOS washes out a disabled .plain button's ENTIRE label, so the
+            // tappable label stays a clear rectangle and the candy rim renders
+            // as a crisp sibling at full color in every preview state. The
+            // badge dims itself from its own state; the Button keeps native
+            // disabled (inert) semantics and the single preview label.
+            let isDisabled = preview.state == .disabled
+            ZStack {
                 ring
-                    .overlay(alignment: .bottomTrailing) {
-                        ToyboxPreviewBadge(state: preview.state)
-                            .offset(x: Self.badgeOffset, y: Self.badgeOffset)
-                    }
-                    // Rectangular hit region INSIDE the label — circular artwork
-                    // alone leaves the 84×84 square's corners untappable.
-                    .contentShape(Rectangle())
+                    .accessibilityHidden(true)
+                Button(action: preview.action) {
+                    Color.clear
+                        .frame(width: ToyboxMetrics.drumRingOuter, height: ToyboxMetrics.drumRingOuter)
+                        // Rectangular hit region — circular artwork alone leaves
+                        // the 84×84 square's corners untappable.
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isDisabled)
+                .accessibilityLabel(preview.accessibilityLabel)
             }
-            .buttonStyle(.plain)
-            .disabled(preview.state == .disabled)
-            .accessibilityLabel(preview.accessibilityLabel)
+            .overlay(alignment: .bottomTrailing) {
+                ToyboxPreviewBadge(state: preview.state)
+                    .offset(x: Self.badgeOffset, y: Self.badgeOffset)
+                    .accessibilityHidden(true)
+            }
         } else {
             ring
                 .accessibilityElement(children: .ignore)
@@ -149,6 +164,10 @@ struct ToyboxDrumRing: View {
             outer = ToyboxMetrics.drumRingCompactOuter
             inner = ToyboxMetrics.drumRingCompactInner
             bpmFont = ToyboxType.rubik(12, weight: .extraBold)
+        case .row:
+            outer = ToyboxMetrics.drumRingRowOuter
+            inner = ToyboxMetrics.drumRingRowInner
+            bpmFont = ToyboxType.rubik(11, weight: .extraBold)
         }
         return ZStack {
             Circle()

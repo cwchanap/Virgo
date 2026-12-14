@@ -128,3 +128,13 @@ Verified during implementation (Tasks 1–8). The foundations board is light-onl
 
 - All card/control surfaces resolve through `ToyboxTheme.dark`: `#1D182B` ground, `#2C2542` card, `#F7F3FF` ink, `#CBC2E2` muted, `#7D72A3` outline & unavailable dashed outline, `#0B0911` hard shadow, `#F7F3FF`/`#17131F` inverted selected, `#3B3258` neutral chip.
 - All candy fills (`ToyboxCandy`, pink `#FF94CE` alert, grape `#B79CFF` progress/celebration, sun `#FFD23F` VIRGO/best stickers, judgment fills) keep `#17131F` (`textOnCandy`) dark ink in Dark mode.
+
+### Final review wave corrections (2026-12)
+
+- **Circular capsule outlines:** every slab outline (`ToyboxSlabModifier`) and the slider/progress tracks use true circular geometry (`RoundedRectangle(..., style: .circular)` / `Capsule(style: .circular)`). The default `.continuous` squircle at radius == height/2 bulges past the straight edges under `.strokeBorder`, painting square tab protrusions on pills, toggles, knobs, round buttons, the segmented shell and progress bars. The corner-region silhouette tests in `ToyboxActionsTests` pin this.
+- **Slider keyboard adjustment:** the slider is focusable and handles left/down (decrement) and right/up (increment) via the same lower-bound-anchored grid math as VoiceOver (`0...10` with step 6 walks `0 → 6 → 10` and back; off-grid values land on the nearest grid point beyond them).
+- **Progress divider:** a partial `ToyboxProgressBar` fill draws a `theme.outline` divider (3pt regular / 2.5pt compact) at the fill's trailing edge, straight through the track interior; 0 and 1 draw no divider.
+- **Empty-state cards:** 3pt outline, 22pt radius, NO hard shadow, matching the states boards.
+- **Selectable rows:** 6pt vertical padding + 68pt minimum yield exactly 68pt rows; pressing shifts a selected row into its 4pt shadow footprint (zero parent reflow) and tints an unselected row with `theme.neutralChip`. Scores rows carry the 48/30 row drum ring and a 15/800 tabular best score; Settings rows carry flat 44×44 candy squares with trailing chevrons (320pt list column).
+- **`.toyboxSurface()` is background-only:** no inherited foreground; every text sets its own semantic ink/muted role.
+- **Gallery spacing:** swatches are real slabs (18pt radius, 4pt shadow) with >= 12pt clearance before captions; confirmation tiles use 16pt caption clearance so the 8pt shadow never touches text.

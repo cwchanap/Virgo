@@ -120,11 +120,63 @@ struct ToyboxDisplayComponentsTests {
                 "fill must be grape at \(point) — the trailing edge must be straight, not pill-rounded"
             )
         }
-        // 2px past the fill edge: white card track, not grape.
+        // 2px past the fill edge: white card track or the ink divider, not grape.
         #expect(
             !isProgressFill(pixel(102, 11)),
             "card track just past the fill edge must not be grape"
         )
+    }
+
+    @MainActor
+    @Test("half fill draws the ink divider at the boundary — grape left, card right")
+    func halfFillDividerSitsAtTheBoundary() throws {
+        // 200×22 bar at 0.5: the fill ends at x = 100 and the 3pt outline
+        // divider occupies x [100, 103) straight top-to-bottom inside the
+        // track (y 4–17 are interior rows clear of the outline).
+        let size = CGSize(width: 200, height: 22)
+        let bitmap = try rasterizeHostedView(
+            ToyboxProgressBar(value: 0.5, label: "Song progress").toyboxSurface(),
+            size: size,
+            colorScheme: .light
+        )
+        func pixel(_ x: Int, _ y: Int) -> RasterPixel {
+            bitmap.pixel(at: y * bitmap.width + x)
+        }
+        for y in [4, 11, 17] {
+            #expect(
+                isProgressFill(pixel(98, y)),
+                "grape fill on the left of the divider at (98, \(y))"
+            )
+            #expect(
+                isOutlineInk(pixel(101, y)),
+                "theme.outline ink divider at the 50% boundary at (101, \(y))"
+            )
+            #expect(
+                isCardTrack(pixel(106, y)),
+                "white card track to the right of the divider at (106, \(y))"
+            )
+        }
+    }
+
+    @MainActor
+    @Test("full and empty bars draw no interior divider")
+    func fullAndEmptyBarsHaveNoDivider() throws {
+        let size = CGSize(width: 200, height: 22)
+        for value in [0.0, 1.0] {
+            let bitmap = try rasterizeHostedView(
+                ToyboxProgressBar(value: value, label: "Song progress").toyboxSurface(),
+                size: size,
+                colorScheme: .light
+            )
+            // x = 100 (where a half fill's divider would sit) must never be
+            // outline ink when the value is pinned at 0 or 1.
+            for y in [4, 11, 17] {
+                #expect(
+                    !isOutlineInk(bitmap.pixel(at: y * bitmap.width + 100)),
+                    "value \(value) must not draw a divider at (100, \(y))"
+                )
+            }
+        }
     }
 
     @MainActor
@@ -291,5 +343,17 @@ private func isProgressFill(_ pixel: RasterPixel) -> Bool {
     abs(Int(pixel.red) - 0xB7) <= 40
         && abs(Int(pixel.green) - 0x9C) <= 40
         && abs(Int(pixel.blue) - 0xFF) <= 40
+}
+
+/// Light-theme outline ink (#17131F) with rasterization tolerance.
+private func isOutlineInk(_ pixel: RasterPixel) -> Bool {
+    abs(Int(pixel.red) - 0x17) <= 40
+        && abs(Int(pixel.green) - 0x13) <= 40
+        && abs(Int(pixel.blue) - 0x1F) <= 40
+}
+
+/// Light-theme card track (#FFFFFF) with rasterization tolerance.
+private func isCardTrack(_ pixel: RasterPixel) -> Bool {
+    pixel.red >= 235 && pixel.green >= 235 && pixel.blue >= 235
 }
 #endif

@@ -49,16 +49,53 @@ enum ToyboxSliderMath {
         return stepped(raw, in: range, step: step)
     }
 
-    /// Accessibility increment/decrement: steps by `step`, or a tenth of the
-    /// range when no step is set, clamped to `range`.
+    /// Keyboard/VoiceOver adjustment: steps on the LOWER-BOUND-ANCHORED grid
+    /// (`lowerBound + k * step`), so a non-divisible step still lands on grid
+    /// points — in `0...10` with `step: 6` the walk is `0 -> 6 -> 10` and back.
+    /// Direction `< 0` lands on the largest grid point strictly below the
+    /// clamped value; direction `> 0` the smallest strictly above; results are
+    /// clamped so the range ends stay reachable. No finite `step > 0` uses a
+    /// tenth of the range, which is itself treated as the grid step.
     static func adjusted(_ value: Double, direction: Int, in range: ClosedRange<Double>, step: Double?) -> Double {
+        let clamped = clamp(value, to: range)
+        guard direction != 0 else { return clamped }
         let resolvedStep: Double
         if let step, step.isFinite, step > 0 {
             resolvedStep = step
         } else {
             resolvedStep = (range.upperBound - range.lowerBound) / 10.0
         }
-        return clamp(value + Double(direction) * resolvedStep, to: range)
+        guard resolvedStep.isFinite, resolvedStep > 0, clamped.isFinite else { return clamped }
+        let delta = clamped - range.lowerBound
+        let rawSteps = delta.isFinite
+            ? delta / resolvedStep
+            // The subtraction itself overflowed; divide each side first so the
+            // count stays finite.
+            : (clamped / resolvedStep) - (range.lowerBound / resolvedStep)
+        guard rawSteps.isFinite else { return clamped }
+        let steps: Double
+        if direction < 0 {
+            steps = max(0, rawSteps.rounded(.up) - 1)
+        } else {
+            steps = rawSteps.rounded(.down) + 1
+        }
+        guard steps.isFinite else { return clamped }
+        let snapped = range.lowerBound.addingProduct(steps, resolvedStep)
+        guard snapped.isFinite, !snapped.isNaN else { return clamped }
+        return clamp(snapped, to: range)
+    }
+}
+
+/// Pure keyboard mapping for `ToyboxSlider`: left/down decrement, right/up
+/// increment. Extracted so the arrow-key contract is unit-testable without a
+/// focused view.
+enum ToyboxSliderKeyboard {
+    static func direction(for key: KeyEquivalent) -> Int? {
+        switch key {
+        case .leftArrow, .downArrow: return -1
+        case .rightArrow, .upArrow: return 1
+        default: return nil
+        }
     }
 }
 
@@ -103,6 +140,10 @@ struct ToyboxSlider: View {
         .frame(height: ToyboxMetrics.minTouchTarget)
         .frame(minWidth: ToyboxMetrics.minTouchTarget)
         .opacity(isEnabled ? 1 : 0.45)
+        // Keyboard adjustment: arrow keys route through the same grid math as
+        // VoiceOver; disabled sliders neither take focus nor handle keys.
+        .focusable(isEnabled)
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], action: handleKeyPress)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(resolvedValueText)
@@ -118,7 +159,8 @@ struct ToyboxSlider: View {
 
     private func track(knobCenter: CGFloat) -> some View {
         let theme = ToyboxTheme.resolve(colorScheme)
-        let shape = RoundedRectangle(cornerRadius: ToyboxMetrics.sliderTrackRadius)
+        // A true capsule: the 9pt radius equals the 18pt track's half height.
+        let shape = Capsule(style: .circular)
         return shape
             .fill(theme.card)
             .overlay(alignment: .leading) {
@@ -145,6 +187,14 @@ struct ToyboxSlider: View {
     }
 
     // MARK: - Interaction
+
+    private func handleKeyPress(_ press: KeyPress) -> KeyPress.Result {
+        guard isEnabled, let direction = ToyboxSliderKeyboard.direction(for: press.key) else {
+            return .ignored
+        }
+        value = ToyboxSliderMath.adjusted(value, direction: direction, in: range, step: step)
+        return .handled
+    }
 
     private func dragGesture(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)

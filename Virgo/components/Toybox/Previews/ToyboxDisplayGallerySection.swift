@@ -69,12 +69,17 @@ struct ToyboxDisplayGallerySection: View {
 
     private var statTilesSection: some View {
         displayCard("Stat tiles — flat, no outline, no shadow") {
+            // The `.card`-surface tiles are white; a ground sub-panel keeps
+            // their silhouettes visible in BOTH schemes instead of
+            // white-on-white inside the white gallery card.
             HStack(alignment: .center, spacing: 14) {
                 ToyboxStatTile(label: "Score", value: "48,250")
                 ToyboxStatTile(label: "Accuracy", value: "94%")
                 ToyboxStatTile(label: "Timing", value: "88%")
                 ToyboxStatTile(label: "Max combo", value: "212×", surface: .neutral)
             }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 16).fill(theme.ground))
         }
     }
 

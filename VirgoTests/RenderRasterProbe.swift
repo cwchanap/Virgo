@@ -60,11 +60,6 @@ struct RasterBitmap {
     }
 }
 
-/// Renders `view` at exactly `size` into an offscreen bitmap.
-///
-/// `scale = 1` so pixel coordinates match SwiftUI points and a caller can sample a
-/// layout rect directly. Throws rather than returning an empty bitmap, so a renderer
-/// that produces nothing in this host fails loudly instead of reading as "no ink".
 /// Draws `cgImage` into a flat premultiplied-RGBA buffer of `size` points.
 /// Shared by both probe paths; pixel coordinates stay point-aligned (scale 1).
 private func rasterBitmap(from cgImage: CGImage, size: CGSize) throws -> RasterBitmap {
@@ -95,6 +90,11 @@ private func rasterBitmap(from cgImage: CGImage, size: CGSize) throws -> RasterB
     return RasterBitmap(bytes: bytes, width: width, height: height)
 }
 
+/// Renders `view` at exactly `size` into an offscreen bitmap.
+///
+/// `scale = 1` so pixel coordinates match SwiftUI points and a caller can sample a
+/// layout rect directly. Throws rather than returning an empty bitmap, so a renderer
+/// that produces nothing in this host fails loudly instead of reading as "no ink".
 @MainActor
 func rasterizeView<V: View>(_ view: V, size: CGSize) throws -> RasterBitmap {
     let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
