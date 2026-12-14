@@ -66,10 +66,17 @@ struct ToyboxFoundationsGallerySection: View {
     private func swatchRow(_ swatches: some RandomAccessCollection<GallerySwatch>) -> some View {
         HStack(alignment: .top, spacing: 14) {
             ForEach(Array(swatches), id: \.name) { swatch in
-                VStack(alignment: .leading, spacing: 4) {
-                    RoundedRectangle(cornerRadius: ToyboxMetrics.swatchRadius)
-                        .fill(swatch.fill)
+                VStack(alignment: .leading, spacing: 12) {
+                    Color.clear
                         .frame(width: 96, height: 56)
+                        // Foundations mockup swatches are real slabs: 18pt
+                        // radius, 3pt outline, 4pt hard shadow — so even the
+                        // white Card swatch reads against the card gallery.
+                        .toyboxSlab(
+                            fill: swatch.fill,
+                            cornerRadius: ToyboxMetrics.swatchRadius,
+                            shadowOffset: ToyboxMetrics.smallShadow
+                        )
                     Text(swatch.name)
                         .font(ToyboxType.caption)
                         .foregroundStyle(theme.mutedText)
@@ -206,9 +213,10 @@ struct ToyboxFoundationsGallerySection: View {
     }
 
     // Room for the hard shadow below each sample so the offset never collides
-    // with the row beneath.
+    // with the row beneath; the 12pt gap keeps even the 6pt card shadow clear
+    // of the caption text.
     private func shapeTile<Sample: View>(_ name: String, @ViewBuilder sample: () -> Sample) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 12) {
             sample()
             Text(name)
                 .font(ToyboxType.caption)
@@ -244,14 +252,22 @@ private struct GallerySwatch: Identifiable {
 }
 
 #Preview("Foundations — Light") {
-    ToyboxGallery()
-        .environment(\.colorScheme, .light)
-        .frame(width: 900, height: 1200)
+    ScrollView {
+        ToyboxFoundationsGallerySection()
+            .padding(24)
+    }
+    .toyboxSurface()
+    .frame(width: 1280, height: 1000)
+    .environment(\.colorScheme, .light)
 }
 
 #Preview("Foundations — Dark") {
-    ToyboxGallery()
-        .environment(\.colorScheme, .dark)
-        .frame(width: 900, height: 1200)
+    ScrollView {
+        ToyboxFoundationsGallerySection()
+            .padding(24)
+    }
+    .toyboxSurface()
+    .frame(width: 1280, height: 1000)
+    .environment(\.colorScheme, .dark)
 }
 #endif

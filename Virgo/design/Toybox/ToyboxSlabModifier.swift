@@ -27,6 +27,13 @@ struct ToyboxSlabModifier: ViewModifier {
         // offset() is visual-only, so the frame (and parent layout) never reflows.
         let pressedShift: CGFloat = isPressed && shadowOffset > 0 ? shadowOffset : 0
 
+        // `.circular` (true circular arcs) is REQUIRED for capsules/circles:
+        // the default `.continuous` squircle at radius == height/2 bulges past
+        // the straight edges under `.strokeBorder`, painting square tabs on
+        // pills, toggles, knobs and round buttons. Regression-pinned by the
+        // silhouette tests in `ToyboxActionsTests`.
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .circular)
+
         return content
             // Shadow + fill live in `.background` so the greedy shapes are sized
             // to the slab content; a direct ZStack child would absorb the whole
@@ -34,18 +41,16 @@ struct ToyboxSlabModifier: ViewModifier {
             .background(
                 ZStack {
                     if shadowOffset > 0 && !isPressed {
-                        RoundedRectangle(cornerRadius: cornerRadius)
+                        shape
                             .fill(theme.shadow)
                             .offset(x: shadowOffset, y: shadowOffset)
                     }
-                    RoundedRectangle(cornerRadius: cornerRadius)
-                        .fill(resolvedFill)
+                    shape.fill(resolvedFill)
                 }
             )
             .overlay(
                 // strokeBorder insets the outline so it stays inside bounds.
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .strokeBorder(resolvedOutline, style: style)
+                shape.strokeBorder(resolvedOutline, style: style)
             )
             .offset(x: pressedShift, y: pressedShift)
     }

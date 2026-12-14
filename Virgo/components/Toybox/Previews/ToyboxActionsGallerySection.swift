@@ -145,7 +145,7 @@ struct ToyboxActionsGallerySection: View {
     // MARK: - Chrome
 
     private func stateTile<Sample: View>(_ name: String, @ViewBuilder sample: () -> Sample) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 12) {
             sample()
             Text(name)
                 .font(ToyboxType.caption)
@@ -171,14 +171,22 @@ struct ToyboxActionsGallerySection: View {
 }
 
 #Preview("Actions — Light") {
-    ToyboxGallery()
-        .environment(\.colorScheme, .light)
-        .frame(width: 900, height: 1200)
+    ScrollView {
+        ToyboxActionsGallerySection()
+            .padding(24)
+    }
+    .toyboxSurface()
+    .frame(width: 1280, height: 1000)
+    .environment(\.colorScheme, .light)
 }
 
 #Preview("Actions — Dark") {
-    ToyboxGallery()
-        .environment(\.colorScheme, .dark)
-        .frame(width: 900, height: 1200)
+    ScrollView {
+        ToyboxActionsGallerySection()
+            .padding(24)
+    }
+    .toyboxSurface()
+    .frame(width: 1280, height: 1000)
+    .environment(\.colorScheme, .dark)
 }
 #endif

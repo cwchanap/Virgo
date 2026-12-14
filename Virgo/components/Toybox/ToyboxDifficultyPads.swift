@@ -84,6 +84,13 @@ struct ToyboxDifficultyPads: View {
             presentPad(difficulty, level: level, theme: theme)
         } else {
             missingPad(difficulty, theme: theme)
+                // Interactive mode gives EVERY position the same 44×44 slot
+                // footprint (the 38pt dashed artwork stays centered inside);
+                // summary mode keeps the bare 38pt pads.
+                .frame(
+                    minWidth: onSelect != nil ? ToyboxMetrics.minTouchTarget : nil,
+                    minHeight: onSelect != nil ? ToyboxMetrics.minTouchTarget : nil
+                )
         }
     }
 

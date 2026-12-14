@@ -13,6 +13,7 @@ struct ToyboxSelectableRow<Leading: View, Trailing: View>: View {
     private let title: String
     private let subtitle: String?
     private let isSelected: Bool
+    private let previewPressed: Bool
     private let onActivate: () -> Void
     private let leading: Leading
     private let trailing: Trailing
@@ -21,6 +22,7 @@ struct ToyboxSelectableRow<Leading: View, Trailing: View>: View {
         title: String,
         subtitle: String? = nil,
         isSelected: Bool,
+        previewPressed: Bool = false,
         onActivate: @escaping () -> Void,
         @ViewBuilder leading: () -> Leading,
         @ViewBuilder trailing: () -> Trailing
@@ -28,6 +30,7 @@ struct ToyboxSelectableRow<Leading: View, Trailing: View>: View {
         self.title = title
         self.subtitle = subtitle
         self.isSelected = isSelected
+        self.previewPressed = previewPressed
         self.onActivate = onActivate
         self.leading = leading()
         self.trailing = trailing()
@@ -54,21 +57,46 @@ struct ToyboxSelectableRow<Leading: View, Trailing: View>: View {
                 trailing
                     .foregroundStyle(isSelected ? theme.selectedText : theme.ink)
             }
-            .padding(EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 14))
+            // 6 + 48 + 6 stays under the 68pt minimum, so the row measures
+            // EXACTLY 68pt tall with the 48pt leading visual (mockup height).
+            .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 14))
             .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-            .toyboxSlab(
-                fill: isSelected ? theme.selectedFill : theme.card,
-                outlineColor: theme.outline,
-                outlineWidth: ToyboxMetrics.outlineWidth,
-                cornerRadius: ToyboxMetrics.smallCardRadius,
-                shadowOffset: isSelected ? ToyboxMetrics.smallShadow : ToyboxMetrics.noShadow
-            )
             // INSIDE the button label: the entire 68pt rounded slab is tappable.
             .contentShape(RoundedRectangle(cornerRadius: ToyboxMetrics.smallCardRadius))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ToyboxSelectableRowButtonStyle(isSelected: isSelected, previewPressed: previewPressed))
         .accessibilityLabel(subtitle.map { "\(title), \($0)" } ?? title)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+    }
+}
+
+// MARK: - Row button style
+
+/// The selectable row's slab treatment: selection owns fill/shadow, pressing
+/// shifts a selected row into its 4pt shadow footprint or tints an unselected
+/// row with `theme.neutralChip` — either way ZERO parent layout reflow.
+struct ToyboxSelectableRowButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    var isSelected: Bool
+    /// Forces the pressed appearance without a real press (gallery/tests only).
+    var previewPressed: Bool = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        let pressed = (configuration.isPressed || previewPressed) && isEnabled
+        return configuration.label
+            .toyboxSlab(
+                fill: isSelected
+                    ? theme.selectedFill
+                    : (pressed ? theme.neutralChip : theme.card),
+                outlineColor: theme.outline,
+                outlineWidth: ToyboxMetrics.outlineWidth,
+                cornerRadius: ToyboxMetrics.smallCardRadius,
+                shadowOffset: isSelected ? ToyboxMetrics.smallShadow : ToyboxMetrics.noShadow,
+                isPressed: pressed
+            )
     }
 }
 

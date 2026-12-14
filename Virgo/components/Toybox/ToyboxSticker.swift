@@ -125,14 +125,14 @@ struct ToyboxSticker: View {
         case .virgoCompact:
             return Spec(
                 height: 44,
-                horizontalPadding: 14,
-                cornerRadius: 14,
+                horizontalPadding: 15,
+                cornerRadius: 16,
                 shadowOffset: ToyboxMetrics.smallShadow,
                 rotationDegrees: -3
             )
         case .celebration:
             return Spec(
-                height: 52,
+                height: 56,
                 horizontalPadding: 19,
                 cornerRadius: 16,
                 shadowOffset: ToyboxMetrics.smallShadow,
@@ -140,7 +140,7 @@ struct ToyboxSticker: View {
             )
         case .bestScore:
             return Spec(
-                height: 54,
+                height: 64,
                 horizontalPadding: 18,
                 cornerRadius: 20,
                 shadowOffset: ToyboxMetrics.smallShadow,

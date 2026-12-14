@@ -188,9 +188,10 @@ struct ToyboxEmptyStateCard: View {
 
     var body: some View {
         let theme = ToyboxTheme.resolve(colorScheme)
+        // States boards: 3pt outline, 22pt radius, NO hard shadow.
         ToyboxCard(
             cornerRadius: ToyboxMetrics.smallCardRadius,
-            shadowOffset: ToyboxMetrics.smallShadow,
+            shadowOffset: ToyboxMetrics.noShadow,
             padding: 20
         ) {
             HStack(alignment: .center, spacing: 16) {

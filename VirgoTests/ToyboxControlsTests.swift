@@ -89,6 +89,33 @@ struct ToyboxControlsTests {
         #expect(ToyboxSliderMath.adjusted(90, direction: 1, in: 0.0...100.0, step: 25) == 100)
     }
 
+    @Test("adjusted walks the lower-bound-anchored grid for non-divisible steps")
+    func adjustedGridStepping() {
+        // 0...10 with step 6: grid points [0, 6, 10] — the full walk never
+        // leaves the grid (the old value + step arithmetic landed on 4).
+        #expect(ToyboxSliderMath.adjusted(0, direction: 1, in: 0.0...10.0, step: 6) == 6)
+        #expect(ToyboxSliderMath.adjusted(6, direction: 1, in: 0.0...10.0, step: 6) == 10)
+        #expect(ToyboxSliderMath.adjusted(10, direction: 1, in: 0.0...10.0, step: 6) == 10)
+        #expect(ToyboxSliderMath.adjusted(10, direction: -1, in: 0.0...10.0, step: 6) == 6)
+        #expect(ToyboxSliderMath.adjusted(6, direction: -1, in: 0.0...10.0, step: 6) == 0)
+        #expect(ToyboxSliderMath.adjusted(0, direction: -1, in: 0.0...10.0, step: 6) == 0)
+        // Off-grid values land on the next grid point strictly beyond them.
+        #expect(ToyboxSliderMath.adjusted(8, direction: -1, in: 0.0...10.0, step: 6) == 6)
+        #expect(ToyboxSliderMath.adjusted(8, direction: 1, in: 0.0...10.0, step: 6) == 10)
+        // Direction 0 mutates nothing.
+        #expect(ToyboxSliderMath.adjusted(4, direction: 0, in: 0.0...10.0, step: 6) == 4)
+    }
+
+    @Test("keyboard mapping: left/down decrement, right/up increment, others ignored")
+    func keyboardDirectionMapping() {
+        #expect(ToyboxSliderKeyboard.direction(for: .leftArrow) == -1)
+        #expect(ToyboxSliderKeyboard.direction(for: .downArrow) == -1)
+        #expect(ToyboxSliderKeyboard.direction(for: .rightArrow) == 1)
+        #expect(ToyboxSliderKeyboard.direction(for: .upArrow) == 1)
+        #expect(ToyboxSliderKeyboard.direction(for: .space) == nil)
+        #expect(ToyboxSliderKeyboard.direction(for: .delete) == nil)
+    }
+
 #if os(macOS)
     // MARK: - Hosted renders (RenderRasterProbe is AppKit-backed)
 

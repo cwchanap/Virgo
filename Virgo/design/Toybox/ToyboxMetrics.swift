@@ -45,6 +45,8 @@ enum ToyboxMetrics {
     static let drumRingInner: CGFloat = 53
     static let drumRingCompactOuter: CGFloat = 56
     static let drumRingCompactInner: CGFloat = 35
+    static let drumRingRowOuter: CGFloat = 48
+    static let drumRingRowInner: CGFloat = 30
     static let confirmCardWidth: CGFloat = 440
 
     // MARK: Hard shadow offsets (x == y, no blur — `shadow(radius:)` is never used)

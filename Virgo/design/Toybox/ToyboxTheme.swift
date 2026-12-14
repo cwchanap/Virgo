@@ -106,17 +106,16 @@ private struct ToyboxSurfaceModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
-        let theme = ToyboxTheme.resolve(colorScheme)
-        return content
-            .background(theme.ground)
-            .foregroundStyle(theme.ink)
+        // Strictly a background fill — no inherited foreground. Every text
+        // sets its own semantic `.foregroundStyle(theme.ink / mutedText / ...)`.
+        content.background(ToyboxTheme.resolve(colorScheme).ground)
     }
 }
 
 extension View {
-    /// Roots a Toybox screen: fills with the resolved `ground` and applies `ink`
-    /// as the default foreground. Components resolve the theme themselves from
-    /// `@Environment(\.colorScheme)`.
+    /// Roots a Toybox screen: fills with the resolved `ground` ONLY (a
+    /// background, per the spec — never a default foreground). Components and
+    /// text resolve the theme themselves from `@Environment(\.colorScheme)`.
     func toyboxSurface() -> some View {
         modifier(ToyboxSurfaceModifier())
     }

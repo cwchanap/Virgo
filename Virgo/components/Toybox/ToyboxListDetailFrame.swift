@@ -56,6 +56,7 @@ struct ToyboxListDetailFrame<
     DetailContent: View,
     EmptyDetail: View
 >: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Binding private var selection: Selection?
     private let listWidth: CGFloat
     private let columnSpacing: CGFloat
@@ -126,6 +127,7 @@ struct ToyboxListDetailFrame<
             )
             Text(backLabel)
                 .font(ToyboxType.rubik(15, weight: .extraBold))
+                .foregroundStyle(ToyboxTheme.resolve(colorScheme).ink)
                 .accessibilityHidden(true)
         }
     }

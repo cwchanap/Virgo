@@ -44,7 +44,7 @@ enum ToyboxListDetailGalleryFixture {
         )
     }
 
-    /// Scores-style rows: compact drum ring leading, best-score trailing.
+    /// Scores-style rows: 48/30 row drum ring leading, best-score trailing.
     static func songList(select: @escaping (String) -> Void, selected: String?) -> some View {
         VStack(spacing: 10) {
             ForEach(songs) { song in
@@ -54,24 +54,95 @@ enum ToyboxListDetailGalleryFixture {
                     isSelected: selected == song.title,
                     onActivate: { select(song.title) },
                     leading: {
-                        ToyboxDrumRing(bpm: song.bpm, tint: song.tint, size: .compact)
+                        ToyboxDrumRing(bpm: song.bpm, tint: song.tint, size: .row)
                     },
                     trailing: {
                         Text(song.bestScore)
-                            .font(ToyboxType.rubik(13, weight: .bold))
+                            .font(ToyboxType.rubik(15, weight: .extraBold))
+                            .monospacedDigit()
                     }
                 )
             }
         }
     }
 
+    /// Settings-style rows: flat 44×44 candy squares + trailing chevrons
+    /// (`toybox-10-settings.html`, 320pt list column).
+    static let settingsSections: [SettingsSection] = [
+        SettingsSection(title: "MIDI input", subtitle: "Learn a kit", icon: "waveform", candy: .mint),
+        SettingsSection(title: "Metronome", subtitle: "Click and accents", icon: "metronome", candy: .pink),
+        SettingsSection(title: "Appearance", subtitle: "Light or dark", icon: "circle.lefthalf.filled", candy: .sun)
+    ]
+
+    struct SettingsSection: Identifiable {
+        let title: String
+        let subtitle: String
+        let icon: String
+        let candy: ToyboxCandy
+
+        var id: String { title }
+    }
+
+    static func settingsList(select: @escaping (String) -> Void, selected: String?) -> some View {
+        VStack(spacing: 10) {
+            ForEach(settingsSections) { section in
+                settingsRow(for: section, isSelected: selected == section.title, onActivate: { select(section.title) })
+            }
+        }
+    }
+
+    /// Settings row piece: flat 44×44 candy square (radius 14, NO outline,
+    /// dark ink icon) + trailing chevron — `toybox-10-settings.html`.
+    static func settingsRow(
+        for section: SettingsSection,
+        isSelected: Bool,
+        onActivate: @escaping () -> Void
+    ) -> some View {
+        ToyboxSelectableRow(
+            title: section.title,
+            subtitle: section.subtitle,
+            isSelected: isSelected,
+            onActivate: onActivate,
+            leading: { SettingsRowIcon(icon: section.icon, candy: section.candy) },
+            trailing: {
+                Image(systemName: "chevron.right")
+            }
+        )
+    }
+
+    /// The Settings list/detail variant: a 320pt list column per the mockup.
+    static func settingsFrame(
+        selection: Binding<String?>,
+        initialShowsDetail: Bool = false
+    ) -> some View {
+        ToyboxListDetailFrame(
+            selection: selection,
+            listWidth: 320,
+            backLabel: "Back to all songs",
+            initialShowsDetail: initialShowsDetail,
+            list: { select in
+                settingsList(select: select, selected: selection.wrappedValue)
+            },
+            detail: { title in
+                settingsDetail(for: title)
+            },
+            emptyDetail: {
+                emptyDetail
+            }
+        )
+    }
+
+    static func settingsDetail(for title: String) -> some View {
+        FixtureSlabText(title: title, subtitle: "Section settings", a11yLabel: "\(title) settings")
+    }
+
     static func detailCard(for title: String) -> some View {
         let song = songs.first { $0.title == title }
-        return VStack(alignment: .leading, spacing: 16) {
-            Text(title)
-                .font(ToyboxType.rubik(24, weight: .black))
-            Text(song?.artist ?? "Unknown artist")
-                .font(ToyboxType.rubik(13, weight: .medium))
+        return FixtureSlabText(
+            title: title,
+            subtitle: song?.artist ?? "Unknown artist",
+            a11yLabel: "\(title) detail"
+        ) {
             HStack(alignment: .top, spacing: 14) {
                 ToyboxStatTile(label: "Best score", value: song?.bestScore ?? "—")
                 ToyboxStatTile(label: "BPM", value: song.map { String($0.bpm) } ?? "—")
@@ -79,17 +150,74 @@ enum ToyboxListDetailGalleryFixture {
             }
             ToyboxProgressBar(value: 0.45, label: "Song progress")
         }
-        .padding(22)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .toyboxSlab()
     }
 
     static var emptyDetail: some View {
-        Text("Pick a song")
-            .font(ToyboxType.rubik(15, weight: .extraBold))
-            .padding(22)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .toyboxSlab()
+        FixtureSlabText(title: "Pick a song", subtitle: nil, a11yLabel: "Pick a song")
+    }
+}
+
+/// Theme-resolving slab text used by the fixture's detail/empty content:
+/// `.toyboxSurface()` is background-only, so detail text carries its own
+/// explicit ink/muted roles.
+private struct FixtureSlabText<Extras: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let title: String
+    let subtitle: String?
+    let a11yLabel: String
+    @ViewBuilder var extras: () -> Extras
+
+    init(
+        title: String,
+        subtitle: String?,
+        a11yLabel: String,
+        @ViewBuilder extras: @escaping () -> Extras = { EmptyView() }
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.a11yLabel = a11yLabel
+        self.extras = extras
+    }
+
+    var body: some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title)
+                .font(ToyboxType.rubik(subtitle == nil ? 15 : 24, weight: subtitle == nil ? .extraBold : .black))
+                .foregroundStyle(theme.ink)
+            if let subtitle {
+                Text(subtitle)
+                    .font(ToyboxType.rubik(13, weight: .medium))
+                    .foregroundStyle(theme.mutedText)
+            }
+            extras()
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .toyboxSlab()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(a11yLabel)
+    }
+}
+
+/// The flat 44×44 candy square leading a Settings row: radius 14, NO outline,
+/// dark ink icon — `toybox-10-settings.html`.
+private struct SettingsRowIcon: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let icon: String
+    let candy: ToyboxCandy
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 14)
+            .fill(candy.color)
+            .frame(width: 44, height: 44)
+            .overlay {
+                Image(systemName: icon)
+                    .font(ToyboxType.button)
+                    .foregroundStyle(ToyboxTheme.resolve(colorScheme).textOnCandy)
+            }
     }
 }
 
@@ -123,19 +251,32 @@ struct ToyboxListDetailGallerySection: View {
                     subtitle: "Rock Masters",
                     isSelected: true,
                     onActivate: {},
-                    leading: { ToyboxDrumRing(bpm: 140, tint: .tomato, size: .compact) },
-                    trailing: { Text("128,450").font(ToyboxType.rubik(13, weight: .bold)) }
+                    leading: { ToyboxDrumRing(bpm: 140, tint: .tomato, size: .row) },
+                    trailing: {
+                        Text("128,450")
+                            .font(ToyboxType.rubik(15, weight: .extraBold))
+                            .monospacedDigit()
+                    }
                 )
                 ToyboxSelectableRow(
                     title: "Neon Groove",
                     subtitle: "Synth Kids",
                     isSelected: false,
                     onActivate: {},
-                    leading: { ToyboxDrumRing(bpm: 96, tint: .mint, size: .compact) },
-                    trailing: { Text("94,200").font(ToyboxType.rubik(13, weight: .bold)) }
+                    leading: { ToyboxDrumRing(bpm: 96, tint: .mint, size: .row) },
+                    trailing: {
+                        Text("94,200")
+                            .font(ToyboxType.rubik(15, weight: .extraBold))
+                            .monospacedDigit()
+                    }
                 )
-                settingsRow(title: "MIDI input", subtitle: "Learn a kit", icon: "waveform", isSelected: false)
-                settingsRow(title: "Metronome", subtitle: "Click and accents", icon: "metronome", isSelected: true)
+                ForEach(ToyboxListDetailGalleryFixture.settingsSections) { section in
+                    settingsRow(
+                        for: section,
+                        isSelected: section.title == "MIDI input",
+                        onActivate: {}
+                    )
+                }
             }
         }
     }
@@ -174,25 +315,14 @@ struct ToyboxListDetailGallerySection: View {
     // MARK: Pieces
 
     private func settingsRow(
-        title: String,
-        subtitle: String,
-        icon: String,
-        isSelected: Bool
+        for section: ToyboxListDetailGalleryFixture.SettingsSection,
+        isSelected: Bool,
+        onActivate: @escaping () -> Void
     ) -> some View {
-        ToyboxSelectableRow(
-            title: title,
-            subtitle: subtitle,
+        ToyboxListDetailGalleryFixture.settingsRow(
+            for: section,
             isSelected: isSelected,
-            onActivate: {},
-            leading: {
-                Image(systemName: icon)
-                    .font(ToyboxType.button)
-                    .frame(width: 48, height: 48)
-                    .toyboxSlab(cornerRadius: 24, shadowOffset: ToyboxMetrics.noShadow)
-            },
-            trailing: {
-                Image(systemName: "chevron.right")
-            }
+            onActivate: onActivate
         )
     }
 

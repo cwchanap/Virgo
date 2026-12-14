@@ -213,6 +213,68 @@ struct ToyboxListDetailTests {
         #expect(detail.labels.contains("A detail"), "narrow detail content missing; tree: \(detail.labels)")
     }
 
+    // MARK: - Selectable row slab treatment (RenderRasterProbe is AppKit-backed)
+
+    @MainActor
+    @Test("pressing a selected row consumes the shadow; unselected tints — zero reflow")
+    func selectableRowPressChangesPixelsWithoutReflow() throws {
+        // Selected rows carry the 4pt shadow: pressing shifts into the shadow
+        // footprint. Unselected rows are flat: pressing tints neutralChip.
+        for selected in [true, false] {
+            let resting = try ToyboxSelectableRowPressProbe.render(selected: selected, pressed: false)
+            let pressed = try ToyboxSelectableRowPressProbe.render(selected: selected, pressed: true)
+
+            // The mint marker trails the row (WIDTH reflow moves it) and the
+            // sky marker hangs under it (HEIGHT reflow moves it): pressing
+            // must change row pixels WITHOUT moving either sibling.
+            let probe = ToyboxSelectableRowPressProbe.self
+            let restingMint = try #require(
+                probe.markerBounds(of: resting, matching: probe.isMarkerMint),
+                "selected=\(selected): mint marker not found in resting render"
+            )
+            let restingSky = try #require(
+                probe.markerBounds(of: resting, matching: probe.isMarkerSky),
+                "selected=\(selected): sky marker not found in resting render"
+            )
+            let rowColumns = 0..<Int(restingMint.minX)
+            #expect(
+                probe.differingFraction(pressed, resting, columns: rowColumns) > 0.005,
+                "selected=\(selected): pressed row must change rendered pixels"
+            )
+            for (marker, restingRect, name) in [
+                (probe.isMarkerMint, restingMint, "mint"),
+                (probe.isMarkerSky, restingSky, "sky")
+            ] {
+                let rect = try #require(
+                    probe.markerBounds(of: pressed, matching: marker),
+                    "selected=\(selected): \(name) marker missing in pressed render"
+                )
+                #expect(rect == restingRect, "selected=\(selected): \(name) marker moved — parent reflowed")
+                #expect(
+                    probe.regionIdentical(pressed, resting, region: restingRect),
+                    "selected=\(selected): \(name) marker pixels changed — parent reflowed"
+                )
+            }
+        }
+    }
+
+    @MainActor
+    @Test("row with the 48pt leading ring measures exactly 68pt tall")
+    func rowHeightIsExactly68() {
+        let host = NSHostingView(
+            rootView: ToyboxSelectableRow(
+                title: "Thunder Beat",
+                subtitle: "Rock Masters",
+                isSelected: false,
+                onActivate: {},
+                leading: { ToyboxDrumRing(bpm: 140, tint: .tomato, size: .row) },
+                trailing: { EmptyView() }
+            )
+        )
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize.height == 68, "row measured \(host.fittingSize.height)pt, expected 68pt")
+    }
+
 #if DEBUG
     // MARK: - Hosted renders from the shared gallery fixture (DEBUG gallery)
 
@@ -252,6 +314,21 @@ struct ToyboxListDetailTests {
             differingPixelFraction(listCheck.light, detailCheck.light) > 0.02,
             "narrow list and narrow detail renders must differ"
         )
+    }
+
+    @MainActor
+    @Test("settings list+detail variant renders light/dark PNGs with clean borders")
+    func settingsListDetailRendersLightAndDarkWithPNGArtifacts() throws {
+        let directory = Self.artifactDirectory()
+        let check = try Self.renderCheck(
+            variant: .settings,
+            initialShowsDetail: true,
+            size: CGSize(width: 520, height: 832),
+            label: "settings narrow detail",
+            basename: "list-detail-settings",
+            directory: directory
+        )
+        try Self.verifyPair(check)
     }
 #endif // DEBUG
 #endif // os(macOS)
@@ -378,11 +455,18 @@ private struct RenderPair {
     let darkURL: URL
 }
 
+/// Which shared gallery fixture the check renders.
+private enum FixtureVariant {
+    case songs
+    case settings
+}
+
 private extension ToyboxListDetailTests {
     /// Renders the shared gallery fixture in one state at `size` in both
     /// color schemes, writing the labeled PNGs (e.g. `list-detail-wide-light.png`).
     @MainActor
     static func renderCheck(
+        variant: FixtureVariant = .songs,
         initialShowsDetail: Bool,
         size: CGSize,
         label: String,
@@ -390,14 +474,24 @@ private extension ToyboxListDetailTests {
         directory: URL
     ) throws -> RenderPair {
         func fixture(_ colorScheme: ColorScheme, outputURL: URL) throws -> RasterBitmap {
-            try rasterizeHostedView(
-                ToyboxListDetailGalleryFixture.frame(
-                    selection: .constant("Thunder Beat"),
-                    initialShowsDetail: initialShowsDetail
+            let frame: AnyView = variant == .settings
+                ? AnyView(
+                    ToyboxListDetailGalleryFixture.settingsFrame(
+                        selection: .constant("MIDI input"),
+                        initialShowsDetail: initialShowsDetail
+                    )
                 )
-                .padding(24)
-                .frame(width: size.width, height: size.height)
-                .toyboxSurface(),
+                : AnyView(
+                    ToyboxListDetailGalleryFixture.frame(
+                        selection: .constant("Thunder Beat"),
+                        initialShowsDetail: initialShowsDetail
+                    )
+                )
+            return try rasterizeHostedView(
+                frame
+                    .padding(24)
+                    .frame(width: size.width, height: size.height)
+                    .toyboxSurface(),
                 size: size,
                 colorScheme: colorScheme,
                 outputURL: outputURL
