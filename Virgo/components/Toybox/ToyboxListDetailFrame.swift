@@ -113,18 +113,19 @@ struct ToyboxListDetailFrame<
 
     @ViewBuilder
     private func detailLayer(mode: ToyboxListDetailMode, width: CGFloat) -> some View {
-        if mode == .split {
+        // One VStack structure for both modes keeps `detailColumn` at the
+        // same structural identity across the 800pt breakpoint — splitting
+        // it across mode branches would remount it (losing its @State,
+        // focus, and scroll offset) on every resize across the breakpoint.
+        VStack(alignment: .leading, spacing: mode == .detail ? 14 : 0) {
+            if mode == .detail {
+                backHeader
+            }
             detailColumn
                 .frame(maxWidth: .infinity, alignment: .topLeading)
-                .padding(.leading, listWidth + columnSpacing)
-                .frame(width: width, alignment: .topLeading)
-        } else {
-            VStack(alignment: .leading, spacing: 14) {
-                backHeader
-                detailColumn
-            }
-            .frame(width: width, alignment: .topLeading)
         }
+        .padding(.leading, mode == .split ? listWidth + columnSpacing : 0)
+        .frame(width: width, alignment: .topLeading)
     }
 
     private var detailColumn: some View {

@@ -35,7 +35,10 @@ struct ToyboxChip: View {
         .font(ToyboxType.rubik(14, weight: .bold))
         .foregroundStyle(Self.foreground(style, theme: theme))
         .padding(.horizontal, 12)
-        .frame(height: ToyboxMetrics.chipHeight)
+        // minHeight, not fixed height: 32pt at default sizes, growing with
+        // scaled text instead of clipping it.
+        .padding(.vertical, 6)
+        .frame(minHeight: ToyboxMetrics.chipHeight)
         .background(
             RoundedRectangle(cornerRadius: ToyboxMetrics.chipRadius)
                 .fill(Self.background(style, theme: theme))

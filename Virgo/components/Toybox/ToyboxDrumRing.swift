@@ -194,6 +194,12 @@ struct ToyboxDrumRing: View {
                 .font(bpmFont)
                 .monospacedDigit()
                 .foregroundStyle(theme.textOnCandy)
+                // Bound to the drum-head interior (inner diameter minus the
+                // 3pt inset stroke on both sides): scaled BPM text shrinks
+                // to one line instead of wrapping/overflowing the rim.
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(width: inner - 2 * ToyboxMetrics.outlineWidth)
         }
         .frame(width: outer, height: outer)
     }
