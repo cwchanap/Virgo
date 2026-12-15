@@ -71,6 +71,35 @@ extension EnvironmentValues {
     }
 }
 
+/// Seam over the macOS local-key-event monitor so tests can prove the
+/// key-capture monitor is installed and removed (with the exact token)
+/// without touching real event dispatch. Handler/token are untyped so
+/// the seam compiles on iOS too (never installed there); the system
+/// implementation casts back to `NSEvent`.
+protocol KeyEventMonitoring: AnyObject {
+    @discardableResult
+    func installLocalMonitor(handler: @escaping (Any) -> Any?) -> Any?
+    func removeLocalMonitor(_ monitor: Any)
+}
+
+final class SystemKeyEventMonitor: KeyEventMonitoring {
+    func installLocalMonitor(handler: @escaping (Any) -> Any?) -> Any? {
+        #if os(macOS)
+        return NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            handler(event) as? NSEvent
+        }
+        #else
+        return nil
+        #endif
+    }
+
+    func removeLocalMonitor(_ monitor: Any) {
+        #if os(macOS)
+        NSEvent.removeMonitor(monitor)
+        #endif
+    }
+}
+
 struct InputSettingsView: View {
     @StateObject var settingsManager: InputSettingsManager
     @StateObject var midiDeviceRegistry: MIDIDeviceRegistry
@@ -90,6 +119,8 @@ struct InputSettingsView: View {
     /// tests opt in only with fake listeners.
     let monitorsHardware: Bool
 
+    let keyEventMonitor: KeyEventMonitoring
+
     @MainActor
     init(
         settingsManager: InputSettingsManager? = nil,
@@ -98,10 +129,12 @@ struct InputSettingsView: View {
         midiDiagnosticsStore: MIDIDiagnosticsStore? = nil,
         midiLearnSession: MIDILearnSession? = nil,
         midiPreviewMonitor: MIDIPreviewMonitor? = nil,
+        keyEventMonitor: KeyEventMonitoring? = nil,
         monitorsHardware: Bool = !TestEnvironment.isRunningTests &&
             !ProcessInfo.processInfo.arguments.contains(LaunchArguments.uiTesting)
     ) {
         self.monitorsHardware = monitorsHardware
+        self.keyEventMonitor = keyEventMonitor ?? SystemKeyEventMonitor()
         let resolvedSettingsManager = settingsManager ?? InputSettingsManager()
         let resolvedKeyCaptureState = keyCaptureState ?? InputKeyCaptureState()
         let resolvedMIDIDiagnosticsStore = midiDiagnosticsStore ?? MIDIDiagnosticsStore()
@@ -340,8 +373,12 @@ struct InputSettingsView: View {
     @State var keyMonitor: Any?
 
     func startKeyEventMonitoring() {
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            handleKeyMonitorEvent(event)
+        keyMonitor = keyEventMonitor.installLocalMonitor { event in
+            guard let event = event as? NSEvent else { return nil }
+            if let passthrough = handleKeyMonitorEvent(event) {
+                return passthrough
+            }
+            return nil
         }
     }
 
@@ -358,7 +395,7 @@ struct InputSettingsView: View {
 
     func stopKeyEventMonitoring() {
         if let monitor = keyMonitor {
-            NSEvent.removeMonitor(monitor)
+            keyEventMonitor.removeLocalMonitor(monitor)
             keyMonitor = nil
         }
     }
