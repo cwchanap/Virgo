@@ -27,6 +27,10 @@ struct ToyboxDock: View {
             cornerRadius: ToyboxMetrics.dockCornerRadius,
             shadowOffset: ToyboxMetrics.cardShadow
         )
+        // Named card container (children stay queryable): geometry probes
+        // measure clearance against the CARD top, not a button top.
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dockCard")
     }
 
     private func labeledRow(theme: ToyboxTheme) -> some View {
