@@ -87,6 +87,9 @@ final class GameplayViewUITests: XCTestCase {
         #if os(macOS)
         pressShortcutAndRequireStillInGameplay(in: app)
         #endif
+        // Race guard: prove playback still active + results absent
+        // before the results wait (short chart, slow host).
+        requirePlayingAndResultsAbsent(in: app)
 
         // Deterministic completion: Thunder Beat Easy is 4 measures
         // (~7s at 140 BPM), so the existing completion path presents
