@@ -150,9 +150,27 @@ extension XCTestCase {
 
     @discardableResult
     func requireMetronomeContent(in app: XCUIApplication, timeout: TimeInterval = 10) throws -> XCUIElement {
-        try requireActiveContent("dock.metronome", "Metronome", in: app, timeout: timeout) {
-            app.staticTexts.matching(textContainsPredicate("Perfect your timing")).firstMatch
+        // Candidates cover both retained scroll positions: after
+        // tapping +10 the header ("Perfect your timing") scrolls off
+        // the top of MetronomeView's ScrollView on short windows, so
+        // the header alone is not hittable on switch-back (CI
+        // 2026-12-15 round 2). The +10 button and the "Metronome
+        // Settings" heading stay hittable in either scroll position;
+        // dock-selected + hittable still gates every candidate.
+        let found = waitForActiveContentCandidates(
+            "dock.metronome", in: app, timeout: timeout
+        ) {
+            [
+                app.staticTexts.matching(textContainsPredicate("Perfect your timing")).firstMatch,
+                app.buttons["+10"],
+                app.staticTexts.matching(textContainsPredicate("Metronome Settings")).firstMatch
+            ]
         }
+        guard let content = found else {
+            XCTFail("Expected ACTIVE Metronome content (dock selected + hittable)")
+            throw UITestFailure.elementNotFound("Metronome")
+        }
+        return content
     }
 
     @discardableResult
