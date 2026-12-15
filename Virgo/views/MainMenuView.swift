@@ -136,9 +136,12 @@ private struct ToyboxStartScreen: View {
                         .padding(.bottom, 16)
                         #endif
                     }
+                    // Padding INSIDE the max-width frame, and adaptive: at
+                    // 320pt wide the fixed 24pt padding plus the 300pt pill
+                    // (348pt) would overflow the viewport and clip the pill.
+                    .padding(.horizontal, min(24, max(8, (geometry.size.width - 300) / 2)))
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: geometry.size.height)
-                    .padding(.horizontal, 24)
                 }
             }
         }
