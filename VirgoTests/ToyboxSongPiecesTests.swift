@@ -89,6 +89,46 @@ struct ToyboxSongPiecesTests {
     }
 
     @MainActor
+    @Test("decorative ring paints dot/62% white head, no BPM, and exposes no accessibility label")
+    func decorativeRingPaintsDotAndExposesNoLabel() throws {
+        let size = CGSize(width: 220, height: 220)
+        func canvas() -> some View {
+            ToyboxDrumRing(tint: .sky, decorativeDiameter: 160)
+                .padding(24) // hard-shadow clearance
+                .frame(width: size.width, height: size.height)
+                .toyboxSurface()
+        }
+        let bitmap = try rasterizeHostedView(canvas(), size: size, colorScheme: .light)
+        func pixel(_ x: Int, _ y: Int) -> RasterPixel {
+            bitmap.pixel(at: y * bitmap.width + x)
+        }
+        // Ring is centered: (30, 30) origin, 160 diameter, center (110, 110).
+        // Center: the 16% dark dot (#17131F textOnCandy in Light).
+        #expect(
+            channelDelta(pixel(110, 110), RasterPixel(red: 0x17, green: 0x13, blue: 0x1F, alpha: 255)) <= 24,
+            "decorative ring center must be the dark dot, not BPM text"
+        )
+        // 40pt right of center: inside the 62% white head (radius 49.6), outside the dot.
+        let headPixel = pixel(150, 110)
+        #expect(
+            headPixel.red >= 235 && headPixel.green >= 235 && headPixel.blue >= 235,
+            "decorative ring sample inside the white head must be white; got \(headPixel)"
+        )
+        // 70pt right of center: candy rim band (head radius 49.6 < 70 < outer radius 80).
+        #expect(
+            channelDelta(pixel(180, 110), RasterPixel(red: 0x6B, green: 0xB2, blue: 0xFF, alpha: 255)) <= 40,
+            "decorative ring sample on the rim must be sky candy"
+        )
+
+        // Decorative means no accessibility stop and no BPM label at all.
+        let dump = hostedAccessibilityLabels(of: canvas(), viewport: size)
+        #expect(
+            dump.labels.isEmpty,
+            "decorative ring must expose no accessibility labels; got \(dump.labels)"
+        )
+    }
+
+    @MainActor
     @Test("disabled preview keeps the candy rim crisp — only the badge dims")
     func disabledPreviewKeepsRingRimCrisp() throws {
         let size = CGSize(width: 140, height: 140)

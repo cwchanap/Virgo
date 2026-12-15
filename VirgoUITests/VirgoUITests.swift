@@ -37,17 +37,31 @@ final class VirgoUITests: XCTestCase {
         app.launch()
         dismissSetupAssistantIfPresent(returningTo: app)
 
-        // Verify main menu elements are present
-        XCTAssertTrue(app.staticTexts["VIRGO"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Music App"].exists)
-        XCTAssertTrue(app.buttons["START"].exists)
+        // The launch must reach a visible main window (rapid launch/terminate
+        // cycles in this suite would otherwise leave the app windowless).
+        XCTAssertTrue(activateLaunchedAppWindow(in: app, timeout: 10))
 
-        // Tap start button to navigate to content view
-        try tapControl(named: "START", in: app)
+        // Verify main menu elements are present. The hero sticker combines its
+        // children into one accessibility element, so query the preserved
+        // `logoText` identifier rather than a VIRGO static text.
+        XCTAssertTrue(app.descendants(matching: .any)["logoText"].waitForExistence(timeout: 10))
+        XCTAssertTrue(waitForStaticText(containing: "Read the notes. Hit the drums. Get a score.", in: app))
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["startButton"].exists)
+
+        // Tap start button to navigate to content view. Activate first: a
+        // screen-coordinate click on a background app's window only activates
+        // it and never reaches the button.
+        app.activate()
+        try tapControl(named: "Start", in: app)
 
         // Wait for navigation to complete and verify we're in the songs view
         XCTAssertTrue(app.staticTexts["Songs"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.textFields["searchField"].waitForExistence(timeout: 5))
+
+        // Start is one-way: once started (and startup seeding has settled),
+        // the start screen is gone for this menu instance.
+        XCTAssertTrue(app.buttons["startButton"].waitForNonExistence(timeout: 5))
     }
 
     @MainActor

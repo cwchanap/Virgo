@@ -10,144 +10,36 @@ import SwiftData
 
 struct MainMenuView: View {
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var sharedMetronome: MetronomeEngine
     @AppStorage(AppearanceMode.storageKey) private var appearanceMode: AppearanceMode = .system
 
-    /// Resolved locally because `MainMenuView` is the app-root screen: `.appThemeRoot()`
-    /// is applied to this view's own body output (MainMenuView.swift:132) and injects
-    /// `theme` into the NavigationStack's descendants, but `MainMenuView` itself reads
-    /// `@Environment(\.theme)` from its parent (`VirgoApp.rootView`), which injects none
-    /// — so the ambient default (`.paper`) would render primary/secondary text
-    /// dark-on-dark in Dark mode. `.appThemeRoot()`/`.preferredColorScheme()` cannot
-    /// move above `MainMenuView` without changing the WindowGroup content type signature
-    /// and breaking macOS window-state restoration (see VirgoApp.swift:60-66), so the
-    /// menu resolves its world from `appearanceMode` + `colorScheme` directly. This
-    /// matches what `.appThemeRoot()` produces downstream for descendant screens.
-    private var theme: VirgoTheme {
-        switch appearanceMode {
-        case .dark: return .ink
-        case .light: return .paper
-        case .system: return VirgoTheme.resolve(.forColorScheme(colorScheme))
-        }
-    }
-
-    @State private var logoScale: CGFloat = 0.8
-    @State private var musicNoteRotation: Double = 0
-    @State private var isAnimating = false
-    @State private var showingDebugAlert = false
+    /// One-way entry for the lifetime of this menu instance: once Start is
+    /// tapped the menu subtree is replaced (not pushed over), so there is no
+    /// route back to it and no outer NavigationStack for destination detail
+    /// pushes to retarget.
+    @State private var started = false
 
     var body: some View {
-        // NavigationStack wraps the splash menu so the START push to ContentView
-        // gets a back button, keeping the debug "Clear Database" control reachable.
-        // ContentView's own root is a TabView (per-tab NavigationStacks), so this
-        // outer stack does not create a nested-NavigationStack hierarchy.
-        NavigationStack {
-            GeometryReader { _ in
-                ZStack {
-                    VStack(spacing: 50) {
-                        Spacer()
-
-                        // Virgo Logo Section
-                        VStack(spacing: 20) {
-                            // Music Note Icon
-                            Image(systemName: "music.note")
-                                .font(.system(size: 60, weight: .light))
-                                .foregroundColor(theme.accent)
-                                .rotationEffect(.degrees(musicNoteRotation))
-                                .onAppear {
-                                    if isAnimating {
-                                        withAnimation(
-                                            .easeInOut(duration: 2.0)
-                                                .repeatForever(autoreverses: true)
-                                        ) {
-                                            musicNoteRotation = 10
-                                        }
-                                    }
-                                }
-
-                            // Virgo Text Logo
-                            Text("VIRGO")
-                                .font(AppType.wordmark)
-                                .foregroundColor(theme.primary)
-                                .tracking(6)
-                                .scaleEffect(logoScale)
-                                .drawnUnderline(active: isAnimating)
-                                .accessibilityIdentifier("logoText")
-                                .onAppear {
-                                    if isAnimating {
-                                        withAnimation(
-                                            .easeInOut(duration: 1.5)
-                                                .repeatForever(autoreverses: true)
-                                        ) {
-                                            logoScale = 1.0
-                                        }
-                                    }
-                                }
-
-                            // Subtitle
-                            Text("Music App")
-                                .font(.plexMono(13))
-                                .foregroundColor(theme.secondary)
-                                .tracking(2)
-                                .accessibilityIdentifier("subtitleText")
-
-                            TempoMark(bpm: 120)
-                        }
-
-                        Spacer()
-
-                        // Start Button — NavigationLink provides back-navigation to this menu
-                        NavigationLink(destination: ContentView()) {
-                            HStack(spacing: Spacing.md) {
-                                Image(systemName: "play.fill")
-                                Text("START").tracking(2)
-                            }
-                        }
-                        .buttonStyle(VermillionButtonStyle())
-                        .accessibilityIdentifier("startButton")
-
-                        #if DEBUG
-                        // Debug button to clear database
-                        Button("Clear Database (Debug)") {
-                            showingDebugAlert = true
-                        }
-                        .foregroundColor(theme.accent.opacity(0.8))
-                        .font(.caption)
-                        .padding(.top, 20)
-                        #endif
-
-                        Spacer()
-                    }
-                    .padding()
-                    .onAppear {
-                        isAnimating = true
-                    }
-                    .onDisappear {
-                        isAnimating = false
-                    }
-                    .alert("Clear Database", isPresented: $showingDebugAlert) {
-                        Button("Cancel", role: .cancel) { }
-                        Button("Clear", role: .destructive) {
-                            clearDatabase()
-                        }
-                    } message: {
-                        Text("This will delete all existing data and reload sample tracks. This action cannot be undone.")
-                    }
-                }
-                // Fill the GeometryReader: without a flexible child the ZStack would
-                // hug its content's intrinsic width and GeometryReader pins it to the
-                // top-leading corner. The old gradient child used to force this fill;
-                // .appSurface() only paints a background, so the frame is explicit.
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .appSurface()
+        // The model container applied at the WindowGroup in VirgoApp encloses
+        // this whole group, so both branches share the one stable context.
+        // `.appThemeRoot()`/`.preferredColorScheme(...)` live here (inside
+        // MainMenuView.body) rather than on the WindowGroup content root in
+        // VirgoApp to keep the WindowGroup content type signature stable:
+        // modifiers there change the SwiftUI view-type signature macOS uses
+        // for window state restoration, causing window=0x0 failures after
+        // rapid launch/terminate cycles (UI tests). Descendants inside this
+        // group — including the Toybox start screen and ContentView — receive
+        // the effective scheme from `.preferredColorScheme(...)`.
+        Group {
+            if started {
+                ContentView()
+            } else {
+                ToyboxStartScreen(
+                    onStart: { started = true },
+                    onClearDatabase: clearDatabase
+                )
             }
         }
-        // Applied here (inside MainMenuView.body) rather than on the WindowGroup
-        // content root in VirgoApp to keep the WindowGroup content type signature
-        // stable. Modifiers on the WindowGroup root change the SwiftUI view-type
-        // signature that macOS uses for window state restoration, causing
-        // window=0x0 failures after rapid launch/terminate cycles (UI tests).
         .appThemeRoot()
         .preferredColorScheme(appearanceMode.preferredColorScheme)
     }
@@ -162,7 +54,134 @@ struct MainMenuView: View {
             Logger.databaseError(error)
         }
     }
+}
 
+/// The Toybox Start screen. Lives inside MainMenuView's appearance modifiers,
+/// so `@Environment(\.colorScheme)` here is the effective scheme and
+/// `ToyboxTheme.resolve(...)` matches what `.preferredColorScheme` applied.
+private struct ToyboxStartScreen: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let onStart: () -> Void
+    let onClearDatabase: () -> Void
+
+    @State private var showingDebugAlert = false
+
+    /// Reference-board placement at 1280×832, normalized by scaling both axes
+    /// by the same factor (see `body`) so the rings stay circular.
+    private struct RingPlacement {
+        let tint: ToyboxCandy
+        let left: CGFloat
+        let top: CGFloat
+        let diameter: CGFloat
+    }
+
+    private static let rings: [RingPlacement] = [
+        RingPlacement(tint: .sky, left: -70, top: -80, diameter: 300),
+        RingPlacement(tint: .tomato, left: 1010, top: -110, diameter: 360),
+        RingPlacement(tint: .mint, left: -120, top: 560, diameter: 380),
+        RingPlacement(tint: .grape, left: 1060, top: 540, diameter: 250),
+        RingPlacement(tint: .pink, left: 860, top: 640, diameter: 130),
+        RingPlacement(tint: .sun, left: 330, top: 110, diameter: 96)
+    ]
+
+    var body: some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        GeometryReader { geometry in
+            // Fit smaller windows by scaling the decorative ring group and the
+            // hero wordmark down from the 1280×832 board; the intro scrolls
+            // vertically before any control is clipped.
+            let scale = min(geometry.size.width / 1280, geometry.size.height / 832)
+            let heroScale = min(1, scale)
+            ZStack {
+                decorativeRingLayer(scale: scale)
+
+                ScrollView {
+                    VStack(spacing: 34) {
+                        Spacer(minLength: 0)
+
+                        Text("Drum practice for iPad and Mac")
+                            .toyboxUppercaseLabel(
+                                ToyboxType.rubik(13, weight: .extraBold),
+                                tracking: 0.91
+                            )
+                            .foregroundStyle(theme.mutedText)
+                            .frame(minHeight: 36)
+
+                        ToyboxSticker.virgo(hero: true)
+                            .scaleEffect(heroScale)
+                            .frame(height: 200 * heroScale)
+                            .accessibilityIdentifier("logoText")
+
+                        Text("Read the notes. Hit the drums. Get a score.")
+                            .font(ToyboxType.rubik(22, weight: .bold))
+                            .foregroundStyle(theme.ink)
+                            .multilineTextAlignment(.center)
+                            .accessibilityIdentifier("subtitleText")
+
+                        startButton
+
+                        Spacer(minLength: 0)
+
+                        #if DEBUG
+                        ToyboxDestructiveButton(
+                            "Clear database (debug)",
+                            systemImage: nil
+                        ) {
+                            showingDebugAlert = true
+                        }
+                        .padding(.bottom, 16)
+                        #endif
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: geometry.size.height)
+                    .padding(.horizontal, 24)
+                }
+            }
+        }
+        .toyboxSurface()
+        .toyboxConfirmation(
+            isPresented: $showingDebugAlert,
+            title: "Clear Database",
+            message: "This will delete all existing data. This action cannot be undone.",
+            confirmLabel: "Clear",
+            onConfirm: onClearDatabase
+        )
+    }
+
+    /// Upright 300×84 ink pill (radius = half the 84pt height), 8pt hard shadow
+    /// consumed on press via `ToyboxInkPillButtonStyle`. The 32pt play symbol
+    /// and 30pt extra-bold title set their fonts on the label itself, which
+    /// overrides the style's default button font for these elements only.
+    private var startButton: some View {
+        Button(action: onStart) {
+            HStack(spacing: 12) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 32, weight: .bold))
+                Text("Start")
+                    .font(ToyboxType.rubik(30, weight: .extraBold))
+            }
+        }
+        .buttonStyle(
+            ToyboxInkPillButtonStyle(
+                minWidth: 300,
+                minHeight: 84,
+                shadowOffset: ToyboxMetrics.confirmShadow
+            )
+        )
+        .accessibilityIdentifier("startButton")
+    }
+
+    private func decorativeRingLayer(scale: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Self.rings, id: \.tint) { ring in
+                ToyboxDrumRing(tint: ring.tint, decorativeDiameter: ring.diameter * scale)
+                    .offset(x: ring.left * scale, y: ring.top * scale)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
+    }
 }
 
 #Preview {

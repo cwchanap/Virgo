@@ -115,7 +115,7 @@ extension XCTestCase {
 
     private func initialAppContentIsVisible(in app: XCUIApplication) -> Bool {
         app.buttons["startButton"].exists ||
-            app.staticTexts["logoText"].exists ||
+            app.descendants(matching: .any)["logoText"].exists ||
             app.otherElements["startupPreparationView"].exists ||
             songsViewIsLoaded(in: app, timeout: 0.1)
     }
@@ -533,18 +533,21 @@ extension XCTestCase {
             guard let startControl = waitForFirstExisting(
                 [
                     app.buttons.matching(identifier: "startButton").firstMatch,
-                    app.buttons.matching(NSPredicate(format: "label == %@", "START")).firstMatch
+                    app.buttons.matching(NSPredicate(format: "label == %@", "Start")).firstMatch
                 ],
                 timeout: timeout
             ) else {
                 XCTFail(
-                    "Expected main menu START control or songs view to exist. \(initialAppStateDescription(in: app))",
+                    "Expected main menu Start control or songs view to exist. \(initialAppStateDescription(in: app))",
                     file: file,
                     line: line
                 )
-                throw UITestFailure.elementNotFound("main menu START or songs view")
+                throw UITestFailure.elementNotFound("main menu Start or songs view")
             }
 
+            // Activate first: a screen-coordinate click on a background
+            // app's window only activates it and never reaches the button.
+            app.activate()
             startControl.tap()
 
             if songsViewIsLoaded(in: app, timeout: timeout) {

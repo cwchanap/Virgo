@@ -110,7 +110,7 @@ struct ContentView: View {
         ProgressView()
             .controlSize(.large)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .appSurface()
+            .toyboxSurface()
             .accessibilityIdentifier("startupPreparationView")
     }
 

@@ -95,6 +95,9 @@ struct ToyboxDrumRing: View {
     private let tint: ToyboxCandy
     private let size: ToyboxDrumRingSize
     private let preview: ToyboxPreviewAction?
+    /// Non-nil only for the decorative Start-screen variant, whose diameter is
+    /// caller-chosen (the BPM sizes stay fixed to the mockup metrics).
+    private let decorativeDiameter: CGFloat?
 
     /// Plain ring — never interactive (no preview affordance).
     init(bpm: Int, tint: ToyboxCandy, size: ToyboxDrumRingSize = .regular) {
@@ -102,6 +105,7 @@ struct ToyboxDrumRing: View {
         self.tint = tint
         self.size = size
         self.preview = nil
+        self.decorativeDiameter = nil
     }
 
     /// Regular ring with the bottom-trailing preview badge. ONE native Button
@@ -112,6 +116,19 @@ struct ToyboxDrumRing: View {
         self.tint = tint
         self.size = .regular
         self.preview = preview
+        self.decorativeDiameter = nil
+    }
+
+    /// Decorative ring for the Start screen: same candy-rim/white-head drawing
+    /// at a caller-chosen diameter, with a dark center dot instead of BPM,
+    /// 4pt outlines and an 8pt hard shadow. Purely decorative — hidden from
+    /// accessibility and excluded from hit testing.
+    init(tint: ToyboxCandy, decorativeDiameter: CGFloat) {
+        self.bpm = 0
+        self.tint = tint
+        self.size = .regular
+        self.preview = nil
+        self.decorativeDiameter = decorativeDiameter
     }
 
     @ViewBuilder
@@ -159,6 +176,10 @@ struct ToyboxDrumRing: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
+        } else if decorativeDiameter != nil {
+            ring
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
         } else {
             ring
                 .accessibilityElement(children: .ignore)
@@ -166,7 +187,16 @@ struct ToyboxDrumRing: View {
         }
     }
 
+    @ViewBuilder
     private func drumRing(theme: ToyboxTheme) -> some View {
+        if let decorativeDiameter {
+            decorativeRing(theme: theme, diameter: decorativeDiameter)
+        } else {
+            bpmRing(theme: theme)
+        }
+    }
+
+    private func bpmRing(theme: ToyboxTheme) -> some View {
         let outer: CGFloat
         let inner: CGFloat
         let bpmFont: ToyboxFontSpec
@@ -205,5 +235,30 @@ struct ToyboxDrumRing: View {
                 .frame(width: inner - 2 * ToyboxMetrics.outlineWidth)
         }
         .frame(width: outer, height: outer)
+    }
+
+    /// Decorative Start-screen drawing: candy rim, white head at 62% diameter,
+    /// dark dot at 16% instead of BPM, 4pt outlines, 8pt hard shadow painted
+    /// bottom-trailing behind the rim (layout size stays the ring diameter).
+    private func decorativeRing(theme: ToyboxTheme, diameter: CGFloat) -> some View {
+        let outlineWidth: CGFloat = 4
+        return ZStack {
+            Circle()
+                .fill(theme.shadow)
+                .frame(width: diameter, height: diameter)
+                .offset(x: ToyboxMetrics.confirmShadow, y: ToyboxMetrics.confirmShadow)
+            Circle()
+                .fill(tint.color)
+                .overlay(Circle().strokeBorder(theme.outline, lineWidth: outlineWidth))
+            Circle()
+                // Drum head stays white in BOTH color schemes.
+                .fill(Color(hex: 0xFFFFFF))
+                .overlay(Circle().strokeBorder(theme.outline, lineWidth: outlineWidth))
+                .frame(width: diameter * 0.62, height: diameter * 0.62)
+            Circle()
+                .fill(theme.textOnCandy)
+                .frame(width: diameter * 0.16, height: diameter * 0.16)
+        }
+        .frame(width: diameter, height: diameter)
     }
 }

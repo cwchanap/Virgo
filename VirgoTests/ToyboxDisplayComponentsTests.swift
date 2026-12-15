@@ -202,6 +202,49 @@ struct ToyboxDisplayComponentsTests {
         #expect(differingPixelFraction(active, broken) > 0.02, "combo break must render differently")
     }
 
+    @MainActor
+    @Test("hero VIRGO sticker is the 200pt wordmark, renders distinct from regular, keeps its label")
+    func heroStickerDistinctLargerAndLabeled() throws {
+        // Default-vs-hero layout: regular height is the 52pt sticker, hero is 200pt.
+        let regularHost = NSHostingView(rootView: AnyView(ToyboxSticker.virgo()))
+        regularHost.layoutSubtreeIfNeeded()
+        let heroHost = NSHostingView(rootView: AnyView(ToyboxSticker.virgo(hero: true)))
+        heroHost.layoutSubtreeIfNeeded()
+        #expect(heroHost.fittingSize.height >= 200, "hero sticker laid out at \(heroHost.fittingSize.height)pt")
+        #expect(
+            heroHost.fittingSize.height > regularHost.fittingSize.height * 2,
+            "hero sticker must dwarf the regular \(regularHost.fittingSize.height)pt sticker"
+        )
+
+        let size = CGSize(width: 900, height: 340)
+        func canvas(_ sticker: some View) -> some View {
+            sticker
+                .padding(24)
+                .frame(width: size.width, height: size.height)
+                .toyboxSurface()
+        }
+        let regular = try rasterizeHostedView(
+            canvas(ToyboxSticker.virgo()), size: size, colorScheme: .light
+        )
+        let hero = try rasterizeHostedView(
+            canvas(ToyboxSticker.virgo(hero: true)), size: size, colorScheme: .light
+        )
+        #expect(differingPixelFraction(hero, regular) > 0.02, "hero sticker must render differently")
+
+        // The hero keeps the same spoken wordmark label as the other variants.
+        let dump = hostedAccessibilityLabels(
+            of: ToyboxSticker.virgo(hero: true)
+                .padding(24)
+                .frame(width: size.width, height: size.height)
+                .toyboxSurface(),
+            viewport: size
+        )
+        #expect(
+            dump.labels.contains("VIRGO"),
+            "hero sticker must expose the VIRGO label; tree exposed: \(dump.nodeKinds)"
+        )
+    }
+
 #if DEBUG
     // MARK: - Display gallery (references the DEBUG-only gallery section)
 
