@@ -438,6 +438,18 @@ func hostedAccessibilityElementFrames<Content: View>(
     of content: Content,
     viewport: CGSize
 ) -> [HostedAccessibilityElementFrameInfo] {
+    hostedAccessibilityFramesAndWindow(of: content, viewport: viewport).frames
+}
+
+/// Same mount as `hostedAccessibilityElementFrames`, additionally returning
+/// the hosting view's screen rect (bottom-left origin — the same space AX
+/// frames report) so tests can assert viewport containment instead of
+/// only relative order/widths.
+@MainActor
+func hostedAccessibilityFramesAndWindow<Content: View>(
+    of content: Content,
+    viewport: CGSize
+) -> (frames: [HostedAccessibilityElementFrameInfo], windowFrame: CGRect) {
     let hostingView = NSHostingView(rootView: AnyView(content))
     hostingView.frame = CGRect(origin: .zero, size: viewport)
     let window = NSWindow(
@@ -471,7 +483,11 @@ func hostedAccessibilityElementFrames<Content: View>(
         hostingView.layoutSubtreeIfNeeded()
         frames = walk()
     }
-    return frames
+    // The hosting view's SCREEN rect: convert bounds to window coordinates
+    // first (nil target), then window→screen — AppKit may place the window
+    // at a non-zero screen origin, and AX frames are screen coordinates.
+    let windowBounds = hostingView.convert(hostingView.bounds, to: nil)
+    return (frames: frames, windowFrame: window.convertToScreen(windowBounds))
 }
 
 /// `accessibilityValue` implementations return a String (SwiftUI nodes) or an

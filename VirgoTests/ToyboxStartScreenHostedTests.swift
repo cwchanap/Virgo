@@ -143,21 +143,23 @@ struct ToyboxStartScreenHostedTests {
     private func startScreenFrames(
         viewport: CGSize,
         dynamicTypeSize: DynamicTypeSize
-    ) -> [HostedAccessibilityElementFrameInfo] {
+    ) -> (frames: [HostedAccessibilityElementFrameInfo], windowFrame: CGRect) {
         let container = TestContainer.ephemeralContainer()
         let canvas = MainMenuView()
             .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
             .environmentObject(PracticeSettingsService())
             .modelContainer(container.container)
             .environment(\.dynamicTypeSize, dynamicTypeSize)
-        return hostedAccessibilityElementFrames(of: canvas, viewport: viewport)
+        return hostedAccessibilityFramesAndWindow(of: canvas, viewport: viewport)
     }
 
     private func assertStartScreenFits(
-        _ frames: [HostedAccessibilityElementFrameInfo],
+        _ result: (frames: [HostedAccessibilityElementFrameInfo], windowFrame: CGRect),
         viewport: CGSize,
         context: String
     ) {
+        let frames = result.frames
+        let windowFrame = result.windowFrame
         func frame(identifier: String) -> CGRect? {
             frames.first { $0.identifier == identifier }?.frame
         }
@@ -213,6 +215,25 @@ struct ToyboxStartScreenHostedTests {
             clearFrame.height >= 44,
             "\(context): debug clear must keep its 44pt reachable target; got \(clearFrame.height)pt"
         )
+
+        // Viewport containment: every element's layout frame lies inside
+        // the hosting window (1pt tolerance) — order/width alone cannot
+        // prove this (a centered overflow keeps order and centers).
+        for (name, elementFrame) in [
+            ("eyebrow", eyebrowFrame),
+            ("hero", heroFrame),
+            ("tagline", taglineFrame),
+            ("pill", pillFrame),
+            ("clear", clearFrame)
+        ] {
+            #expect(
+                elementFrame.minX >= windowFrame.minX - 1
+                    && elementFrame.maxX <= windowFrame.maxX + 1
+                    && elementFrame.minY >= windowFrame.minY - 1
+                    && elementFrame.maxY <= windowFrame.maxY + 1,
+                "\(context): \(name) frame \(elementFrame) escapes viewport \(windowFrame)"
+            )
+        }
     }
 
     /// HPA-1014 gate flow through the REAL MainMenuView: Start tap → tab
