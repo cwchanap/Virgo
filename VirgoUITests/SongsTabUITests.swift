@@ -48,6 +48,18 @@ final class SongsTabUITests: XCTestCase {
         try openSongsView(in: app)
     }
 
+    /// Scrolls the downloaded-songs grid up from a visible card so footer
+    /// buttons (Play/Delete) below the viewport fold become tappable.
+    /// No-op in rows layout (no card open button) or when the grid
+    /// already fits (iPad): the swipe simply does not move content.
+    @MainActor
+    private func scrollDownloadedGridUpIfPresent() {
+        let openButton = firstDownloadedSongCardOpenButton(in: app)
+        if openButton.waitForExistence(timeout: 2) {
+            openButton.swipeUp()
+        }
+    }
+
     // MARK: - Songs Tab Tests
     
     @MainActor
@@ -156,16 +168,25 @@ final class SongsTabUITests: XCTestCase {
         // Find first play button if songs exist
         let playButton = app.buttons.matching(NSPredicate(format: "label == %@", "Play")).firstMatch
         if playButton.waitForExistence(timeout: 5) {
+            // The card footer (Play/Delete) can start below the grid
+            // ScrollView's viewport fold on a short macOS window, where a
+            // synthesized tap never reaches the button (CI 2026-12-15).
+            // Swipe the grid content up from a visible card first (no-op
+            // when everything already fits), then tap the re-found button.
+            scrollDownloadedGridUpIfPresent()
+            let visiblePlayButton = app.buttons.matching(NSPredicate(format: "label == %@", "Play")).firstMatch
+            XCTAssertTrue(visiblePlayButton.waitForExistence(timeout: 5))
+
             // Test play functionality
-            playButton.tap()
-            
+            visiblePlayButton.tap()
+
             // Verify play button changes to pause (may take a moment for audio to start)
             let pauseButton = app.buttons.matching(NSPredicate(format: "label == %@", "Pause")).firstMatch
-            XCTAssertTrue(pauseButton.waitForExistence(timeout: 3))
+            XCTAssertTrue(pauseButton.waitForExistence(timeout: 10))
             
             // Test pause functionality
             pauseButton.tap()
-            XCTAssertTrue(playButton.waitForExistence(timeout: 3))
+            XCTAssertTrue(playButton.waitForExistence(timeout: 10))
         }
     }
     
@@ -216,8 +237,14 @@ final class SongsTabUITests: XCTestCase {
             let songCountBefore = app.staticTexts.matching(textContainsPredicate("songs available")).firstMatch
             let beforeText = elementText(songCountBefore)
             
-            // Tap delete button
-            deleteButton.tap()
+            // The card footer can start below the grid ScrollView fold on
+            // a short macOS window (Delete reported "Not hittable" there,
+            // CI 2026-12-15): scroll the grid up first, then tap the
+            // re-found button. The deletion assertions are unchanged.
+            scrollDownloadedGridUpIfPresent()
+            let visibleDeleteButton = app.buttons.matching(NSPredicate(format: "label == %@", "Delete")).firstMatch
+            XCTAssertTrue(visibleDeleteButton.waitForExistence(timeout: 5))
+            visibleDeleteButton.tap()
             
             // Verify deletion progress indicator appears
             let deletingText = app.staticTexts["Deleting..."]

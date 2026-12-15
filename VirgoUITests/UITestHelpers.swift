@@ -591,16 +591,35 @@ extension XCTestCase {
         timeout: TimeInterval,
         element: () -> XCUIElement
     ) -> XCUIElement? {
+        waitForActiveContentCandidates(dockIdentifier, in: app, timeout: timeout) { [element()] }
+    }
+
+    /// Multi-candidate form of `waitForActiveContent`: polls until ANY
+    /// candidate is hittable while its destination's dock item is
+    /// selected. Retained hidden copies of the same content stay in the
+    /// AX tree (Disabled, not hittable), so they can never satisfy this;
+    /// checking every match (instead of a single firstMatch) matters on
+    /// macOS, where the same label can surface as several AX element
+    /// types and the first match is not always the hittable one.
+    func waitForActiveContentCandidates(
+        _ dockIdentifier: String,
+        in app: XCUIApplication,
+        timeout: TimeInterval,
+        candidates: () -> [XCUIElement]
+    ) -> XCUIElement? {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
-            let candidate = element()
-            if candidate.isHittable, destinationIsActive(dockIdentifier, in: app) {
+            if let candidate = candidates().first(where: { $0.isHittable }),
+               destinationIsActive(dockIdentifier, in: app) {
                 return candidate
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         } while Date() < deadline
-        let candidate = element()
-        return candidate.isHittable && destinationIsActive(dockIdentifier, in: app) ? candidate : nil
+        if let candidate = candidates().first(where: { $0.isHittable }),
+           destinationIsActive(dockIdentifier, in: app) {
+            return candidate
+        }
+        return nil
     }
 
     private func songsViewIsLoaded(in app: XCUIApplication, timeout: TimeInterval) -> Bool {
