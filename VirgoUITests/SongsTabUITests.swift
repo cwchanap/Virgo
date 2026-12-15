@@ -55,8 +55,8 @@ final class SongsTabUITests: XCTestCase {
         // Wait for Start button to appear before tapping to avoid flakiness
         try tapStartButton()
 
-        // Navigate to Songs tab via Content View (which shows SongsTabView)
-        XCTAssertTrue(app.staticTexts["Songs"].waitForExistence(timeout: 10))
+        // Songs destination content (search field), not dock text
+        _ = try requireSongsContent(in: app, timeout: 10)
         
         // Verify sub-tab picker exists
         let downloadedTab = try requireControl(named: "Downloaded", in: app, timeout: 5)
@@ -290,7 +290,8 @@ final class SongsTabUITests: XCTestCase {
     func testLibraryDeleteButtonRemovesDownloadedSong() throws {
         try tapStartButton()
 
-        try tapControl(named: "Library", in: app, timeout: 5)
+        // Scores (dock.scores) opens the Downloaded Songs library.
+        try tapDock("dock.scores", in: app, timeout: 5)
         try requireStaticText(containing: "Downloaded Songs", in: app, timeout: 5)
         try requireElement(containing: "Thunder Beat", in: app, timeout: 5)
         // The count includes the 7 seeded sample songs plus the bundled Soukyuu
