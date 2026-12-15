@@ -141,28 +141,54 @@ struct ToyboxTypeAccessibilityTests {
             context: "320pt at large text"
         )
 
+        // The binding narrow+enlarged combination: 320pt wide AND
+        // accessibility3 text. Genuinely enlarged on this UIKit host
+        // (proven below), so the hero slab growing past its scaled
+        // minimum, the wrapping tagline, and the 300pt pill must all
+        // stay inside the 320pt viewport. Accessibility cases use a
+        // taller viewport (1100pt): at accessibility3 the scroll
+        // content measures ~886pt (320pt) / ~928pt (520pt) tall, so at
+        // 832pt the debug-clear row sits legitimately below the fold
+        // in the ScrollView — taller height keeps the WIDTH constraint
+        // (the thing under test) without confounding it with scrolling.
+        // Hero scale stays width-bound at both widths either way.
+        let narrowAccessibility = try accessibilityFrames(
+            viewport: CGSize(width: 320, height: 1100),
+            dynamicTypeSize: .accessibility3
+        )
+        assertStartScreenFits(
+            narrowAccessibility,
+            viewport: CGSize(width: 320, height: 1100),
+            context: "320pt at accessibility3"
+        )
+
         let wideLarge = try accessibilityFrames(
             viewport: CGSize(width: 520, height: 832),
             dynamicTypeSize: .large
         )
         let wideAccessibility = try accessibilityFrames(
-            viewport: CGSize(width: 520, height: 832),
+            viewport: CGSize(width: 520, height: 1100),
             dynamicTypeSize: .accessibility3
         )
         assertStartScreenFits(
             wideAccessibility,
-            viewport: CGSize(width: 520, height: 832),
+            viewport: CGSize(width: 520, height: 1100),
             context: "520pt at accessibility3"
         )
 
-        // Genuine enlargement in THIS host (same 520pt viewport): the hero
-        // must be taller at accessibility size than at large.
+        // Genuine enlargement in THIS host (same 520pt width; hero scale
+        // is width-bound at both heights): the hero must be taller at
+        // accessibility size than at large.
         func heroHeight(_ frames: [AXFrame]) -> CGFloat {
             frames.first { $0.identifier == "logoText" }?.frame.height ?? 0
         }
         #expect(
             heroHeight(wideAccessibility) > heroHeight(wideLarge),
             "accessibility hero height \(heroHeight(wideAccessibility))pt must exceed large \(heroHeight(wideLarge))pt"
+        )
+        #expect(
+            heroHeight(narrowAccessibility) > heroHeight(narrowLarge),
+            "320pt AX hero \(heroHeight(narrowAccessibility))pt must exceed large \(heroHeight(narrowLarge))pt"
         )
     }
 
@@ -210,31 +236,80 @@ struct ToyboxTypeAccessibilityTests {
         return frames
     }
 
+    /// Walks BOTH the view hierarchy and explicit accessibility containers.
+    /// SwiftUI exposes some screens only through UIView containers whose
+    /// `accessibilityElements` is empty (elements live on platform
+    /// subviews), so following only `UIAccessibilityElement` children
+    /// reports those screens' elements as missing instead of checking
+    /// their frames. The visited set (object identity) stops
+    /// double-counting anything reached both ways.
     private func collectAXFrames(in view: UIView) -> [AXFrame] {
         var results: [AXFrame] = []
-        func walk(_ element: Any) {
-            guard let axElement = element as? UIAccessibilityElement else { return }
-            let identifier = axElement.accessibilityIdentifier ?? ""
-            let label = axElement.accessibilityLabel ?? ""
-            if !identifier.isEmpty || !label.isEmpty {
-                results.append(
-                    AXFrame(
-                        identifier: identifier,
-                        label: label,
-                        frame: axElement.accessibilityFrame
-                    )
+        var visited = Set<ObjectIdentifier>()
+
+        func record(identifier: String, label: String, frame: CGRect) {
+            guard !identifier.isEmpty || !label.isEmpty else { return }
+            results.append(
+                AXFrame(
+                    identifier: identifier,
+                    label: label,
+                    frame: frame
+                )
+            )
+        }
+
+        func walkView(_ view: UIView) {
+            guard !view.accessibilityElementsHidden else { return }
+            guard visited.insert(ObjectIdentifier(view)).inserted else { return }
+            if view.isAccessibilityElement
+                || view.accessibilityIdentifier != nil
+                || view.accessibilityLabel != nil {
+                record(
+                    identifier: view.accessibilityIdentifier ?? "",
+                    label: view.accessibilityLabel ?? "",
+                    frame: view.accessibilityFrame
                 )
             }
-            for child in axElement.accessibilityElements ?? [] {
-                walk(child)
+            // Explicit container children, then platform subviews:
+            // SwiftUI hosts use both shapes.
+            for element in view.accessibilityElements ?? [] {
+                walkElement(element)
+            }
+            // SwiftUI hosting views also enumerate a separate automation
+            // tree (XCUITest's source); include it when provided.
+            let automationSelector = NSSelectorFromString("automationElements")
+            if view.responds(to: automationSelector),
+               let automationElements = view.perform(automationSelector)?
+                   .takeUnretainedValue() as? [Any] {
+                for element in automationElements {
+                    walkElement(element)
+                }
+            }
+            for subview in view.subviews {
+                walkView(subview)
             }
         }
-        if view.isAccessibilityElement {
-            walk(view)
+
+        func walkElement(_ element: Any) {
+            if let view = element as? UIView {
+                walkView(view)
+                return
+            }
+            guard let axElement = element as? UIAccessibilityElement else { return }
+            guard visited.insert(ObjectIdentifier(element as AnyObject)).inserted else {
+                return
+            }
+            record(
+                identifier: axElement.accessibilityIdentifier ?? "",
+                label: axElement.accessibilityLabel ?? "",
+                frame: axElement.accessibilityFrame
+            )
+            for child in axElement.accessibilityElements ?? [] {
+                walkElement(child)
+            }
         }
-        for element in view.accessibilityElements ?? [] {
-            walk(element)
-        }
+
+        walkView(view)
         return results
     }
 
