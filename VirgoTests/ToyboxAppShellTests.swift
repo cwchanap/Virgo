@@ -382,88 +382,141 @@ private extension ToyboxAppShellTests {
         #expect(push.found && push.accepted, "Push detail press failed")
     }
 
-    /// Proves final-row clearance at the bottom after settling, requiring
-    /// ALL of: (1) a valid settled bottom position — offset changed from
-    /// the top and is stable across two reads after stepwise scrolling
-    /// (manual clip scrolls don't clamp in this host, so settle by
-    /// stepping + pumping instead of trusting one jump); (2) the final
-    /// row is actually VISIBLE — it must be absent from AX frames at the
-    /// top (LazyVStack realizes only near-viewport rows) and present
-    /// after scrolling to the bottom; (3) geometry — the scroll viewport
-    /// AND the final row's frame both end at/above the dock CARD's top
-    /// edge. Frame origin (top- vs bottom-origin screen coords) varies
-    /// by walk, so calibrate it per walk from the known-top "Songs
-    /// content" marker before comparing.
+    /// Tolerance (pt) for "settled offset is at the measured bottom":
+    /// layout/clip synchronization in this host is exact to a point, but
+    /// sub-point rounding between the clip view and SwiftUI is allowed.
+    private static let bottomOffsetTolerance: CGFloat = 2
+
+    /// Proves final-row clearance at a VALID bottom, requiring ALL of:
+    /// (1) clamped bottom position — valid range from MEASURED AppKit
+    /// geometry (`max(0, contentHeight − viewportHeight)`), never a fixed
+    /// constant (manual clip scrolls don't clamp in this host); settled
+    /// offset must be at that max (± tolerance) and stable;
+    /// (2) final-row VISIBILITY as supporting evidence — absent from AX
+    /// at the top (LazyVStack realizes only near-viewport rows), present
+    /// at the bottom;
+    /// (3) FULL containment derived from measured DOCUMENT spans — AX
+    /// frames for scroll children ignore the clip offset in this host
+    /// (row 40 vends at y=12 — its text-centering inset — in every
+    /// session regardless of scroll position), so row position is NOT
+    /// read from AX at the bottom. Instead: at the top (offset 0, frames
+    /// valid) measure pitch (row2−row1) and the top text inset within
+    /// the viewport; the final row's document span is then
+    /// `[(count−1)·pitch + inset, +textHeight]`, which must lie inside
+    /// the settled visible span `[offset, offset+viewportHeight]`. A
+    /// realized-but-scrolled-above row fails (2)→offset assert and (3);
+    /// (4) card boundary — the viewport ends at/above the dock CARD top
+    /// (origin calibrated per walk from the "Songs content" marker), so
+    /// a contained row is on-screen above the card.
     @MainActor
     static func assertFinalRowClearsDockCard(
         on session: HostedAccessibilitySession,
         context: String
     ) throws {
+        let rowCount = 40 // stand-in fixture rows 1...40 (scrollRows)
+        _ = session.scrollTo(y: 0) // callers may arrive at a retained mid-scroll offset
         _ = session.labels()
-        let topOffset = session.scrollOffset() ?? 0
+        let top = try Self.scrollGeometry(on: session, context: context)
+        let maxOffset = max(0, top.contentHeight - top.viewportHeight)
+        #expect(maxOffset > 0, "\(context): fixture does not scroll (geometry \(top))")
+
         let atTop = session.frames()
         #expect(
             !atTop.contains { $0.label == "Song row 40" },
-            "\(context): final row realized at top — visibility probe would prove nothing"
+            "\(context): final row realized at top — visibility signal would prove nothing"
+        )
+        let geometry = try Self.topRowGeometry(in: atTop, context: context)
+        let pitch = geometry.pitch
+        let topInset = geometry.topInset
+        let textHeight = geometry.textHeight
+        #expect(
+            pitch > 0 && abs(CGFloat(rowCount) * pitch - top.contentHeight) <= bottomOffsetTolerance,
+            "\(context): measured pitch \(pitch) × \(rowCount) != content height \(top.contentHeight)"
         )
 
-        let (settled, settledAgain) = Self.scrollSongsToBottom(on: session)
+        _ = session.scrollTo(y: maxOffset)
+        _ = session.labels()
+        let settled = try Self.scrollGeometry(on: session, context: context)
+        _ = session.labels()
+        let settledAgain = try Self.scrollGeometry(on: session, context: context)
         #expect(
-            (settled ?? 0) > topOffset + 100,
-            "\(context): scroll never left the top (top=\(topOffset), settled=\(String(describing: settled)))"
+            abs(settled.offset - maxOffset) <= bottomOffsetTolerance,
+            "\(context): settled offset \(settled.offset) not at measured bottom \(maxOffset)"
         )
         #expect(
-            settled != nil && settled == settledAgain,
-            """
-            \(context): bottom position never settled \
-            (\(String(describing: settled)) vs \(String(describing: settledAgain)))
-            """
+            abs(settledAgain.offset - settled.offset) <= bottomOffsetTolerance,
+            "\(context): bottom never settled (\(settled.offset) vs \(settledAgain.offset))"
         )
 
         let frames = session.frames()
-        let card = try #require(
-            frames.first { $0.identifier == "dockCard" },
-            "\(context): dock card missing from AX frames: \(frames.map(\.identifier))"
-        )
-        let viewport = try #require(
-            frames.first { $0.identifier == "songsScrollView" },
-            "\(context): scroll viewport missing from AX frames: \(frames.map(\.identifier))"
-        )
-        let topMarker = try #require(
-            frames.first { $0.label == "Songs content" },
-            "\(context): Songs content marker missing: \(frames.map(\.label))"
-        )
         let finalRow = try #require(
             frames.first { $0.label == "Song row 40" },
-            "\(context): final row not realized/visible at bottom: \(frames.map(\.label))"
+            "\(context): final row not realized at bottom: \(frames.map(\.label))"
         )
-        let bottomOrigin = topMarker.frame.minY > card.frame.minY
-        func clearsCard(_ frame: CGRect) -> Bool {
-            bottomOrigin ? frame.minY >= card.frame.maxY : frame.maxY <= card.frame.minY
-        }
+        _ = finalRow // presence only — position is derived below, not AX-read
+        let visibleSpan = settled.offset...(settled.offset + settled.viewportHeight)
+        let rowSpanTop = CGFloat(rowCount - 1) * pitch + topInset
+        let rowSpan = rowSpanTop...(rowSpanTop + textHeight)
         #expect(
-            clearsCard(viewport.frame),
+            visibleSpan.contains(rowSpan.lowerBound) && visibleSpan.contains(rowSpan.upperBound),
+            "\(context): final row document span \(rowSpan) outside visible span \(visibleSpan) at bottom"
+        )
+
+        let card = try #require(frames.first { $0.identifier == "dockCard" }, "\(context): no dockCard frame")
+        let viewport = try #require(
+            frames.first { $0.identifier == "songsScrollView" },
+            "\(context): no scroll viewport frame"
+        )
+        let marker = try #require(
+            frames.first { $0.label == "Songs content" },
+            "\(context): no Songs content marker"
+        )
+        let bottomOrigin = marker.frame.minY > card.frame.minY
+        let clearsCard = bottomOrigin
+            ? viewport.frame.minY >= card.frame.maxY
+            : viewport.frame.maxY <= card.frame.minY
+        #expect(
+            clearsCard,
             "\(context): scroll viewport \(viewport.frame) overlaps dock card \(card.frame)"
-        )
-        #expect(
-            clearsCard(finalRow.frame),
-            "\(context): final row \(finalRow.frame) overlaps dock card \(card.frame)"
         )
     }
 
-    /// Stepwise scroll to the bottom with a settle pump per step (manual
-    /// clip scrolls don't clamp); returns two post-settle offset reads.
+    /// Pitch / top-text-inset / text height measured from ONE unscrolled
+    /// (offset-0) walk, where AX frames are valid in this host.
+    struct TopRowGeometry {
+        let pitch: CGFloat
+        let topInset: CGFloat
+        let textHeight: CGFloat
+    }
     @MainActor
-    static func scrollSongsToBottom(
-        on session: HostedAccessibilitySession
-    ) -> (settled: CGFloat?, settledAgain: CGFloat?) {
-        for target in [400, 800, 1200, 1600] as [CGFloat] {
-            _ = session.scrollTo(y: target)
-            _ = session.labels()
-        }
-        let settled = session.scrollOffset()
-        _ = session.labels()
-        return (settled: settled, settledAgain: session.scrollOffset())
+    static func topRowGeometry(
+        in frames: [HostedAccessibilityElementFrameInfo],
+        context: String
+    ) throws -> TopRowGeometry {
+        let row1 = try #require(frames.first { $0.label == "Song row 1" }, "\(context): no row 1 at top")
+        let row2 = try #require(frames.first { $0.label == "Song row 2" }, "\(context): no row 2 at top")
+        let viewport = try #require(
+            frames.first { $0.identifier == "songsScrollView" },
+            "\(context): no viewport at top"
+        )
+        let card = try #require(frames.first { $0.identifier == "dockCard" }, "\(context): no card at top")
+        let bottomOrigin = (frames.first { $0.label == "Songs content" }?.frame.minY ?? 0) > card.frame.minY
+        let topInset = bottomOrigin
+            ? viewport.frame.maxY - row1.frame.maxY
+            : row1.frame.minY - viewport.frame.minY
+        return TopRowGeometry(
+            pitch: abs(row2.frame.minY - row1.frame.minY),
+            topInset: topInset,
+            textHeight: row1.frame.height
+        )
+    }
+
+    @MainActor
+    static func scrollGeometry(
+        on session: HostedAccessibilitySession,
+        context: String
+    ) throws -> HostedScrollGeometry {
+        try #require(session.scrollGeometry(), "\(context): no hosted scroll view geometry")
     }
 
     /// Pumps the live host (via label walks) until the stand-in's recorded

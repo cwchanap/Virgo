@@ -16,6 +16,14 @@ import Testing
 import AppKit
 import ApplicationServices
 
+/// Measured AppKit geometry of a hosted scroll view (see
+/// `HostedAccessibilitySession.scrollGeometry()`).
+struct HostedScrollGeometry {
+    let contentHeight: CGFloat
+    let viewportHeight: CGFloat
+    let offset: CGFloat
+}
+
 /// Labels plus a diagnostic kind-per-node dump so an empty traversal says
 /// *what* the tree exposed instead of a bare `[]`.
 struct HostedAccessibilityDump {
@@ -203,6 +211,23 @@ final class HostedAccessibilitySession {
     func scrollOffset() -> CGFloat? {
         pump()
         return firstHostedScrollView(in: hostingView)?.contentView.bounds.origin.y
+    }
+
+    /// Measured geometry of the first hosted scroll view after one layout
+    /// pass: total content height (`documentView` frame), visible viewport
+    /// height (clip bounds), and current document offset. This is AppKit
+    /// layout geometry — not AX frames — so bottom-validity math
+    /// (`max(0, contentHeight − viewportHeight)`) does not depend on the
+    /// stale AX coordinates scroll children can vend in this host.
+    func scrollGeometry() -> HostedScrollGeometry? {
+        pump()
+        guard let scrollView = firstHostedScrollView(in: hostingView),
+              let documentView = scrollView.documentView else { return nil }
+        return HostedScrollGeometry(
+            contentHeight: documentView.frame.height,
+            viewportHeight: scrollView.contentView.bounds.height,
+            offset: scrollView.contentView.bounds.origin.y
+        )
     }
 
     /// Live walks collecting labeled/identified element frames until the
