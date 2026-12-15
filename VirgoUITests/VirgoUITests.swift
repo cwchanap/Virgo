@@ -283,7 +283,12 @@ final class VirgoUITests: XCTestCase {
             "Non-default BPM should survive destination switches"
         )
         try tapDock("dock.settings", in: app)
-        _ = try requireStaticText(containing: "Keyboard Mapping", in: app, timeout: 5)
+        // ACTIVE switch-back proof: dock.settings selected AND the Input
+        // detail marker hittable — existence alone would also match the
+        // retained hidden Input detail.
+        _ = try requireActiveStaticText(
+            "dock.settings", containing: "Keyboard Mapping", in: app, timeout: 5
+        )
 
         // Back pops the detail, not the shell.
         #if os(macOS)
@@ -334,7 +339,9 @@ final class VirgoUITests: XCTestCase {
         // does not activate the NavigationLink on iOS (observed on the
         // iPad simulator: synthesized center tap, no push).
         inputRow.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
-        _ = try requireStaticText(containing: "Keyboard Mapping", in: app, timeout: 5)
+        _ = try requireActiveStaticText(
+            "dock.settings", containing: "Keyboard Mapping", in: app, timeout: 5
+        )
     }
 
     @MainActor
