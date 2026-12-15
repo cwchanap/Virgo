@@ -31,8 +31,22 @@ final class VirgoUITestsLaunchTests: XCTestCase {
         app.launch()
         dismissSetupAssistantIfPresent(returningTo: app)
 
-        // Wait for app to fully launch
-        XCTAssertTrue(app.staticTexts["VIRGO"].waitForExistence(timeout: 10))
+        // Wait for app to fully launch. The hero wordmark sticker combines
+        // its children into ONE accessibility element (label "VIRGO",
+        // identifier "logoText"): it surfaces as a StaticText on iPad but
+        // NOT on macOS (CI 2026-12-15), so query the preserved `logoText`
+        // identifier across element types (same pattern as
+        // testMainMenuNavigation) with the static text as a fallback.
+        XCTAssertNotNil(
+            waitForFirstExisting(
+                [
+                    app.descendants(matching: .any)["logoText"],
+                    app.staticTexts["VIRGO"]
+                ],
+                timeout: 10
+            ),
+            "Launch should reach the VIRGO wordmark"
+        )
 
         // Insert steps here to perform after app launch but before taking a screenshot,
         // such as logging into a test account or navigating somewhere in the app

@@ -74,8 +74,11 @@ final class VirgoUITests: XCTestCase {
         // Navigate to songs
         try openSongsView(in: app)
 
-        // Wait for tracks to load with longer timeout
-        try requireStaticText(containing: "Thunder Beat", in: app, timeout: 10)
+        // Wait for tracks to load. Seeded rows surface well after the
+        // search field on loaded macOS CI runners (AX snapshots lag while
+        // relationship loads run; observed ~11s on 2026-12-15), so allow
+        // 30s for the same existence assertion.
+        try requireStaticText(containing: "Thunder Beat", in: app, timeout: 30)
 
         // Verify sample tracks are displayed
         try requireStaticText(containing: "Thunder Beat", in: app, timeout: 5)
@@ -107,8 +110,9 @@ final class VirgoUITests: XCTestCase {
         dismissSetupAssistantIfPresent(returningTo: app)
         try openSongsView(in: app)
 
-        // Wait for tracks to load
-        try requireStaticText(containing: "Thunder Beat", in: app, timeout: 10)
+        // Wait for tracks to load (30s: seeded rows surface late on loaded
+        // macOS CI runners — see testDrumTracksListDisplay).
+        try requireStaticText(containing: "Thunder Beat", in: app, timeout: 30)
 
         let searchField = app.textFields["searchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
@@ -279,7 +283,7 @@ final class VirgoUITests: XCTestCase {
         try tapDock("dock.metronome", in: app)
         _ = try requireMetronomeContent(in: app)
         XCTAssertTrue(
-            waitForStaticText(containing: "130", in: app, timeout: 5),
+            waitForStaticText(containing: "130", in: app, timeout: 10),
             "Non-default BPM should survive destination switches"
         )
         try tapDock("dock.settings", in: app)
@@ -308,11 +312,22 @@ final class VirgoUITests: XCTestCase {
     private func setNonDefaultBPM() throws {
         try tapDock("dock.metronome", in: app)
         _ = try requireMetronomeContent(in: app)
+        // The settings card sits inside MetronomeView's ScrollView: on a
+        // short macOS window the +10 row can start below the scroll
+        // viewport fold, where a synthesized tap lands on the clipped
+        // area and never reaches the button (CI 2026-12-15). Swipe the
+        // scroll content up from its visible header first (a no-op when
+        // everything already fits, e.g. iPad), then tap the re-found
+        // button. The 130 assertion itself is unchanged.
+        let header = app.staticTexts.matching(textContainsPredicate("Perfect your timing")).firstMatch
+        if header.exists {
+            header.swipeUp()
+        }
         let plus10Button = app.buttons["+10"]
         XCTAssertTrue(plus10Button.waitForExistence(timeout: 5), "Metronome +10 button should exist")
         plus10Button.tap()
         XCTAssertTrue(
-            waitForStaticText(containing: "130", in: app, timeout: 5),
+            waitForStaticText(containing: "130", in: app, timeout: 10),
             "BPM should show the non-default 130 after +10"
         )
     }

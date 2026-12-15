@@ -297,18 +297,98 @@ jobs:
       # genuinely on a UIKit host; this job is its gate (the macOS unit
       # job above cannot run it). Virgo is iPad-only: never an iPhone
       # destination.
-      - name: Select or create iPad Pro 11-inch (M4) simulator
+      #
+      # Simulator RUNTIME must match the SELECTED Xcode's iphonesimulator
+      # SDK version: xcodebuild (26.1.1) cannot see destinations for a
+      # NEWER runtime (e.g. iOS 26.5) even when simctl can create/boot
+      # them — that mismatch failed this job on 2026-12-15 with
+      # "Unable to find a destination" (only macOS listed). So: derive
+      # the runtime ID from the selected Xcode's SDK
+      # (iphonesimulator26.1 -> com.apple.CoreSimulator.SimRuntime.iOS-26-1);
+      # if that runtime is not installed, walk the installed Xcodes
+      # newest-first and xcode-select the first whose SDK runtime IS
+      # installed; if none qualifies, fail fast with full diagnostics.
+      - name: Select Xcode with matching iOS runtime and create iPad simulator
         id: sim
         run: |
           set -euo pipefail
-          EXISTING_ID=$(xcrun simctl list devices available | grep -F 'iPad Pro 11-inch (M4)' | head -1 | grep -oE '[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}' | head -1 || true)
-          if [ -n "$EXISTING_ID" ]; then
-            SIM_ID="$EXISTING_ID"
-          else
-            DEVICE_TYPE_ID=$(xcrun simctl list devicetypes | grep -F 'iPad Pro 11-inch (M4)' | head -1 | sed -E 's/.*\(([^)]+)\)/\1/')
-            RUNTIME_ID=$(xcrun simctl list runtimes available | grep -E 'iOS [0-9]' | grep -v -i unavailable | tail -1 | sed -E 's/.* - ([^ ]+)$/\1/')
-            SIM_ID=$(xcrun simctl create "CI-iPad-Pro-11-M4" "$DEVICE_TYPE_ID" "$RUNTIME_ID")
+
+          fail_with_diagnostics() {
+            echo "::error::No installed Xcode has an installed iOS simulator runtime matching its SDK. Diagnostics:"
+            echo "--- xcode-select -p ---"; xcode-select -p || true
+            echo "--- xcodebuild -version ---"; xcodebuild -version || true
+            echo "--- xcodebuild -showsdks ---"; xcodebuild -showsdks || true
+            echo "--- installed Xcodes ---"; ls -d /Applications/Xcode*.app || true
+            echo "--- simctl runtimes (all) ---"; xcrun simctl list runtimes || true
+            echo "--- simctl runtimes available ---"; xcrun simctl list runtimes available || true
+            echo "--- simctl devicetypes (iPad Pro) ---"; xcrun simctl list devicetypes | grep -i 'iPad Pro' || true
+            exit 1
+          }
+
+          # iphonesimulator SDK version for a given developer dir, e.g. 26.1
+          sdk_version_for() {
+            DEVELOPER_DIR="$1/Contents/Developer" xcodebuild -showsdks 2>/dev/null \
+              | grep -E 'iphonesimulator[0-9]' | head -1 \
+              | sed -E 's/.*iphonesimulator([0-9]+(\.[0-9]+)*).*/\1/' || true
+          }
+          runtime_id_for_sdk() { echo "com.apple.CoreSimulator.SimRuntime.iOS-$(echo "$1" | tr '.' '-')"; }
+          runtime_is_installed() {
+            # $1 = developer dir, $2 = runtime id
+            DEVELOPER_DIR="$1/Contents/Developer" xcrun simctl list runtimes available 2>/dev/null \
+              | grep -Fq "$2"
+          }
+
+          echo "--- initial diagnostics ---"
+          xcodebuild -version || true
+          xcodebuild -showsdks | grep -i iphone || true
+          xcrun simctl list runtimes available || true
+          xcrun simctl list devicetypes | grep -i 'iPad Pro' || true
+          ls -d /Applications/Xcode*.app || true
+
+          SELECTED_APP="$(xcode-select -p | sed -E 's|/Contents/Developer$||')"
+          SDK_VERSION="$(sdk_version_for "$SELECTED_APP")"
+          RUNTIME_ID="$(runtime_id_for_sdk "$SDK_VERSION")"
+          echo "Selected Xcode: $SELECTED_APP (SDK $SDK_VERSION -> $RUNTIME_ID)"
+
+          if [ -z "$SDK_VERSION" ] || ! runtime_is_installed "$SELECTED_APP" "$RUNTIME_ID"; then
+            echo "Runtime $RUNTIME_ID not installed for selected Xcode; searching installed Xcodes newest-first..."
+            # Collect "<version> <app path>" for every installed Xcode, newest first.
+            CANDIDATES=""
+            for app in /Applications/Xcode*.app; do
+              [ -d "$app" ] || continue
+              ver="$(DEVELOPER_DIR="$app/Contents/Developer" xcodebuild -version 2>/dev/null | head -1 | awk '{print $2}')"
+              [ -n "$ver" ] || continue
+              CANDIDATES="${CANDIDATES}${ver} ${app}"$'\n'
+            done
+            CHOSEN_APP=""
+            while IFS= read -r line; do
+              [ -n "$line" ] || continue
+              cand_app="${line#* }"
+              cand_sdk="$(sdk_version_for "$cand_app")"
+              [ -n "$cand_sdk" ] || continue
+              cand_runtime="$(runtime_id_for_sdk "$cand_sdk")"
+              if runtime_is_installed "$cand_app" "$cand_runtime"; then
+                CHOSEN_APP="$cand_app"; SDK_VERSION="$cand_sdk"; RUNTIME_ID="$cand_runtime"; break
+              fi
+              echo "  skip $cand_app (SDK $cand_sdk -> $cand_runtime not installed)"
+            done <<EOF
+          $(printf '%s' "$CANDIDATES" | sort -rV)
+          EOF
+            if [ -z "$CHOSEN_APP" ]; then
+              fail_with_diagnostics
+            fi
+            echo "Switching Xcode: $SELECTED_APP -> $CHOSEN_APP (SDK $SDK_VERSION -> $RUNTIME_ID)"
+            sudo xcode-select -s "$CHOSEN_APP/Contents/Developer"
+            xcodebuild -version
           fi
+
+          DEVICE_TYPE_ID=$(xcrun simctl list devicetypes | grep -F 'iPad Pro 11-inch (M4)' | head -1 | sed -E 's/.*\(([^)]+)\)/\1/' || true)
+          if [ -z "${DEVICE_TYPE_ID:-}" ]; then
+            DEVICE_TYPE_ID=$(xcrun simctl list devicetypes | grep -F 'iPad Pro 11-inch' | head -1 | sed -E 's/.*\(([^)]+)\)/\1/')
+          fi
+          [ -n "$DEVICE_TYPE_ID" ] || fail_with_diagnostics
+          echo "Creating simulator: devicetype=$DEVICE_TYPE_ID runtime=$RUNTIME_ID"
+          SIM_ID=$(xcrun simctl create "CI-iPad-Pro-11-M4-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" "$DEVICE_TYPE_ID" "$RUNTIME_ID")
           xcrun simctl boot "$SIM_ID" || true
           xcrun simctl bootstatus "$SIM_ID" -b
           echo "id=$SIM_ID" >> "$GITHUB_OUTPUT"
