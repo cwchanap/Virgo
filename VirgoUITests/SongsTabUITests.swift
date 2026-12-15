@@ -60,6 +60,46 @@ final class SongsTabUITests: XCTestCase {
         }
     }
 
+    /// First element of `query` that is currently hittable, polling
+    /// until `timeout`. `firstMatch` is not enough on macOS: after the
+    /// grid is swiped up, the AX-first card's footer buttons can sit
+    /// clipped above the ScrollView viewport, so a tap on them
+    /// synthesizes at clipped coordinates and never activates the
+    /// button (round-2 artifact: Play/Delete frames at y≈273-301 vs
+    /// viewport y383-505, click synthesized at (100.2, 296.8) into the
+    /// header area). A hittable footer button is the one a tap reaches.
+    @MainActor
+    private func firstHittable(_ query: XCUIElementQuery, timeout: TimeInterval) -> XCUIElement? {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            for index in 0..<query.count {
+                let element = query.element(boundBy: index)
+                if element.isHittable { return element }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        } while Date() < deadline
+        return nil
+    }
+
+    /// Finds a hittable footer button labeled `label`, swiping the
+    /// grid up between polls when every match starts clipped outside
+    /// the viewport fold. Swipes start on the hittable ScrollView
+    /// itself (inside the viewport), falling back to the card swipe.
+    @MainActor
+    private func hittableFooterButton(label: String) -> XCUIElement? {
+        let query = app.buttons.matching(NSPredicate(format: "label == %@", label))
+        if let button = firstHittable(query, timeout: 2) { return button }
+        for pollTimeout in [3.0, 5.0] {
+            if let scrollView = firstHittable(app.scrollViews, timeout: 2) {
+                scrollView.swipeUp()
+            } else {
+                scrollDownloadedGridUpIfPresent()
+            }
+            if let button = firstHittable(query, timeout: pollTimeout) { return button }
+        }
+        return nil
+    }
+
     // MARK: - Songs Tab Tests
     
     @MainActor
@@ -168,44 +208,46 @@ final class SongsTabUITests: XCTestCase {
         // Find first play button if songs exist
         let playButton = app.buttons.matching(NSPredicate(format: "label == %@", "Play")).firstMatch
         if playButton.waitForExistence(timeout: 5) {
-            // The card footer (Play/Delete) can start below the grid
-            // ScrollView's viewport fold on a short macOS window, where a
-            // synthesized tap never reaches the button (CI 2026-12-15).
-            // Swipe the grid content up from a visible card first (no-op
-            // when everything already fits), then tap the re-found button.
-            scrollDownloadedGridUpIfPresent()
-            let visiblePlayButton = app.buttons.matching(NSPredicate(format: "label == %@", "Play")).firstMatch
-            XCTAssertTrue(visiblePlayButton.waitForExistence(timeout: 5))
-
-            // Test play functionality. Tap at the footer's lower-left
-            // (where the play icon sits): on macOS the card container's
-            // identifier merges into this element, and a center tap can
-            // land on the card's info area instead of the footer button
-            // (CI 2026-12-15 rounds 0-1: tap synthesized, Pause never
-            // appeared). The offset is inside the button's own frame
-            // when the element is just the button (iPad), and inside the
-            // footer when it is the whole card (macOS).
-            let footerPlayOffset = CGVector(dx: 0.15, dy: 0.85)
-            visiblePlayButton.coordinate(withNormalizedOffset: footerPlayOffset).tap()
+            // Tap a HITTABLE Play button with a plain tap. Round-2
+            // artifact proof: footer buttons are distinct Buttons with
+            // correct frames/labels on macOS (the container identifier
+            // propagates to every child, but frames stay per-button),
+            // while the AX-first card's Play sits clipped above the
+            // grid viewport after swiping — taps synthesized at its
+            // clipped coordinates into the header and never activated.
+            // Seeded sample songs carry no previewFilePath, so Play
+            // routes to PlaybackService: a landed tap must flip Pause.
+            guard let visiblePlayButton = hittableFooterButton(label: "Play") else {
+                XCTFail("Expected a hittable Play button in the downloaded-songs grid")
+                return
+            }
+            visiblePlayButton.tap()
 
             // Verify play button changes to pause (may take a moment for audio to start)
             let pauseButton = app.buttons.matching(NSPredicate(format: "label == %@", "Pause")).firstMatch
             if !pauseButton.waitForExistence(timeout: 10) {
                 // The tap may not have landed on the loaded runner:
-                // retry once while the control still reads Play, then
-                // hold the same Pause assertion with a longer window.
-                let retryPlayButton = app.buttons.matching(
-                    NSPredicate(format: "label == %@", "Play")
-                ).firstMatch
-                if retryPlayButton.waitForExistence(timeout: 3) {
-                    retryPlayButton.coordinate(withNormalizedOffset: footerPlayOffset).tap()
+                // retry once while a hittable Play remains, then hold
+                // the same Pause assertion with a longer window.
+                if let retryPlayButton = hittableFooterButton(label: "Play") {
+                    retryPlayButton.tap()
                 }
             }
             XCTAssertTrue(pauseButton.waitForExistence(timeout: 30))
 
-            // Test pause functionality
-            pauseButton.coordinate(withNormalizedOffset: footerPlayOffset).tap()
-            XCTAssertTrue(playButton.waitForExistence(timeout: 30))
+            // Test pause functionality (same hittable-button rule).
+            guard let hittablePause = firstHittable(
+                app.buttons.matching(NSPredicate(format: "label == %@", "Pause")),
+                timeout: 5
+            ) else {
+                XCTFail("Expected a hittable Pause button after playback started")
+                return
+            }
+            hittablePause.tap()
+            XCTAssertTrue(
+                hittableFooterButton(label: "Play") != nil,
+                "Pause tap should return the control to a hittable Play button"
+            )
         }
     }
     
@@ -256,19 +298,16 @@ final class SongsTabUITests: XCTestCase {
             let songCountBefore = app.staticTexts.matching(textContainsPredicate("songs available")).firstMatch
             let beforeText = elementText(songCountBefore)
             
-            // The card footer can start below the grid ScrollView fold on
-            // a short macOS window (Delete reported "Not hittable" there,
-            // CI 2026-12-15): scroll the grid up first, then tap the
-            // re-found button. The deletion assertions are unchanged.
-            scrollDownloadedGridUpIfPresent()
-            let visibleDeleteButton = app.buttons.matching(NSPredicate(format: "label == %@", "Delete")).firstMatch
-            XCTAssertTrue(visibleDeleteButton.waitForExistence(timeout: 5))
-            // Footer-relative tap (lower-right, where Delete sits): same
-            // macOS card-identifier merge as Play above — a center tap can
-            // land on the card info area and never reach Delete.
-            visibleDeleteButton
-                .coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.85))
-                .tap()
+            // Tap a HITTABLE Delete button with a plain tap (same
+            // clipped-frame mechanism as Play above: round-2 artifact
+            // shows the AX-first Delete at y275.5 vs viewport y383-505,
+            // click synthesized at (327.25, 295.05) into the header).
+            // The deletion assertions are unchanged.
+            guard let visibleDeleteButton = hittableFooterButton(label: "Delete") else {
+                XCTFail("Expected a hittable Delete button in the downloaded-songs grid")
+                return
+            }
+            visibleDeleteButton.tap()
             
             // Verify deletion progress indicator appears
             let deletingText = app.staticTexts["Deleting..."]
@@ -301,13 +340,8 @@ final class SongsTabUITests: XCTestCase {
                 // control remains, then hold the same count-change
                 // assertion (a landed first tap already removed its row,
                 // so the retry can only delete a remaining song).
-                let retryDeleteButton = app.buttons.matching(
-                    NSPredicate(format: "label == %@", "Delete")
-                ).firstMatch
-                if retryDeleteButton.waitForExistence(timeout: 3) {
-                    retryDeleteButton
-                        .coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.85))
-                        .tap()
+                if let retryDeleteButton = hittableFooterButton(label: "Delete") {
+                    retryDeleteButton.tap()
                 }
                 let retryExpectation = expectation(
                     for: countChangedPredicate,
