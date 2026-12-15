@@ -233,6 +233,29 @@ final class HostedAccessibilitySession {
         return outcome
     }
 
+    /// Dispatches a REAL mouse click at the center of the first element
+    /// labeled `targetLabel` (AX frames are screen coordinates, bottom-left
+    /// origin — converted to window points here). Tab-bar items refuse the
+    /// accessibility press (`accessibilityPerformPress` returns false), so
+    /// tab switches go through hit geometry instead.
+    @discardableResult
+    func click(targetLabel: String) -> Bool {
+        let deadline = Date().addingTimeInterval(2)
+        var found = false
+        repeat {
+            pump()
+            if let frame = firstFrame(labeled: targetLabel, roots: [hostingView, window]) {
+                let point = NSPoint(
+                    x: frame.midX - window.frame.minX,
+                    y: frame.midY - window.frame.minY
+                )
+                dispatchClick(at: point, in: window)
+                found = true
+            }
+        } while !found && Date() < deadline
+        return found
+    }
+
     /// The first visible app window other than the session's own — i.e. a
     /// sheet presented from the hosted content. Polls briefly while a
     /// presentation animates in.
@@ -348,6 +371,107 @@ private func labeledNodeInfo(
         queue.append(contentsOf: children)
     }
     return nil
+}
+
+/// One accessibility element's frame (screen coordinates, flipped origin)
+/// from the hosted tree — the geometry probe for constrained-layout checks
+/// (fit/overlap assertions that labels alone cannot make).
+struct HostedAccessibilityElementFrameInfo {
+    let identifier: String
+    let label: String
+    let frame: CGRect
+}
+
+private let accessibilityFrameSelector = NSSelectorFromString("accessibilityFrame")
+
+/// Reads `accessibilityFrame` (an `NSRect` by value) through the same IMP
+/// dispatch as `performAccessibilityPress` — `NSObject.perform` cannot
+/// transport struct returns.
+private func performAXFrame(_ object: NSObject) -> CGRect? {
+    guard object.responds(to: accessibilityFrameSelector) else { return nil }
+    typealias FrameIMP = @convention(c) (NSObject, Selector) -> NSRect
+    let imp = object.method(for: accessibilityFrameSelector)
+    return unsafeBitCast(imp, to: FrameIMP.self)(object, accessibilityFrameSelector)
+}
+
+/// Breadth-first walk collecting frames for every labeled/identified
+/// element under `roots` (same queue discipline as `walkAccessibilityTree`).
+private func walkElementFrames(roots: [Any]) -> [HostedAccessibilityElementFrameInfo] {
+    var frames: [HostedAccessibilityElementFrameInfo] = []
+    var queue = roots
+    var visited = Set<ObjectIdentifier>()
+    var head = 0
+    while head < queue.count {
+        let element = queue[head]
+        head += 1
+        guard let object = element as? NSObject,
+              visited.insert(ObjectIdentifier(object)).inserted else { continue }
+        let label = performAXString(object, NSSelectorFromString("accessibilityLabel")) ?? ""
+        let identifier = performAXString(object, NSSelectorFromString("accessibilityIdentifier")) ?? ""
+        if !label.isEmpty || !identifier.isEmpty,
+           let frame = performAXFrame(object), frame != .zero {
+            frames.append(
+                HostedAccessibilityElementFrameInfo(
+                    identifier: identifier,
+                    label: label,
+                    frame: frame
+                )
+            )
+        }
+        var children = performAXList(object, NSSelectorFromString("accessibilityChildren")) ?? []
+        children += performAXList(
+            object, NSSelectorFromString("accessibilityChildrenInNavigationOrder")
+        ) ?? []
+        if let view = object as? NSView {
+            children += view.subviews
+        }
+        queue.append(contentsOf: children)
+    }
+    return frames
+}
+
+/// Mounts the content offscreen and collects every labeled/identified
+/// element's frame — same ritual and stability polling as
+/// `hostedAccessibilityLabels(of:viewport:)`.
+@MainActor
+func hostedAccessibilityElementFrames<Content: View>(
+    of content: Content,
+    viewport: CGSize
+) -> [HostedAccessibilityElementFrameInfo] {
+    let hostingView = NSHostingView(rootView: AnyView(content))
+    hostingView.frame = CGRect(origin: .zero, size: viewport)
+    let window = NSWindow(
+        contentRect: CGRect(origin: .zero, size: viewport),
+        styleMask: [.borderless],
+        backing: .buffered,
+        defer: false
+    )
+    window.contentView = hostingView
+    window.orderBack(nil)
+    defer { window.orderOut(nil) }
+
+    let restoreEnhancedUI = setEnhancedUserInterface()
+    defer { restoreEnhancedUI() }
+
+    hostingView.layoutSubtreeIfNeeded()
+    hostingView.displayIfNeeded()
+
+    func walk() -> [HostedAccessibilityElementFrameInfo] {
+        walkElementFrames(roots: [hostingView, window])
+    }
+
+    let deadline = Date().addingTimeInterval(2)
+    var frames = walk()
+    var previousSignature: [String] = []
+    while Date() < deadline {
+        let signature = frames.map { "\($0.identifier)|\($0.label)|\($0.frame)" }
+        if signature == previousSignature, !signature.isEmpty { break }
+        previousSignature = signature
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        hostingView.layoutSubtreeIfNeeded()
+        frames = walk()
+    }
+    return frames
 }
 
 /// `accessibilityValue` implementations return a String (SwiftUI nodes) or an
@@ -475,6 +599,34 @@ private func pressLabeledElement(
         queue.append(contentsOf: children)
     }
     return (false, false)
+}
+
+/// Breadth-first search for the first element labeled `targetLabel` with a
+/// non-zero accessibility frame — the hit-geometry companion to
+/// `pressLabeledElement` for controls that refuse AX press (tab items).
+private func firstFrame(labeled targetLabel: String, roots: [Any]) -> CGRect? {
+    var queue = roots
+    var visited = Set<ObjectIdentifier>()
+    var head = 0
+    while head < queue.count {
+        let element = queue[head]
+        head += 1
+        guard let object = element as? NSObject,
+              visited.insert(ObjectIdentifier(object)).inserted else { continue }
+        if performAXString(object, NSSelectorFromString("accessibilityLabel")) == targetLabel,
+           let frame = performAXFrame(object), frame != .zero {
+            return frame
+        }
+        var children = performAXList(object, NSSelectorFromString("accessibilityChildren")) ?? []
+        children += performAXList(
+            object, NSSelectorFromString("accessibilityChildrenInNavigationOrder")
+        ) ?? []
+        if let view = object as? NSView {
+            children += view.subviews
+        }
+        queue.append(contentsOf: children)
+    }
+    return nil
 }
 
 /// Mounts `content` in an offscreen borderless window and runs `body` with it.
