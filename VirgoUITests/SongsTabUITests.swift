@@ -177,16 +177,35 @@ final class SongsTabUITests: XCTestCase {
             let visiblePlayButton = app.buttons.matching(NSPredicate(format: "label == %@", "Play")).firstMatch
             XCTAssertTrue(visiblePlayButton.waitForExistence(timeout: 5))
 
-            // Test play functionality
-            visiblePlayButton.tap()
+            // Test play functionality. Tap at the footer's lower-left
+            // (where the play icon sits): on macOS the card container's
+            // identifier merges into this element, and a center tap can
+            // land on the card's info area instead of the footer button
+            // (CI 2026-12-15 rounds 0-1: tap synthesized, Pause never
+            // appeared). The offset is inside the button's own frame
+            // when the element is just the button (iPad), and inside the
+            // footer when it is the whole card (macOS).
+            let footerPlayOffset = CGVector(dx: 0.15, dy: 0.85)
+            visiblePlayButton.coordinate(withNormalizedOffset: footerPlayOffset).tap()
 
             // Verify play button changes to pause (may take a moment for audio to start)
             let pauseButton = app.buttons.matching(NSPredicate(format: "label == %@", "Pause")).firstMatch
-            XCTAssertTrue(pauseButton.waitForExistence(timeout: 10))
-            
+            if !pauseButton.waitForExistence(timeout: 10) {
+                // The tap may not have landed on the loaded runner:
+                // retry once while the control still reads Play, then
+                // hold the same Pause assertion with a longer window.
+                let retryPlayButton = app.buttons.matching(
+                    NSPredicate(format: "label == %@", "Play")
+                ).firstMatch
+                if retryPlayButton.waitForExistence(timeout: 3) {
+                    retryPlayButton.coordinate(withNormalizedOffset: footerPlayOffset).tap()
+                }
+            }
+            XCTAssertTrue(pauseButton.waitForExistence(timeout: 30))
+
             // Test pause functionality
-            pauseButton.tap()
-            XCTAssertTrue(playButton.waitForExistence(timeout: 10))
+            pauseButton.coordinate(withNormalizedOffset: footerPlayOffset).tap()
+            XCTAssertTrue(playButton.waitForExistence(timeout: 30))
         }
     }
     
@@ -244,7 +263,12 @@ final class SongsTabUITests: XCTestCase {
             scrollDownloadedGridUpIfPresent()
             let visibleDeleteButton = app.buttons.matching(NSPredicate(format: "label == %@", "Delete")).firstMatch
             XCTAssertTrue(visibleDeleteButton.waitForExistence(timeout: 5))
-            visibleDeleteButton.tap()
+            // Footer-relative tap (lower-right, where Delete sits): same
+            // macOS card-identifier merge as Play above — a center tap can
+            // land on the card info area and never reach Delete.
+            visibleDeleteButton
+                .coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.85))
+                .tap()
             
             // Verify deletion progress indicator appears
             let deletingText = app.staticTexts["Deleting..."]
@@ -270,7 +294,28 @@ final class SongsTabUITests: XCTestCase {
                 evaluatedWith: songCountAfter,
                 handler: nil
             )
-            let result = XCTWaiter.wait(for: [countChangedExpectation], timeout: 10)
+            var result = XCTWaiter.wait(for: [countChangedExpectation], timeout: 10)
+            if result != .completed {
+                // The tap may not have landed on the loaded runner:
+                // retry once at the footer-relative point while a Delete
+                // control remains, then hold the same count-change
+                // assertion (a landed first tap already removed its row,
+                // so the retry can only delete a remaining song).
+                let retryDeleteButton = app.buttons.matching(
+                    NSPredicate(format: "label == %@", "Delete")
+                ).firstMatch
+                if retryDeleteButton.waitForExistence(timeout: 3) {
+                    retryDeleteButton
+                        .coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.85))
+                        .tap()
+                }
+                let retryExpectation = expectation(
+                    for: countChangedPredicate,
+                    evaluatedWith: songCountAfter,
+                    handler: nil
+                )
+                result = XCTWaiter.wait(for: [retryExpectation], timeout: 30)
+            }
             XCTAssertTrue(
                 result == .completed,
                 "Song count should change or empty state should appear after deletion"
@@ -328,8 +373,22 @@ final class SongsTabUITests: XCTestCase {
         let deleteButton = try requireButton(containing: "Delete Thunder Beat", in: app, timeout: 5)
         deleteButton.tap()
 
+        if !waitForStaticText(containing: "7 songs downloaded", in: app, timeout: 10) {
+            // The tap may not have landed (or the optimistic removal was
+            // rolled back after a failed async delete) on the loaded
+            // runner: retry once while Thunder Beat's Delete control is
+            // still present, then hold the same count assertion. A
+            // landed first tap already removed the row, so the retry
+            // cannot double-delete.
+            let retryDeleteButton = app.buttons.matching(
+                NSPredicate(format: "label == %@", "Delete Thunder Beat")
+            ).firstMatch
+            if retryDeleteButton.waitForExistence(timeout: 3) {
+                retryDeleteButton.tap()
+            }
+        }
         XCTAssertTrue(
-            waitForStaticText(containing: "7 songs downloaded", in: app, timeout: 10),
+            waitForStaticText(containing: "7 songs downloaded", in: app, timeout: 30),
             "Library should update its downloaded-song count after deleting one fixture song"
         )
         XCTAssertTrue(

@@ -192,9 +192,13 @@ extension XCTestCase {
     /// a destination (e.g. a pushed detail's heading after switch-back):
     /// dock item selected AND marker hittable, never existence alone —
     /// a retained hidden slot keeps its detail text in the AX tree.
-    /// Every match is considered (not just the first): after a
-    /// switch-back the hidden copy can precede the active one in AX
-    /// order, and only the active copy is hittable.
+    /// The marker text is unique to one slot, and that slot has exactly
+    /// one copy (retained, disabled while hidden), so the first match is
+    /// hittable iff its destination is active. (A previous round used
+    /// `allElementsBoundByAccessibilityElement` to check every match;
+    /// resolving that full-tree snapshot coincided with the app losing
+    /// its AX connection on macOS CI right after the Input detail push,
+    /// so this deliberately stays a plain firstMatch query.)
     @discardableResult
     func requireActiveStaticText(
         _ dockIdentifier: String,
@@ -204,22 +208,9 @@ extension XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws -> XCUIElement {
-        let predicate = textContainsPredicate(text)
-        let foundContent = waitForActiveContentCandidates(
-            dockIdentifier, in: app, timeout: timeout
-        ) {
-            // Rebuilt every poll: snapshot elements go stale.
-            let matches = app.descendants(matching: .any).matching(predicate)
-                .allElementsBoundByAccessibilityElement
-            return matches.isEmpty
-                ? [app.staticTexts.matching(predicate).firstMatch]
-                : matches
+        try requireActiveContent(dockIdentifier, text, in: app, timeout: timeout, file: file, line: line) {
+            app.staticTexts.matching(textContainsPredicate(text)).firstMatch
         }
-        guard let content = foundContent else {
-            XCTFail("Expected ACTIVE \(text) content (dock selected + hittable)", file: file, line: line)
-            throw UITestFailure.elementNotFound(text)
-        }
-        return content
     }
 
     // MARK: Gameplay playback / results helpers (HPA-1014 fix round 1)

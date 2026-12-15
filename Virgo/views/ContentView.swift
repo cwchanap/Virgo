@@ -30,6 +30,14 @@ struct ContentView: View {
                 audioPlaybackService.stop()
                 playbackService.stopAll()
             }
+            .onChange(of: allSongs.count) { _, newCount in
+                // The live @Query has caught up with startup seeding:
+                // drop the startup snapshot so displayedSongs follows
+                // live mutations (e.g. song deletion) from now on.
+                if newCount > 0 {
+                    startupSongsOverride = nil
+                }
+            }
             .onAppear {
                 let args = ProcessInfo.processInfo.arguments
                 let missingFixtures: Set<String>
@@ -72,13 +80,21 @@ struct ContentView: View {
                 Task { @MainActor in
                     await serverSongService.loadServerSongs()
                 }
-                // Clear the startup snapshot on the next run loop tick so displayedSongs
-                // falls back to the live @Query, which reflects subsequent mutations
-                // (e.g. song deletion). All startup seeding is synchronous and complete
-                // by this point, so @Query is already consistent.
+                // Clear the startup snapshot on the next run loop tick ONLY
+                // once the live @Query already reflects the seeded songs,
+                // so displayedSongs falls back to live mutations (e.g. song
+                // deletion). Clearing it unconditionally left the list
+                // empty until an unrelated save happened to refresh @Query
+                // (observed on CI 2026-12-15: seeded rows missing 30s+,
+                // because @Query's initial fetch raced the seeding saves
+                // and no later save re-triggered it). If @Query is still
+                // empty here, the onChange above clears the snapshot when
+                // it catches up; an empty snapshot (clearOnly) clears now.
                 Task { @MainActor in
                     await Task.yield()
-                    startupSongsOverride = nil
+                    if !allSongs.isEmpty || startupSongsOverride?.isEmpty == true {
+                        startupSongsOverride = nil
+                    }
                 }
             }
     }
