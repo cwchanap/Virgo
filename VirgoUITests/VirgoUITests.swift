@@ -55,9 +55,11 @@ final class VirgoUITests: XCTestCase {
         app.activate()
         try tapControl(named: "Start", in: app)
 
-        // Wait for navigation to complete and verify we're in the songs view
-        XCTAssertTrue(app.staticTexts["Songs"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.textFields["searchField"].waitForExistence(timeout: 5))
+        // Wait for navigation to complete and verify Songs CONTENT (not
+        // dock text) is shown, with the shell and dock mounted.
+        _ = try requireSongsContent(in: app, timeout: 10)
+        _ = try requireDock(in: app, timeout: 5)
+        requireExactlyOneSelectedDock("dock.songs", in: app, timeout: 5)
 
         // Start is one-way: once started (and startup seeding has settled),
         // the start screen is gone for this menu instance.
@@ -167,11 +169,12 @@ final class VirgoUITests: XCTestCase {
         // Test back navigation
         try tapBackFromGameplay(in: app)
 
-        // Wait for navigation back to complete by checking for songs list
-        XCTAssertTrue(app.staticTexts["Songs"].waitForExistence(timeout: 10))
-
-        // Verify we're back on the tracks list by checking for search field
-        XCTAssertTrue(app.textFields["searchField"].exists)
+        // Wait for navigation back to complete by checking Songs content
+        _ = try requireSongsContent(in: app, timeout: 10)
+        XCTAssertTrue(
+            waitForSingleShell(in: app, timeout: 5),
+            "Exactly one shell should return after gameplay dismissal"
+        )
     }
 
     @MainActor
@@ -180,29 +183,149 @@ final class VirgoUITests: XCTestCase {
         dismissSetupAssistantIfPresent(returningTo: app)
         try openSongsView(in: app)
 
-        // Test tab navigation
-        try requireControl(named: "Songs", in: app)
-        try requireControl(named: "Metronome", in: app)
-        try requireControl(named: "Library", in: app)
-        try requireControl(named: "Settings", in: app)
-        try requireControl(named: "Profile", in: app)
+        // The shell container `appTabShell` (children: .contain) holds the
+        // four independently queryable dock buttons; Start opens Songs, so
+        // exactly dock.songs starts selected.
+        _ = try requireDock(in: app)
+        requireExactlyOneSelectedDock("dock.songs", in: app)
 
-        // Test switching tabs
-        try tapControl(named: "Metronome", in: app)
-        XCTAssertTrue(app.staticTexts["Metronome"].exists)
+        // Tap all four dock IDs, waiting for destination CONTENT (unique
+        // body text) rather than dock labels, which exist everywhere.
+        try tapDock("dock.metronome", in: app)
+        _ = try requireMetronomeContent(in: app)
+        requireExactlyOneSelectedDock("dock.metronome", in: app)
 
-        try tapControl(named: "Library", in: app)
-        XCTAssertTrue(app.staticTexts["Downloaded Songs"].exists)
+        // Scores opens today's Downloaded Songs library (LibraryView).
+        try tapDock("dock.scores", in: app)
+        _ = try requireScoresContent(in: app)
+        requireExactlyOneSelectedDock("dock.scores", in: app)
 
-        try tapControl(named: "Settings", in: app)
-        XCTAssertTrue(app.staticTexts["Settings"].exists)
+        try tapDock("dock.settings", in: app)
+        _ = try requireSettingsContent(in: app)
+        requireExactlyOneSelectedDock("dock.settings", in: app)
 
-        try tapControl(named: "Profile", in: app)
-        XCTAssertTrue(app.staticTexts["Profile"].exists)
+        try tapDock("dock.songs", in: app)
+        _ = try requireSongsContent(in: app)
+        requireExactlyOneSelectedDock("dock.songs", in: app)
 
-        // Return to songs tab
-        try tapControl(named: "Songs", in: app)
-        XCTAssertTrue(app.staticTexts["Songs"].exists)
+        #if os(macOS)
+        // Cmd-1…4 are real key events on the dock buttons themselves.
+        pressDockShortcut(2, in: app)
+        _ = try requireMetronomeContent(in: app)
+        requireExactlyOneSelectedDock("dock.metronome", in: app)
+
+        pressDockShortcut(3, in: app)
+        _ = try requireScoresContent(in: app)
+        requireExactlyOneSelectedDock("dock.scores", in: app)
+
+        pressDockShortcut(4, in: app)
+        _ = try requireSettingsContent(in: app)
+        requireExactlyOneSelectedDock("dock.settings", in: app)
+
+        pressDockShortcut(1, in: app)
+        _ = try requireSongsContent(in: app)
+        requireExactlyOneSelectedDock("dock.songs", in: app)
+        #endif
+
+        // No Profile route and no native tab bar anywhere in the shell.
+        let profileQuery = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == %@ OR label == %@", "Profile", "Profile")
+        )
+        XCTAssertEqual(profileQuery.count, 0, "Profile must not be reachable from the shell")
+        XCTAssertEqual(app.tabBars.count, 0, "The shell must not use a native tab bar")
+    }
+
+    /// Switching away and back retains each destination's live state:
+    /// typed search + Server subtab (Songs), non-default BPM
+    /// (Metronome), and the pushed Input detail (Settings). Back pops
+    /// the Input detail only — never the shell.
+    @MainActor
+    func testDestinationStateSurvivesDockSwitches() throws {
+        app.launch()
+        dismissSetupAssistantIfPresent(returningTo: app)
+        try openSongsView(in: app)
+
+        // Typed search in Songs.
+        let searchField = app.textFields["searchField"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        searchField.tap()
+        searchField.typeText("Thunder")
+        app.typeKey("\u{1B}", modifierFlags: [])
+
+        // Server subtab inside Songs.
+        XCTAssertTrue(switchToServerTab(app: app), "Server subtab should open")
+
+        // Non-default BPM in Metronome (120 -> 130 via +10).
+        try tapDock("dock.metronome", in: app)
+        _ = try requireMetronomeContent(in: app)
+        let plus10Button = app.buttons["+10"]
+        XCTAssertTrue(plus10Button.waitForExistence(timeout: 5), "Metronome +10 button should exist")
+        plus10Button.tap()
+        XCTAssertTrue(
+            waitForStaticText(containing: "130", in: app, timeout: 5),
+            "BPM should show the non-default 130 after +10"
+        )
+
+        // Back in Songs: search text and Server subtab are retained.
+        try tapDock("dock.songs", in: app)
+        _ = try requireSongsContent(in: app)
+        let retainedSearch = searchField.value as? String
+        XCTAssertTrue(
+            retainedSearch?.contains("Thunder") == true,
+            "Typed search should survive destination switches; got \(retainedSearch ?? "nil")"
+        )
+        XCTAssertTrue(
+            app.buttons["refreshServerSongsButton"].waitForExistence(timeout: 5),
+            "Server subtab should be retained after switching away and back"
+        )
+
+        // Push the Input detail inside Settings. The detail's top heading
+        // ("Keyboard Mapping") is the push marker: the Reset row sits
+        // below the fold of its ScrollView and may not be realized until
+        // scrolled to.
+        try tapDock("dock.settings", in: app)
+        _ = try requireSettingsContent(in: app)
+        let inputRowPredicate = NSPredicate(
+            format: "label CONTAINS[c] %@", "Configure keyboard and MIDI mappings"
+        )
+        guard let inputRow = waitForFirstExisting([
+            app.links.matching(inputRowPredicate).firstMatch,
+            app.buttons.matching(inputRowPredicate).firstMatch,
+            app.descendants(matching: .any).matching(inputRowPredicate).firstMatch
+        ], timeout: 5) else {
+            XCTFail("Input Settings row should exist")
+            return
+        }
+        // Tap the row TITLE, not the full-width button center: the
+        // center lands on empty row space over the LedgerRow slab and
+        // does not activate the NavigationLink on iOS (observed on the
+        // iPad simulator: synthesized center tap, no push).
+        inputRow.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        _ = try requireStaticText(containing: "Keyboard Mapping", in: app, timeout: 5)
+
+        // Away and back: metronome BPM kept, Input detail still pushed
+        // (no stale Settings-list title in the AX tree meanwhile).
+        try tapDock("dock.metronome", in: app)
+        _ = try requireMetronomeContent(in: app)
+        XCTAssertTrue(
+            waitForStaticText(containing: "130", in: app, timeout: 5),
+            "Non-default BPM should survive destination switches"
+        )
+        try tapDock("dock.settings", in: app)
+        _ = try requireStaticText(containing: "Keyboard Mapping", in: app, timeout: 5)
+
+        // Back pops the detail, not the shell.
+        #if os(macOS)
+        _ = try tapControl(named: "Back", in: app, timeout: 5)
+        #else
+        app.navigationBars.buttons.firstMatch.tap()
+        #endif
+        _ = try requireSettingsContent(in: app, timeout: 5)
+        XCTAssertTrue(
+            waitForNoElement(containing: "Keyboard Mapping", in: app, timeout: 5),
+            "Back should pop the Input detail"
+        )
+        _ = try requireDock(in: app, timeout: 5)
     }
 
     @MainActor

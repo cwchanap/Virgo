@@ -17,17 +17,6 @@ import AppKit
 @Suite("SwiftUI Settings and Header Rendering Tests", .serialized)
 @MainActor
 struct SwiftUIRenderingSettingsAndHeaderTests {
-    @Test("ProfileView renders inside a navigation stack")
-    func testProfileViewRendering() async throws {
-        try await TestSetup.withTestSetup {
-            let view = NavigationStack {
-                ProfileView()
-            }
-
-            SwiftUITestUtilities.assertViewWithEnvironment(view)
-        }
-    }
-
     @Test("InputSettingsView renders its default mapping state")
     func testInputSettingsViewRendering() async throws {
         try await TestSetup.withTestSetup {

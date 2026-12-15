@@ -29,6 +29,11 @@ final class GameplayBGMFailureUITests: XCTestCase {
 
     @MainActor
     func testGameplayPresentsBGMFailureAlert() throws {
+        // BEFORE starting: the shell and dock exist, with Songs selected.
+        try openSongsView(in: app)
+        _ = try requireDock(in: app)
+        requireExactlyOneSelectedDock("dock.songs", in: app)
+
         try openGameplay(in: app)
 
         guard let presentedAlert = waitForPresentedBGMAlert(timeout: 10) else {
@@ -100,14 +105,35 @@ final class GameplayBGMFailureUITests: XCTestCase {
         )
         #endif
 
-        XCTAssertFalse(
-            app.otherElements["appTabShell"].exists,
-            "Tab shell should not remain mounted after dismissing the BGM failure alert"
+        // The failure path runs inside the gameplay branch: no shell
+        // container and no dock controls anywhere (counted directly,
+        // never inferred from a missing system tab bar).
+        XCTAssertTrue(
+            waitForNoShellOrDock(in: app, timeout: 5),
+            "Shell and dock must stay unmounted on the BGM failure path"
         )
-        XCTAssertFalse(
-            app.tabBars.firstMatch.exists,
-            "Tab bar should not remain visible after dismissing the BGM failure alert"
+
+        #if os(macOS)
+        // Dock shortcuts die with the shell, failure path included.
+        pressDockShortcut(2, in: app)
+        XCTAssertTrue(
+            app.descendants(matching: .any)["gameplayRoot"].waitForExistence(timeout: 3),
+            "Cmd-2 on the BGM failure path must not navigate away from gameplay"
         )
+        XCTAssertTrue(
+            waitForNoShellOrDock(in: app, timeout: 5),
+            "Cmd-2 on the BGM failure path must not recreate the shell or dock"
+        )
+        #endif
+
+        // After gameplay dismissal exactly one shell returns.
+        try tapBackFromGameplay(in: app)
+        _ = try requireSongsContent(in: app, timeout: 10)
+        XCTAssertTrue(
+            waitForSingleShell(in: app, timeout: 5),
+            "Exactly one shell should return after gameplay dismissal"
+        )
+        _ = try requireDock(in: app, timeout: 5)
     }
 
     private func waitForPresentedBGMAlert(timeout: TimeInterval) -> XCUIElement? {

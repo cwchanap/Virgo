@@ -16,15 +16,12 @@ struct ContentView: View {
     @StateObject private var serverSongService = ServerSongService()
     @StateObject private var playbackService = PlaybackService()
     @StateObject private var audioPlaybackService = AudioPlaybackService()
-    @State private var selectedTab = 0
     @State private var searchText = ""
     @State private var expandedSongId: PersistentIdentifier?
     @State private var gameplayNavigation = GameplayNavigationState()
     @State private var isPreparingStartupData =
         ContentStartupPolicy.shouldPrepareBeforeFirstRender(arguments: ProcessInfo.processInfo.arguments)
     @State private var startupSongsOverride: [Song]?
-
-    @Environment(\.theme) private var theme
 
     var body: some View {
         currentContent
@@ -114,84 +111,50 @@ struct ContentView: View {
             .accessibilityIdentifier("startupPreparationView")
     }
 
+    // The retained Toybox shell (HPA-1014): ToyboxAppShell owns selection,
+    // the monotonic visited set and the floating dock; this switch only
+    // supplies each destination's real content with its spec stack
+    // ownership. Songs bindings, preview policy, save and chart callbacks
+    // are unchanged from the old TabView wiring.
     private var tabShell: some View {
-        TabView(selection: $selectedTab) {
-            // Songs Tab with Sub-tabs
-            NavigationStack {
-                SongsTabView(
-                    allSongs: displayedSongs,
-                    serverSongs: serverSongs,
-                    serverSongService: serverSongService,
-                    searchText: $searchText,
-                    currentlyPlaying: $playbackService.currentlyPlaying,
-                    expandedSongId: $expandedSongId,
-                    audioPlaybackService: audioPlaybackService,
-                    onChartSelect: openGameplay,
-                    onPlayTap: { song in
-                        if ContentStartupPolicy.shouldUsePreviewPlayer(for: song) {
-                            audioPlaybackService.togglePlayback(for: song)
-                        } else {
-                            playbackService.togglePlayback(for: song)
-                        }
-                    },
-                    onSaveTap: toggleSave
-                )
-            }
-            .tabItem {
-                Image(systemName: "music.note.list")
-                Text("Songs")
-            }
-            .tag(0)
-
-            // Metronome Tab - only pass metronome when this tab is active to reduce updates
-            Group {
-                if selectedTab == 1 {
-                    MetronomeView()
-                } else {
-                    // Placeholder view when tab is not active to avoid metronome updates
-                    Text("Metronome")
-                        .font(AppType.title)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .appSurface()
+        ToyboxAppShell { destination in
+            switch destination {
+            case .songs:
+                NavigationStack {
+                    SongsTabView(
+                        allSongs: displayedSongs,
+                        serverSongs: serverSongs,
+                        serverSongService: serverSongService,
+                        searchText: $searchText,
+                        currentlyPlaying: $playbackService.currentlyPlaying,
+                        expandedSongId: $expandedSongId,
+                        audioPlaybackService: audioPlaybackService,
+                        onChartSelect: openGameplay,
+                        onPlayTap: { song in
+                            if ContentStartupPolicy.shouldUsePreviewPlayer(for: song) {
+                                audioPlaybackService.togglePlayback(for: song)
+                            } else {
+                                playbackService.togglePlayback(for: song)
+                            }
+                        },
+                        onSaveTap: toggleSave
+                    )
+                }
+            case .metronome:
+                // Built only on first visit and kept mounted by the shell:
+                // MetronomeSettingsView owns temporary BPM/time-signature
+                // state and configures the shared engine on appear, so it
+                // must not be remounted (or eagerly created) per switch.
+                MetronomeView()
+            case .scores:
+                // LibraryView already owns its NavigationStack.
+                LibraryView(songs: displayedSongs, serverSongService: serverSongService)
+            case .settings:
+                NavigationStack {
+                    SettingsView()
                 }
             }
-            .tabItem {
-                Image(systemName: "metronome")
-                Text("Metronome")
-            }
-                .tag(1)
-
-            LibraryView(songs: displayedSongs, serverSongService: serverSongService)
-                .tabItem {
-                    Image(systemName: "arrow.down.circle")
-                    Text("Library")
-                }
-                .tag(2)
-
-            NavigationStack {
-                SettingsView()
-            }
-            .tabItem {
-                Image(systemName: "gearshape")
-                Text("Settings")
-            }
-            .tag(3)
-            
-            NavigationStack {
-                ProfileView()
-            }
-            .tabItem {
-                Image(systemName: "person")
-                Text("Profile")
-            }
-            .tag(4)
         }
-        .tint(Palette.vermillion)
-        #if canImport(UIKit)
-        .toolbarBackground(theme.background, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
-        #endif
-        .accessibilityIdentifier("appTabShell")
     }
 
     private func toggleSave(for song: Song) {

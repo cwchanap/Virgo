@@ -43,8 +43,12 @@ final class GameplayViewUITests: XCTestCase {
         // Test back navigation
         try tapBackFromGameplay(in: app)
 
-        // Verify we're back on the songs list
-        XCTAssertTrue(app.staticTexts["Songs"].waitForExistence(timeout: 10))
+        // Verify we're back on the songs list (Songs content, one shell)
+        _ = try requireSongsContent(in: app, timeout: 10)
+        XCTAssertTrue(
+            waitForSingleShell(in: app, timeout: 5),
+            "Exactly one shell should return after gameplay dismissal"
+        )
     }
 
     @MainActor
@@ -60,6 +64,11 @@ final class GameplayViewUITests: XCTestCase {
 
     @MainActor
     func testGameplayDoesNotRenderTabShellSimultaneously() throws {
+        // BEFORE starting: the shell and dock exist, with Songs selected.
+        try openSongsView(in: app)
+        _ = try requireDock(in: app)
+        requireExactlyOneSelectedDock("dock.songs", in: app)
+
         try openGameplay(in: app)
 
         #if os(macOS)
@@ -77,14 +86,37 @@ final class GameplayViewUITests: XCTestCase {
             ], timeout: 3) != nil,
             "Gameplay controls should be present after chart selection"
         )
-        XCTAssertFalse(
-            app.otherElements["appTabShell"].exists,
-            "Tab shell should not remain mounted while gameplay is active"
+        // While playing: NO shell container and NO dock controls anywhere.
+        // (Session results are a sheet presented by GameplayView inside
+        // this same branch, so this absence covers results too; playing a
+        // full chart to its end in UI-test time is recorded as a manual
+        // gate in the Task 4 report.)
+        XCTAssertTrue(
+            waitForNoShellOrDock(in: app, timeout: 5),
+            "Shell and dock must be fully unmounted while gameplay is active"
         )
-        XCTAssertFalse(
-            app.tabBars.firstMatch.exists,
-            "Tab bar should not remain visible while gameplay is active"
+
+        #if os(macOS)
+        // The dock shortcuts die with the shell: Cmd-2 must not switch.
+        pressDockShortcut(2, in: app)
+        XCTAssertTrue(
+            app.descendants(matching: .any)["gameplayRoot"].waitForExistence(timeout: 3),
+            "Cmd-2 during gameplay must not navigate away from gameplay"
         )
+        XCTAssertTrue(
+            waitForNoShellOrDock(in: app, timeout: 5),
+            "Cmd-2 during gameplay must not recreate the shell or dock"
+        )
+        #endif
+
+        // After dismissal exactly one shell returns (never two, never zero).
+        try tapBackFromGameplay(in: app)
+        _ = try requireSongsContent(in: app, timeout: 10)
+        XCTAssertTrue(
+            waitForSingleShell(in: app, timeout: 5),
+            "Exactly one shell should return after gameplay dismissal"
+        )
+        _ = try requireDock(in: app, timeout: 5)
     }
 
     @MainActor
