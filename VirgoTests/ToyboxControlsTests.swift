@@ -193,6 +193,11 @@ struct ToyboxControlsTests {
         // otherwise be needed to reach the bound.
         walk(0.0...0.9, step: 0.3, direction: 1, expectedEnd: 0.9, expectedSteps: 3)
         walk(0.0...0.9, step: nil, direction: 1, expectedEnd: 0.9, expectedSteps: 10)
+        // The upper-bound snap is increments-only: with a step wider than the
+        // span its tolerance covers the whole range, and snapping a decrement
+        // would pin the value at the upper bound (1 -> 0 snapped back to 1).
+        walk(0.0...1.0, step: 1e9, direction: -1, expectedEnd: 0.0, expectedSteps: 1)
+        walk(0.0...1.0, step: 1e9, direction: 1, expectedEnd: 1.0, expectedSteps: 1)
     }
 
     @Test("keyboard mapping: left/down decrement, right/up increment, others ignored")
