@@ -139,10 +139,15 @@ enum ToyboxSliderMath {
         let snapped = range.lowerBound.addingProduct(steps, resolvedStep)
         guard snapped.isFinite, !snapped.isNaN else { return clamped }
         let result = clamp(snapped, to: range)
-        // A grid point mathematically at the upper bound can land a rounding
-        // hair below it (3 * 0.3 in 0...0.9), leaving clamp short of the bound
-        // for one extra, invisibly identical adjustment — snap it exact.
-        return abs(result - range.upperBound) <= 1e-9 * resolvedStep ? range.upperBound : result
+        // Increments only: a grid point mathematically at the upper bound can
+        // land a rounding hair below it (3 * 0.3 in 0...0.9), leaving clamp
+        // short of the bound for one extra, invisibly identical adjustment —
+        // snap it exact. On a decrement the tolerance can exceed the whole
+        // span (step 1e9 in 0...1) and would snap the lower result back up,
+        // pinning the value at the upper bound.
+        return direction > 0 && abs(result - range.upperBound) <= 1e-9 * resolvedStep
+            ? range.upperBound
+            : result
     }
 }
 
