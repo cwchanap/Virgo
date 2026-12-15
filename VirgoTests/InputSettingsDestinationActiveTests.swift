@@ -51,6 +51,33 @@ private final class CountingPacketListener: MIDIPreviewPacketListening {
     }
 }
 
+#if os(macOS)
+/// Counting stand-in for the `NSEvent` local-monitor seam: records every
+/// install/remove with token identity so mounted tests can prove the
+/// overlay installed exactly one monitor and teardown removed that
+/// exact token — deterministically, with no real event dispatch.
+private final class SpyKeyEventMonitor: KeyEventMonitoring {
+    private(set) var installedTokens: [NSObject] = []
+    private(set) var removedTokens: [NSObject] = []
+
+    var installCount: Int { installedTokens.count }
+    var removeCount: Int { removedTokens.count }
+    var activeCount: Int { installedTokens.count - removedTokens.count }
+
+    func installLocalMonitor(handler: @escaping (Any) -> Any?) -> Any? {
+        let token = NSObject()
+        installedTokens.append(token)
+        return token
+    }
+
+    func removeLocalMonitor(_ monitor: Any) {
+        if let token = monitor as? NSObject {
+            removedTokens.append(token)
+        }
+    }
+}
+#endif
+
 private struct StubSourceProvider: MIDISourceProviding {
     let stubSources: [MIDISourceDescriptor]
 
@@ -126,12 +153,13 @@ struct InputSettingsDestinationActiveTests {
         let packetListener: CountingPacketListener
         let learnSession: MIDILearnSession
         let keyCaptureState: InputKeyCaptureState
+        let keyEventMonitor: SpyKeyEventMonitor
         let inputView: InputSettingsView
     }
 
     /// Builds the fake-backed Input fixture. Monitoring is opted in ONLY
     /// here, with counting fakes — never real CoreMIDI listeners.
-    private func makeFixture(monitorsHardware: Bool?) -> InputFixture {
+    private func makeFixture(monitorsHardware: Bool) -> InputFixture {
         let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(
             suiteName: "InputSettingsDestinationActiveTests.\(UUID().uuidString)"
         )
@@ -157,12 +185,14 @@ struct InputSettingsDestinationActiveTests {
             isSelectedSourceAvailable: { registry.isSelectedSourceAvailable }
         )
         let keyCaptureState = InputKeyCaptureState()
-        let inputView = makeInputView(
-            settings: settings,
+        let keyEventMonitor = SpyKeyEventMonitor()
+        let inputView = InputSettingsView(
+            settingsManager: settings,
             keyCaptureState: keyCaptureState,
-            registry: registry,
-            learnSession: learnSession,
-            preview: preview,
+            midiDeviceRegistry: registry,
+            midiLearnSession: learnSession,
+            midiPreviewMonitor: preview,
+            keyEventMonitor: keyEventMonitor,
             monitorsHardware: monitorsHardware
         )
         return InputFixture(
@@ -173,34 +203,8 @@ struct InputSettingsDestinationActiveTests {
             packetListener: packetListener,
             learnSession: learnSession,
             keyCaptureState: keyCaptureState,
+            keyEventMonitor: keyEventMonitor,
             inputView: inputView
-        )
-    }
-
-    private func makeInputView(
-        settings: InputSettingsManager,
-        keyCaptureState: InputKeyCaptureState,
-        registry: MIDIDeviceRegistry,
-        learnSession: MIDILearnSession,
-        preview: MIDIPreviewMonitor,
-        monitorsHardware: Bool?
-    ) -> InputSettingsView {
-        if let monitorsHardware {
-            return InputSettingsView(
-                settingsManager: settings,
-                keyCaptureState: keyCaptureState,
-                midiDeviceRegistry: registry,
-                midiLearnSession: learnSession,
-                midiPreviewMonitor: preview,
-                monitorsHardware: monitorsHardware
-            )
-        }
-        return InputSettingsView(
-            settingsManager: settings,
-            keyCaptureState: keyCaptureState,
-            midiDeviceRegistry: registry,
-            midiLearnSession: learnSession,
-            midiPreviewMonitor: preview
         )
     }
 
@@ -230,10 +234,19 @@ struct InputSettingsDestinationActiveTests {
         fixture.keyCaptureState.isCapturingKey = true
         _ = session.labels()
 
+        // The mounted overlay installed exactly one key monitor (spy token).
+        #expect(waitUntil(on: session) { fixture.keyEventMonitor.installCount == 1 })
+        #expect(fixture.keyEventMonitor.activeCount == 1)
+
         press(session, "Deactivate input")
         #expect(waitUntil(on: session) {
             fixture.sourceListener.stopCount == 1 && fixture.packetListener.stopCount == 1
         })
+        // Deactivation cancelled key capture → overlay removal removed the
+        // exact installed monitor token (no leaked monitor while hidden).
+        #expect(waitUntil(on: session) { fixture.keyEventMonitor.removeCount == 1 })
+        #expect(fixture.keyEventMonitor.activeCount == 0)
+        #expect(fixture.keyEventMonitor.removedTokens.first === fixture.keyEventMonitor.installedTokens.first)
         #expect(!fixture.learnSession.isCapturing, "deactivation during learn must cancel learn")
         #expect(waitUntil(on: session) {
             !fixture.keyCaptureState.isCapturingKey && fixture.keyCaptureState.selectedDrumType == nil
@@ -296,6 +309,8 @@ struct InputSettingsDestinationActiveTests {
             fixture.sourceListener.stopCount == 2 && fixture.packetListener.stopCount == 2
         })
         #expect(session.labels().labels.contains("Input popped"))
+        // No further key-capture cycle ran: monitor totals stay one-and-one.
+        #expect(fixture.keyEventMonitor.installCount == 1 && fixture.keyEventMonitor.removeCount == 1)
     }
 
     @Test("hosted Input: pop while already inactive does not stop twice")
@@ -327,7 +342,8 @@ struct InputSettingsDestinationActiveTests {
 
     @Test("hosted Input with default test guards installs no listeners")
     func hostedDefaultGuardsInstallNoListeners() {
-        let fixture = makeFixture(monitorsHardware: nil)
+        // Explicit false == the test-env default proven by envAndHardwareDefaults.
+        let fixture = makeFixture(monitorsHardware: false)
         defer { fixture.userDefaults.removePersistentDomain(forName: fixture.suiteName) }
         #expect(fixture.inputView.monitorsHardware == false)
 
@@ -369,11 +385,11 @@ struct InputSettingsDestinationActiveTests {
         )!
     }
 
-    // `keyMonitor` is @State, unreadable from an unmounted struct copy, so
-    // the handler contract is asserted here without installing a monitor
-    // (an unmounted install would leak it: its token could never be read
-    // back for removal, and it would swallow later tests' key events).
-    // The mounted install/removal is proven by the overlay test below.
+    // The handler contract is asserted here without installing a monitor:
+    // an unmounted install's token lives in unreadable @State storage and
+    // could never be removed (it would leak and swallow later tests' key
+    // events). Mounted install/removal is proven via SpyKeyEventMonitor
+    // in the overlay + lifecycle tests below, on the mounted view itself.
     @Test("macOS key monitor: Command passes through, ordinary key binds")
     func keyMonitorCommandPassthroughAndOrdinaryBind() {
         let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(
@@ -406,14 +422,12 @@ struct InputSettingsDestinationActiveTests {
         #expect(!keyCaptureState.isCapturingKey && keyCaptureState.selectedDrumType == nil)
     }
 
-    /// Mounted proof: with capture preset, the overlay mounts (its Cancel
-    /// button vends) and pressing Cancel removes it — the overlay's
-    /// disappearance path is the production `stopKeyEventMonitoring()`
-    /// teardown. `keyMonitor` itself is @State and cannot be read back
-    /// from the originating struct copy once SwiftUI installs its own
-    /// storage, so removal is proven by the lifecycle it drives; the
-    /// monitor's fire/bind/passthrough contract is asserted above.
-    @Test("macOS mounted overlay removal runs capture teardown")
+    /// Mounted proof via the spy seam: with capture preset, the overlay
+    /// mounts and installs exactly one monitor token; pressing Cancel
+    /// cancels capture, removes the overlay, and its disappearance path
+    /// removes that exact token (spy-verified, no real dispatch needed).
+    /// Destination-deactivation removal is asserted in the lifecycle test.
+    @Test("macOS mounted overlay: Cancel installs one monitor and removes its exact token")
     func mountedOverlayRemovalRunsTeardown() {
         let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(
             suiteName: "InputSettingsDestinationActiveTests.overlayRemoval"
@@ -423,9 +437,11 @@ struct InputSettingsDestinationActiveTests {
         let keyCaptureState = InputKeyCaptureState()
         keyCaptureState.selectedDrumType = .snare
         keyCaptureState.isCapturingKey = true
+        let spy = SpyKeyEventMonitor()
         let inputView = InputSettingsView(
             settingsManager: settings,
             keyCaptureState: keyCaptureState,
+            keyEventMonitor: spy,
             monitorsHardware: false
         )
 
@@ -437,12 +453,18 @@ struct InputSettingsDestinationActiveTests {
 
         #expect(keyCaptureState.isCapturingKey)
         #expect(waitUntil(on: session) { session.labels().labels.contains("Cancel") })
+        #expect(waitUntil(on: session) { spy.installCount == 1 })
+        #expect(spy.activeCount == 1)
+        #expect(spy.removeCount == 0)
 
         press(session, "Cancel")
         #expect(waitUntil(on: session) {
             !keyCaptureState.isCapturingKey && keyCaptureState.selectedDrumType == nil
         })
         #expect(waitUntil(on: session) { !session.labels().labels.contains("Cancel") })
+        #expect(waitUntil(on: session) { spy.removeCount == 1 })
+        #expect(spy.activeCount == 0)
+        #expect(spy.removedTokens.first === spy.installedTokens.first)
         // No binding was taken by the cancelled capture.
         #expect(settings.getKeyBinding(for: .snare) == "f")
     }
