@@ -107,6 +107,7 @@ private struct ToyboxStartScreen: View {
                             )
                             .foregroundStyle(theme.mutedText)
                             .frame(minHeight: 36)
+                            .accessibilityIdentifier("eyebrowText")
 
                         // Layout-scaled (not scaleEffect): the sticker itself
                         // shrinks on narrow windows and grows past its minimum
