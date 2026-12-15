@@ -83,9 +83,15 @@ final class GameplayBGMFailureUITests: XCTestCase {
             "The BGM failure sentinel text should disappear after dismissing the alert"
         )
 
-        // Scope the gameplay-mounted check to a single Virgo window on macOS so a
-        // stale/secondary window can't satisfy the assertion, matching the
-        // sibling test in GameplayViewUITests.testGameplayDoesNotRenderTabShellSimultaneously.
+        try verifyFailurePathThroughResults()
+    }
+
+    /// After the BGM-failure alert: gameplay stays mounted in exactly one
+    /// window with NO shell/dock (counted directly, never inferred from a
+    /// missing system tab bar), playback reaches session results through
+    /// the existing completion path, shortcuts stay inert throughout, and
+    /// dismissing results returns exactly one shell.
+    private func verifyFailurePathThroughResults() throws {
         #if os(macOS)
         let gameplayWindows = app.windows.containing(.any, identifier: "gameplayRoot")
         XCTAssertEqual(
@@ -104,30 +110,30 @@ final class GameplayBGMFailureUITests: XCTestCase {
             "Gameplay should remain mounted after dismissing the BGM failure alert"
         )
         #endif
+        requireNoShellOrDock(in: app, timeout: 5)
 
-        // The failure path runs inside the gameplay branch: no shell
-        // container and no dock controls anywhere (counted directly,
-        // never inferred from a missing system tab bar).
-        XCTAssertTrue(
-            waitForNoShellOrDock(in: app, timeout: 5),
-            "Shell and dock must stay unmounted on the BGM failure path"
-        )
-
+        // Drive playback to completion unless results already presented
+        // (the failure path may have auto-started playback at appear).
+        if waitForFirstExisting([app.buttons["Done"]], timeout: 2) == nil {
+            _ = try startGameplayPlayback(in: app)
+        }
+        requireSingleGameplayWindow(in: app)
+        requireNoShellOrDock(in: app, timeout: 5)
         #if os(macOS)
-        // Dock shortcuts die with the shell, failure path included.
-        pressDockShortcut(2, in: app)
-        XCTAssertTrue(
-            app.descendants(matching: .any)["gameplayRoot"].waitForExistence(timeout: 3),
-            "Cmd-2 on the BGM failure path must not navigate away from gameplay"
-        )
-        XCTAssertTrue(
-            waitForNoShellOrDock(in: app, timeout: 5),
-            "Cmd-2 on the BGM failure path must not recreate the shell or dock"
-        )
+        pressShortcutAndRequireStillInGameplay(in: app)
         #endif
 
-        // After gameplay dismissal exactly one shell returns.
-        try tapBackFromGameplay(in: app)
+        let doneButton = try requireSessionResultsDoneButton(in: app)
+        requireNoShellOrDock(in: app, timeout: 5)
+        #if os(macOS)
+        pressShortcutAndRequireStillInGameplay(in: app)
+        #endif
+        XCTAssertTrue(
+            doneButton.waitForExistence(timeout: 3),
+            "Session results must survive the shortcut attempt"
+        )
+        doneButton.tap()
+
         _ = try requireSongsContent(in: app, timeout: 10)
         XCTAssertTrue(
             waitForSingleShell(in: app, timeout: 5),

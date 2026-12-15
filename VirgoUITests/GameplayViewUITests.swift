@@ -70,14 +70,7 @@ final class GameplayViewUITests: XCTestCase {
         requireExactlyOneSelectedDock("dock.songs", in: app)
 
         try openGameplay(in: app)
-
-        #if os(macOS)
-        XCTAssertEqual(
-            app.windows.containing(.any, identifier: "gameplayRoot").count,
-            1,
-            "Gameplay should be mounted in exactly one Virgo window on macOS"
-        )
-        #endif
+        requireSingleGameplayWindow(in: app)
         XCTAssertTrue(
             waitForFirstExisting([
                 app.buttons["gameplayMainPlayPauseButton"],
@@ -86,31 +79,32 @@ final class GameplayViewUITests: XCTestCase {
             ], timeout: 3) != nil,
             "Gameplay controls should be present after chart selection"
         )
-        // While playing: NO shell container and NO dock controls anywhere.
-        // (Session results are a sheet presented by GameplayView inside
-        // this same branch, so this absence covers results too; playing a
-        // full chart to its end in UI-test time is recorded as a manual
-        // gate in the Task 4 report.)
-        XCTAssertTrue(
-            waitForNoShellOrDock(in: app, timeout: 5),
-            "Shell and dock must be fully unmounted while gameplay is active"
-        )
 
+        // START playback, then prove absence DURING active playback.
+        _ = try startGameplayPlayback(in: app)
+        requireSingleGameplayWindow(in: app)
+        requireNoShellOrDock(in: app, timeout: 5)
         #if os(macOS)
-        // The dock shortcuts die with the shell: Cmd-2 must not switch.
-        pressDockShortcut(2, in: app)
-        XCTAssertTrue(
-            app.descendants(matching: .any)["gameplayRoot"].waitForExistence(timeout: 3),
-            "Cmd-2 during gameplay must not navigate away from gameplay"
-        )
-        XCTAssertTrue(
-            waitForNoShellOrDock(in: app, timeout: 5),
-            "Cmd-2 during gameplay must not recreate the shell or dock"
-        )
+        pressShortcutAndRequireStillInGameplay(in: app)
         #endif
 
-        // After dismissal exactly one shell returns (never two, never zero).
-        try tapBackFromGameplay(in: app)
+        // Deterministic completion: Thunder Beat Easy is 4 measures
+        // (~7s at 140 BPM), so the existing completion path presents
+        // session results without any gameplay-logic change. Prove
+        // absence THROUGH results, with shortcuts still inert.
+        let doneButton = try requireSessionResultsDoneButton(in: app)
+        requireNoShellOrDock(in: app, timeout: 5)
+        #if os(macOS)
+        pressShortcutAndRequireStillInGameplay(in: app)
+        #endif
+        XCTAssertTrue(
+            doneButton.waitForExistence(timeout: 3),
+            "Session results must survive the shortcut attempt"
+        )
+
+        // Dismissing results (Done -> dismissGameplay) returns exactly
+        // one shell — never two, never zero.
+        doneButton.tap()
         _ = try requireSongsContent(in: app, timeout: 10)
         XCTAssertTrue(
             waitForSingleShell(in: app, timeout: 5),

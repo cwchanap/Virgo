@@ -575,10 +575,41 @@ extension XCTestCase {
         )
     }
 
+    /// True only while `identifier` is the SELECTED dock item. Retained
+    /// hidden destinations keep their content in the AX tree (marked
+    /// Disabled), so content existence alone can pass on the wrong
+    /// destination — every content wait pairs this with interactability.
+    func destinationIsActive(_ identifier: String, in app: XCUIApplication) -> Bool {
+        controlIsSelected(dockButton(identifier, in: app))
+    }
+
+    /// Polls until the element exists, is hittable, AND its destination's
+    /// dock item is selected; returns the element, or nil on timeout.
+    func waitForActiveContent(
+        _ dockIdentifier: String,
+        in app: XCUIApplication,
+        timeout: TimeInterval,
+        element: () -> XCUIElement
+    ) -> XCUIElement? {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            let candidate = element()
+            if candidate.isHittable, destinationIsActive(dockIdentifier, in: app) {
+                return candidate
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        } while Date() < deadline
+        let candidate = element()
+        return candidate.isHittable && destinationIsActive(dockIdentifier, in: app) ? candidate : nil
+    }
+
     private func songsViewIsLoaded(in app: XCUIApplication, timeout: TimeInterval) -> Bool {
-        // Destination CONTENT wait (the Songs search field), never dock
-        // text: the dock's "Songs" label exists on every destination.
-        app.textFields["searchField"].waitForExistence(timeout: timeout)
+        // ACTIVE-destination wait: dock.songs selected AND the search
+        // field hittable. Existence alone would also match the retained
+        // hidden Songs slot while another destination is selected.
+        waitForActiveContent("dock.songs", in: app, timeout: timeout) {
+            app.textFields["searchField"]
+        } != nil
     }
 
     private func initialAppStateDescription(in app: XCUIApplication) -> String {
@@ -666,21 +697,21 @@ extension XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
 
         repeat {
-            if app.textFields["searchField"].waitForExistence(timeout: 0.2),
+            if songsViewIsLoaded(in: app, timeout: 0.2),
                waitForFirstExisting(textElementCandidates(containing: "Thunder Beat", in: app), timeout: 0.2) != nil {
                 return true
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         } while Date() < deadline
 
-        return app.textFields["searchField"].waitForExistence(timeout: 0.2) &&
+        return songsViewIsLoaded(in: app, timeout: 0.2) &&
             waitForFirstExisting(textElementCandidates(containing: "Thunder Beat", in: app), timeout: 0.2) != nil
     }
 
-    /// Navigate to Songs destination and wait for its content to load.
+    /// Navigate to Songs destination and wait for its ACTIVE content.
     func navigateToSongsTab(app: XCUIApplication, timeout: TimeInterval = 10) -> Bool {
         try? openSongsView(in: app, timeout: timeout)
-        return app.textFields["searchField"].waitForExistence(timeout: timeout)
+        return songsViewIsLoaded(in: app, timeout: timeout)
     }
     
     /// Switch to Downloaded sub-tab in Songs tab
@@ -748,145 +779,4 @@ extension XCTestCase {
             )
     }
 
-    // MARK: - Toybox dock / shell helpers (HPA-1014)
-
-    /// The four dock button identifiers, in dock order (Cmd-1…4).
-    var dockButtonIdentifiers: [String] {
-        ["dock.songs", "dock.metronome", "dock.scores", "dock.settings"]
-    }
-
-    func dockButton(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
-        app.buttons[identifier]
-    }
-
-    /// Every dock BUTTON (the `dockCard` container is not a button).
-    func dockButtonsQuery(in app: XCUIApplication) -> XCUIElementQuery {
-        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dock."))
-    }
-
-    func appTabShellQuery(in app: XCUIApplication) -> XCUIElementQuery {
-        app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == %@", "appTabShell"))
-    }
-
-    /// The shell container and all four dock buttons must exist.
-    @discardableResult
-    func requireDock(
-        in app: XCUIApplication,
-        timeout: TimeInterval = 10,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws -> XCUIElement {
-        let shell = appTabShellQuery(in: app).firstMatch
-        guard shell.waitForExistence(timeout: timeout) else {
-            XCTFail("Expected appTabShell container to exist", file: file, line: line)
-            throw UITestFailure.elementNotFound("appTabShell")
-        }
-        for identifier in dockButtonIdentifiers {
-            _ = try requireControl(named: identifier, in: app, timeout: timeout, file: file, line: line)
-        }
-        return shell
-    }
-
-    /// Polls until exactly one dock button is selected (the expected one).
-    func requireExactlyOneSelectedDock(
-        _ expectedIdentifier: String,
-        in app: XCUIApplication,
-        timeout: TimeInterval = 10,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) {
-        let deadline = Date().addingTimeInterval(timeout)
-        var selected: [String] = []
-        repeat {
-            selected = dockButtonIdentifiers.filter { controlIsSelected(dockButton($0, in: app)) }
-            if selected == [expectedIdentifier] { return }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        } while Date() < deadline
-        XCTFail(
-            "Expected exactly one selected dock item (\(expectedIdentifier)); got \(selected)",
-            file: file,
-            line: line
-        )
-    }
-
-    /// Polls until there is no shell container and no dock button at all.
-    /// Counts real elements — never a system tab-bar absence proxy.
-    /// (`count < 1` because XCUIElementQuery has no `isEmpty`.)
-    func waitForNoShellOrDock(
-        in app: XCUIApplication,
-        timeout: TimeInterval = 10
-    ) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        repeat {
-            if appTabShellQuery(in: app).count < 1, dockButtonsQuery(in: app).count < 1 {
-                return true
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        } while Date() < deadline
-        return appTabShellQuery(in: app).count < 1 && dockButtonsQuery(in: app).count < 1
-    }
-
-    /// Polls until exactly one shell container exists (e.g. after gameplay).
-    func waitForSingleShell(in app: XCUIApplication, timeout: TimeInterval = 10) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        repeat {
-            if appTabShellQuery(in: app).count == 1 {
-                return true
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        } while Date() < deadline
-        return appTabShellQuery(in: app).count == 1
-    }
-
-    @discardableResult
-    func tapDock(
-        _ identifier: String,
-        in app: XCUIApplication,
-        timeout: TimeInterval = 10,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws -> XCUIElement {
-        try tapControl(named: identifier, in: app, timeout: timeout, file: file, line: line)
-    }
-
-    #if os(macOS)
-    /// Sends a real Cmd-digit key event (the shortcut lives on the dock
-    /// buttons themselves, not an app-wide monitor).
-    func pressDockShortcut(_ digit: Int, in app: XCUIApplication) {
-        app.typeKey(String(digit), modifierFlags: .command)
-    }
-    #endif
-
-    // MARK: Destination-CONTENT waits (never dock labels, which exist on
-    // every destination). Subtitles are unique to each destination body.
-
-    @discardableResult
-    func requireSongsContent(in app: XCUIApplication, timeout: TimeInterval = 10) throws -> XCUIElement {
-        let field = app.textFields["searchField"]
-        guard field.waitForExistence(timeout: timeout) else {
-            XCTFail("Expected Songs content (searchField) to exist")
-            throw UITestFailure.elementNotFound("Songs content")
-        }
-        return field
-    }
-
-    @discardableResult
-    func requireMetronomeContent(in app: XCUIApplication, timeout: TimeInterval = 10) throws -> XCUIElement {
-        try requireStaticText(containing: "Perfect your timing with precision beats", in: app, timeout: timeout)
-    }
-
-    @discardableResult
-    func requireScoresContent(in app: XCUIApplication, timeout: TimeInterval = 10) throws -> XCUIElement {
-        try requireStaticText(containing: "Downloaded Songs", in: app, timeout: timeout)
-    }
-
-    @discardableResult
-    func requireSettingsContent(in app: XCUIApplication, timeout: TimeInterval = 10) throws -> XCUIElement {
-        try requireStaticText(
-            containing: "Configure app preferences and controls",
-            in: app,
-            timeout: timeout
-        )
-    }
 }
