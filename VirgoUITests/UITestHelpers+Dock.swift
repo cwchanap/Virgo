@@ -171,6 +171,24 @@ extension XCTestCase {
         }
     }
 
+    /// Active-destination wait for an arbitrary static-text marker inside
+    /// a destination (e.g. a pushed detail's heading after switch-back):
+    /// dock item selected AND marker hittable, never existence alone —
+    /// a retained hidden slot keeps its detail text in the AX tree.
+    @discardableResult
+    func requireActiveStaticText(
+        _ dockIdentifier: String,
+        containing text: String,
+        in app: XCUIApplication,
+        timeout: TimeInterval = 10,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> XCUIElement {
+        try requireActiveContent(dockIdentifier, text, in: app, timeout: timeout, file: file, line: line) {
+            app.staticTexts.matching(textContainsPredicate(text)).firstMatch
+        }
+    }
+
     // MARK: Gameplay playback / results helpers (HPA-1014 fix round 1)
 
     /// Asserts zero shell container and zero dock buttons, with location.

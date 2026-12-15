@@ -112,11 +112,13 @@ final class GameplayBGMFailureUITests: XCTestCase {
         #endif
         requireNoShellOrDock(in: app, timeout: 5)
 
-        // Drive playback to completion unless results already presented
-        // (the failure path may have auto-started playback at appear).
-        if waitForFirstExisting([app.buttons["Done"]], timeout: 2) == nil {
-            _ = try startGameplayPlayback(in: app)
-        }
+        // Require an OBSERVED playing state first (startGameplayPlayback
+        // asserts the Pause label), and prove absence + shortcut
+        // inertness during active playback BEFORE results can appear.
+        // No Done-presence branch: skipping the playing check when
+        // results happen to be present would let this pass without any
+        // during-playback assertion.
+        _ = try startGameplayPlayback(in: app)
         requireSingleGameplayWindow(in: app)
         requireNoShellOrDock(in: app, timeout: 5)
         #if os(macOS)
