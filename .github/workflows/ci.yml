@@ -301,12 +301,12 @@ jobs:
         id: sim
         run: |
           set -euo pipefail
-          EXISTING_ID=$(xcrun simctl list devices available | grep -F 'iPad Pro 11-inch (M4)' | head -1 | sed -E 's/.*\[([0-9A-Fa-f-]+)\].*/\1/' || true)
+          EXISTING_ID=$(xcrun simctl list devices available | grep -F 'iPad Pro 11-inch (M4)' | head -1 | grep -oE '[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}' | head -1 || true)
           if [ -n "$EXISTING_ID" ]; then
             SIM_ID="$EXISTING_ID"
           else
             DEVICE_TYPE_ID=$(xcrun simctl list devicetypes | grep -F 'iPad Pro 11-inch (M4)' | head -1 | sed -E 's/.*\(([^)]+)\)/\1/')
-            RUNTIME_ID=$(xcrun simctl list runtimes available | grep -E 'iOS [0-9]' | grep -v -i unavailable | tail -1 | sed -E 's/.*\(([^)]+)\)/\1/')
+            RUNTIME_ID=$(xcrun simctl list runtimes available | grep -E 'iOS [0-9]' | grep -v -i unavailable | tail -1 | sed -E 's/.* - ([^ ]+)$/\1/')
             SIM_ID=$(xcrun simctl create "CI-iPad-Pro-11-M4" "$DEVICE_TYPE_ID" "$RUNTIME_ID")
           fi
           xcrun simctl boot "$SIM_ID" || true
