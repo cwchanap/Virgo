@@ -51,6 +51,13 @@ enum AppDestination: String, CaseIterable, Identifiable, Sendable {
 /// (Task 2's Input contract). Reselecting the current destination is a
 /// no-op. The dock lives in the bottom safe-area inset (not a window
 /// overlay), so destination scroll content reserves space above it.
+/// Every retained slot is bounded to the GeometryReader proposal in both
+/// dimensions (explicit zero minimums + clipped): a maximum-only flexible
+/// frame lets a child whose minimum layout exceeds the proposal (e.g.
+/// the tall, non-scrolling Metronome stack in a short window) enlarge
+/// the ZStack for ALL slots, hidden ones included, displacing the dock.
+/// Oversized ACTIVE content stays reachable by scrolling inside its own
+/// destination (MetronomeView owns a ScrollView); the shell only bounds.
 struct ToyboxAppShell<Content: View>: View {
     @ViewBuilder let content: (AppDestination) -> Content
 
@@ -65,10 +72,23 @@ struct ToyboxAppShell<Content: View>: View {
         ZStack {
             ForEach(AppDestination.allCases) { destination in
                 if visited.contains(destination) {
-                    content(destination)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .environment(\.isDestinationActive, destination == selection)
-                        .toyboxKeptMounted(isHidden: destination != selection)
+                    // Bound the slot to the proposal the GeometryReader
+                    // receives (the area above the dock inset) in BOTH
+                    // dimensions. Without the explicit zero minimums and
+                    // the proxy maxima, a child taller than the proposal
+                    // dictates the ZStack size even while hidden.
+                    GeometryReader { proxy in
+                        content(destination)
+                            .frame(
+                                minWidth: 0,
+                                maxWidth: proxy.size.width,
+                                minHeight: 0,
+                                maxHeight: proxy.size.height
+                            )
+                            .clipped()
+                            .environment(\.isDestinationActive, destination == selection)
+                            .toyboxKeptMounted(isHidden: destination != selection)
+                    }
                 }
             }
         }

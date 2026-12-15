@@ -230,10 +230,22 @@ final class HostedAccessibilitySession {
         )
     }
 
+    /// Screen rect of the hosting view in the same bottom-left-origin
+    /// screen coordinates AX frames report — the window bound for
+    /// containment assertions (dock card / viewport vs hosting window).
+    var hostingWindowFrame: CGRect {
+        pump()
+        let bounds = hostingView.convert(hostingView.bounds, to: nil)
+        return window.convertToScreen(bounds)
+    }
+
     /// Live walks collecting labeled/identified element frames until the
     /// frame set survives one full poll unchanged (bounded) — the geometry
     /// companion to `labels()` for containment/clearance probes on the
-    /// same live host. Frames are top-origin: smaller maxY is higher.
+    /// same live host. Frames are in macOS screen coordinates
+    /// (bottom-left origin): LARGER maxY is HIGHER on screen, so a lower
+    /// element has the smaller maxY — callers must not read them as
+    /// top-origin.
     func frames() -> [HostedAccessibilityElementFrameInfo] {
         let deadline = Date().addingTimeInterval(2)
         var frames = walkElementFrames(roots: [hostingView, window])
@@ -278,9 +290,9 @@ final class HostedAccessibilitySession {
 
     /// Dispatches a REAL mouse click at the center of the first element
     /// labeled `targetLabel` (AX frames are screen coordinates, bottom-left
-    /// origin — converted to window points here). Tab-bar items refuse the
+    /// origin — converted to window points here). Dock buttons refuse the
     /// accessibility press (`accessibilityPerformPress` returns false), so
-    /// tab switches go through hit geometry instead.
+    /// destination switches go through hit geometry instead.
     @discardableResult
     func click(targetLabel: String) -> Bool {
         let deadline = Date().addingTimeInterval(2)
@@ -416,9 +428,10 @@ private func labeledNodeInfo(
     return nil
 }
 
-/// One accessibility element's frame (screen coordinates, flipped origin)
-/// from the hosted tree — the geometry probe for constrained-layout checks
-/// (fit/overlap assertions that labels alone cannot make).
+/// One accessibility element's frame (macOS screen coordinates,
+/// bottom-left origin — larger maxY is higher) from the hosted tree —
+/// the geometry probe for constrained-layout checks (fit/overlap
+/// assertions that labels alone cannot make).
 struct HostedAccessibilityElementFrameInfo {
     let identifier: String
     let label: String
@@ -475,16 +488,7 @@ private func walkElementFrames(roots: [Any]) -> [HostedAccessibilityElementFrame
 
 /// Mounts the content offscreen and collects every labeled/identified
 /// element's frame — same ritual and stability polling as
-/// `hostedAccessibilityLabels(of:viewport:)`.
-@MainActor
-func hostedAccessibilityElementFrames<Content: View>(
-    of content: Content,
-    viewport: CGSize
-) -> [HostedAccessibilityElementFrameInfo] {
-    hostedAccessibilityFramesAndWindow(of: content, viewport: viewport).frames
-}
-
-/// Same mount as `hostedAccessibilityElementFrames`, additionally returning
+/// `hostedAccessibilityLabels(of:viewport:)` — additionally returning
 /// the hosting view's screen rect (bottom-left origin — the same space AX
 /// frames report) so tests can assert viewport containment instead of
 /// only relative order/widths.
@@ -662,7 +666,7 @@ private func pressLabeledElement(
 
 /// Breadth-first search for the first element labeled `targetLabel` with a
 /// non-zero accessibility frame — the hit-geometry companion to
-/// `pressLabeledElement` for controls that refuse AX press (tab items).
+/// `pressLabeledElement` for controls that refuse AX press (dock buttons).
 private func firstFrame(labeled targetLabel: String, roots: [Any]) -> CGRect? {
     var queue = roots
     var visited = Set<ObjectIdentifier>()

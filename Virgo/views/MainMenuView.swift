@@ -67,6 +67,17 @@ private struct ToyboxStartScreen: View {
 
     @State private var showingDebugAlert = false
 
+    /// Symmetric spacer minimums reserving the Debug footer's space
+    /// (34pt gap + 44pt target + 16pt bottom padding); 0 in Release,
+    /// where there is no footer to reserve clearance for.
+    private static var debugFooterReserve: CGFloat {
+        #if DEBUG
+        94
+        #else
+        0
+        #endif
+    }
+
     /// Reference-board placement at 1280×832, normalized by scaling both axes
     /// by the same factor (see `body`) so the rings stay circular.
     private struct RingPlacement {
@@ -96,35 +107,53 @@ private struct ToyboxStartScreen: View {
             ZStack {
                 decorativeRingLayer(scale: scale)
 
+                // The intro (eyebrow → hero → tagline → pill) is centered
+                // by two EQUAL spacers in its own stack; the Debug footer
+                // is an overlay in the bottom spacer's space, NOT a stack
+                // child after the second spacer (that pushed the intro
+                // ~47pt above center in Debug). Both spacers carry a
+                // symmetric minimum clearance (gap + 44pt target + 16pt
+                // bottom padding) in Debug: when the viewport is too
+                // short for both minimums the content grows past it and
+                // scrolls (footer overlay pinned to the content bottom),
+                // instead of overlapping the pill. Release reserve is 0.
                 ScrollView {
-                    VStack(spacing: 34) {
-                        Spacer(minLength: 0)
+                    ZStack(alignment: .bottom) {
+                        VStack(spacing: 34) {
+                            Spacer(minLength: Self.debugFooterReserve)
 
-                        Text("Drum practice for iPad and Mac")
-                            .toyboxUppercaseLabel(
-                                ToyboxType.rubik(13, weight: .extraBold),
-                                tracking: 0.91
-                            )
-                            .foregroundStyle(theme.mutedText)
-                            .frame(minHeight: 36)
-                            .accessibilityIdentifier("eyebrowText")
+                            Text("Drum practice for iPad and Mac")
+                                .toyboxUppercaseLabel(
+                                    ToyboxType.rubik(13, weight: .extraBold),
+                                    tracking: 0.91
+                                )
+                                .foregroundStyle(theme.mutedText)
+                                .frame(minHeight: 36)
+                                .accessibilityIdentifier("eyebrowText")
 
-                        // Layout-scaled (not scaleEffect): the sticker itself
-                        // shrinks on narrow windows and grows past its minimum
-                        // height at large Dynamic Type sizes instead of
-                        // overlapping the eyebrow/tagline.
-                        ToyboxSticker.virgoHero(scale: heroScale)
-                            .accessibilityIdentifier("logoText")
+                            // Layout-scaled (not scaleEffect): the sticker itself
+                            // shrinks on narrow windows and grows past its minimum
+                            // height at large Dynamic Type sizes instead of
+                            // overlapping the eyebrow/tagline.
+                            ToyboxSticker.virgoHero(scale: heroScale)
+                                .accessibilityIdentifier("logoText")
 
-                        Text("Read the notes. Hit the drums. Get a score.")
-                            .font(ToyboxType.rubik(22, weight: .bold))
-                            .foregroundStyle(theme.ink)
-                            .multilineTextAlignment(.center)
-                            .accessibilityIdentifier("subtitleText")
+                            Text("Read the notes. Hit the drums. Get a score.")
+                                .font(ToyboxType.rubik(22, weight: .bold))
+                                .foregroundStyle(theme.ink)
+                                .multilineTextAlignment(.center)
+                                .accessibilityIdentifier("subtitleText")
 
-                        startButton
+                            startButton
 
-                        Spacer(minLength: 0)
+                            Spacer(minLength: Self.debugFooterReserve)
+                        }
+                        // Padding INSIDE the max-width frame, and adaptive: at
+                        // 320pt wide the fixed 24pt padding plus the 300pt pill
+                        // (348pt) would overflow the viewport and clip the pill.
+                        .padding(.horizontal, min(24, max(8, (geometry.size.width - 300) / 2)))
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: geometry.size.height)
 
                         #if DEBUG
                         ToyboxDestructiveButton(
@@ -136,12 +165,6 @@ private struct ToyboxStartScreen: View {
                         .padding(.bottom, 16)
                         #endif
                     }
-                    // Padding INSIDE the max-width frame, and adaptive: at
-                    // 320pt wide the fixed 24pt padding plus the 300pt pill
-                    // (348pt) would overflow the viewport and clip the pill.
-                    .padding(.horizontal, min(24, max(8, (geometry.size.width - 300) / 2)))
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: geometry.size.height)
                 }
             }
         }
@@ -149,7 +172,7 @@ private struct ToyboxStartScreen: View {
         .toyboxConfirmation(
             isPresented: $showingDebugAlert,
             title: "Clear Database",
-            message: "This will delete all existing data. This action cannot be undone.",
+            message: "This will delete all local songs and their charts and scores. This action cannot be undone.",
             confirmLabel: "Clear",
             onConfirm: onClearDatabase
         )

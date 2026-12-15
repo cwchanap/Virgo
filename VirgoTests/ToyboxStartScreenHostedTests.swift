@@ -17,8 +17,10 @@ import AppKit
 struct ToyboxStartScreenHostedTests {
 #if os(macOS)
     /// Start is a one-way state transition: a real click at the button's
-    /// board-size center (640, 264 from the bottom at 1280×832) replaces the
-    /// start screen with ContentView — there is no path back to Start.
+    /// measured center at 1280×832 replaces the start screen with
+    /// ContentView — there is no path back to Start. (The click point is
+    /// measured from the pill's AX frame rather than hardcoded, so it
+    /// tracks the centered intro layout.)
     @Test("MainMenuView Start click transitions to ContentView and Start is gone")
     func testMainMenuStartClickTransitionsToContent() throws {
         let viewport = CGSize(width: 1280, height: 832)
@@ -29,15 +31,27 @@ struct ToyboxStartScreenHostedTests {
             .modelContainer(container.container)
             .frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
 
+        // Measured pill center (window points, bottom-left origin) from a
+        // probe mount of the same screen at the same size.
+        let probe = startScreenFrames(viewport: viewport, dynamicTypeSize: .large)
+        let pillFrame = try #require(
+            probe.frames.first { $0.identifier == "startButton" }?.frame,
+            "no Start pill frame to click: \(probe.frames.map(\.label))"
+        )
+        let clickPoint = NSPoint(
+            x: pillFrame.midX - probe.windowFrame.minX,
+            y: pillFrame.midY - probe.windowFrame.minY
+        )
+
         try withMountedWindow(of: canvas, viewport: viewport) { window in
             let contentView = try #require(window.contentView)
             let before = SwiftUITestUtilities.renderedTexts(from: contentView)
             #expect(before.contains("Start"), "precondition: Start visible; got \(before)")
 
-            dispatchClick(at: NSPoint(x: 640, y: 264), in: window)
+            dispatchClick(at: clickPoint, in: window)
 
             // ContentView's first mount (queries, server-song load) settles
-            // asynchronously — poll until the tab shell replaces Start rather
+            // asynchronously — poll until the dock shell replaces Start rather
             // than sampling the tree once.
             var after = SwiftUITestUtilities.renderedTexts(from: contentView)
             let deadline = Date().addingTimeInterval(10)
@@ -140,6 +154,38 @@ struct ToyboxStartScreenHostedTests {
         )
     }
 
+    /// Board-size centering (Debug): the intro span (eyebrow top → Start
+    /// pill bottom) must be vertically centered in the 1280×832 window.
+    /// The Debug footer is an overlay in the bottom spacer's space, so it
+    /// must not shift the intro up (previously ~47pt above center).
+    /// AX frames are bottom-left origin: the span midpoint is
+    /// `(eyebrow.maxY + pill.minY) / 2` against the window's midY.
+    @Test("intro is vertically centered at 1280×832 with the Debug footer present")
+    func testStartScreenIntroCenteredAtBoardSize() throws {
+        let result = startScreenFrames(
+            viewport: CGSize(width: 1280, height: 832),
+            dynamicTypeSize: .large
+        )
+        let eyebrow = try #require(
+            result.frames.first { $0.identifier == "eyebrowText" }?.frame,
+            "no eyebrow frame: \(result.frames.map(\.label))"
+        )
+        let pill = try #require(
+            result.frames.first { $0.identifier == "startButton" }?.frame,
+            "no Start pill frame: \(result.frames.map(\.label))"
+        )
+        let introMidY = (eyebrow.maxY + pill.minY) / 2
+        // Tolerance 8pt: the eyebrow's AX frame is its glyph bounds centered
+        // inside its 36pt minHeight frame, biasing the measured span a few
+        // points low (measured ≈5pt). The Debug-footer regression this
+        // guards against shifted the intro ~47pt, so 8pt still fails it
+        // by a wide margin without chasing AX glyph insets.
+        #expect(
+            abs(introMidY - result.windowFrame.midY) <= 8,
+            "intro midpoint \(introMidY) must center on window midY \(result.windowFrame.midY) at 1280×832"
+        )
+    }
+
     private func startScreenFrames(
         viewport: CGSize,
         dynamicTypeSize: DynamicTypeSize
@@ -236,12 +282,12 @@ struct ToyboxStartScreenHostedTests {
         }
     }
 
-    /// HPA-1014 gate flow through the REAL MainMenuView: Start tap → tab
-    /// shell → Settings tab → Input push → Back must land on the Settings
-    /// list — not Start, not an outer stack. This is the regression the
+    /// HPA-1014 gate flow through the REAL MainMenuView: Start tap → dock
+    /// shell → Settings destination → Input push → Back must land on the
+    /// Settings list — not Start, not an outer stack. This is the regression the
     /// standalone-stack test above cannot catch (detail pushes retargeting
     /// a removed outer NavigationStack, or Back dropping to Start).
-    @Test("hosted MainMenuView flow: Start, Settings tab, Input push, Back lands on Settings")
+    @Test("hosted MainMenuView flow: Start, Settings destination, Input push, Back lands on Settings")
     func testMainMenuStartSettingsInputBackFlow() throws {
         let container = TestContainer.ephemeralContainer()
         let viewport = CGSize(width: 1280, height: 832)
@@ -265,20 +311,20 @@ struct ToyboxStartScreenHostedTests {
         let shell = pollLabels(on: session) { $0.contains("Songs") && !$0.contains("Start") }
         #expect(
             shell.contains("Songs"),
-            "tab shell must replace Start after tapping it; got \(shell)"
+            "dock shell must replace Start after tapping it; got \(shell)"
         )
 
-        // Tab items refuse AX press (returns false), so switch tabs with a
-        // real click at the tab item's frame.
+        // Dock buttons refuse AX press (returns false), so switch
+        // destinations with a real click at the dock button's frame.
         let settingsClicked = session.click(targetLabel: "Settings")
-        #expect(settingsClicked, "Settings tab click failed; labels: \(session.labels().labels)")
+        #expect(settingsClicked, "Settings dock click failed; labels: \(session.labels().labels)")
 
         let settingsList = pollLabels(on: session) {
             $0.contains("Input Settings, Configure keyboard and MIDI mappings")
         }
         #expect(
             settingsList.contains("Input Settings, Configure keyboard and MIDI mappings"),
-            "Settings tab must show the settings list; got \(settingsList)"
+            "Settings destination must show the settings list; got \(settingsList)"
         )
 
         assertInputPushAndBack(on: session)
@@ -300,7 +346,7 @@ struct ToyboxStartScreenHostedTests {
     }
 
     /// Input push → Back half of the hosted flow, asserting Back lands on
-    /// the Settings list with the tab shell alive and Start gone.
+    /// the Settings list with the dock shell alive and Start gone.
     private func assertInputPushAndBack(on session: HostedAccessibilitySession) {
         let inputPress = session.press(
             targetLabel: "Input Settings, Configure keyboard and MIDI mappings"
@@ -313,7 +359,7 @@ struct ToyboxStartScreenHostedTests {
         let detail = pollLabels(on: session) { $0.contains("Reset All Mappings to Default") }
         #expect(
             detail.contains("Reset All Mappings to Default"),
-            "Input detail must push inside the Settings tab; got \(detail)"
+            "Input detail must push inside the Settings destination; got \(detail)"
         )
         #expect(!detail.contains("Start"), "detail must never fall back to Start; got \(detail)")
 
@@ -335,7 +381,7 @@ struct ToyboxStartScreenHostedTests {
             "Input detail must be popped; got \(restored)"
         )
         #expect(!restored.contains("Start"), "Back must not return to Start; got \(restored)")
-        #expect(restored.contains("Songs"), "tab shell must still be alive; got \(restored)")
+        #expect(restored.contains("Songs"), "dock shell must still be alive; got \(restored)")
     }
 
     /// Dispatches a hardware Escape key-down to the given window (the sheet's

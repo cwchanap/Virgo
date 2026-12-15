@@ -155,6 +155,97 @@ struct ToyboxAppShellTests {
         try Self.assertFinalRowClearsDockCard(on: session, context: "accessibility3 520×480")
     }
 
+    /// Regression (final review P1-1): a VISITED destination whose minimum
+    /// layout (1200pt fixed stack, mirroring the tall non-scrolling
+    /// Metronome) exceeds a short window must not enlarge the retained
+    /// shell after switching away — the previous maximum-only frame let
+    /// the hidden oversized slot dictate the ZStack size, displacing the
+    /// dock below the window. Asserts the ENTIRE dock card and the active
+    /// Songs viewport stay inside the hosting window at 520×480.
+    @MainActor
+    @Test("hosted shell: visited oversized Metronome does not enlarge shell at 520×480 after returning to Songs")
+    func hostedOversizedVisitedDestinationDoesNotEnlargeShell() throws {
+        let state = ShellStandInState()
+        let session = HostedAccessibilitySession(
+            of: ShellTestHarness(state: state, showsScrollList: true, metronomeOversized: true),
+            viewport: CGSize(width: 1280, height: 832)
+        )
+        defer { session.close() }
+
+        Self.pressDock(on: session, .metronome, context: "visit oversized Metronome")
+        Self.pressDock(on: session, .songs, context: "return to Songs")
+
+        session.resize(to: CGSize(width: 520, height: 480))
+        _ = session.labels()
+        let frames = session.frames()
+        let windowFrame = session.hostingWindowFrame
+        #expect(
+            abs(windowFrame.width - 520) <= 1 && abs(windowFrame.height - 480) <= 1,
+            "hosting window must be 520×480 after resize; got \(windowFrame)"
+        )
+        let dockCard = try #require(
+            frames.first { $0.identifier == "dockCard" },
+            "no dockCard frame at 520×480: \(frames.map(\.label))"
+        )
+        let songsViewport = try #require(
+            frames.first { $0.identifier == "songsScrollView" },
+            "no Songs viewport frame at 520×480: \(frames.map(\.label))"
+        )
+        for (name, frame) in [("dock card", dockCard.frame), ("Songs viewport", songsViewport.frame)] {
+            #expect(
+                frame.minX >= windowFrame.minX - 1 && frame.maxX <= windowFrame.maxX + 1
+                    && frame.minY >= windowFrame.minY - 1 && frame.maxY <= windowFrame.maxY + 1,
+                "\(name) frame \(frame) escapes hosting window \(windowFrame) at 520×480"
+            )
+        }
+        Self.assertOnlyContent(on: session, active: .songs, context: "520×480 after oversized visit")
+    }
+
+    /// The REAL Metronome (the oversized destination above mirrors) must
+    /// remain fully reachable when active in a short window: its stack
+    /// scrolls and the document bottom (last practice tip) is reachable
+    /// at the measured scroll bottom. Mounts MetronomeView directly (its
+    /// onAppear configure semantics are unchanged by the ScrollView wrap).
+    @MainActor
+    @Test("hosted Metronome: tall stack scrolls in a short window")
+    func hostedRealMetronomeScrollsInShortWindow() throws {
+        let canvas = MetronomeView()
+            .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
+        let session = HostedAccessibilitySession(
+            of: canvas,
+            viewport: CGSize(width: 520, height: 392)
+        )
+        defer { session.close() }
+
+        _ = session.labels()
+        let geometry = try #require(session.scrollGeometry(), "Metronome must host a scroll view")
+        #expect(
+            geometry.contentHeight > geometry.viewportHeight,
+            "Metronome content must exceed the short viewport and scroll"
+        )
+        let maxOffset = geometry.contentHeight - geometry.viewportHeight
+        _ = session.scrollTo(y: maxOffset)
+        _ = session.labels()
+        let settled = try #require(session.scrollGeometry(), "Metronome scroll geometry lost after scrolling")
+        #expect(
+            abs(settled.offset - maxOffset) <= 2,
+            "Metronome did not settle at measured bottom \(maxOffset): offset \(settled.offset)"
+        )
+        // Reachability is geometric: at the settled bottom offset the
+        // visible span ends at the document bottom (where the last
+        // practice tip lives). Plain Text in this scroll document vends
+        // no AX label in the hosted walk (measured), so label presence
+        // cannot prove it — the measured document span can.
+        #expect(
+            abs((settled.offset + settled.viewportHeight) - settled.contentHeight) <= 2,
+            "visible span at bottom must end at the document bottom"
+        )
+        #expect(
+            settled.contentHeight - settled.viewportHeight > 100,
+            "Metronome must have a substantial scroll range in a short window"
+        )
+    }
+
     @MainActor
     @Test("hosted shell: switching away resigns focus held by a child text field")
     func hostedSwitchResignsFocusedChildField() {
@@ -235,6 +326,9 @@ private struct ShellStandInView: View {
     let destination: AppDestination
     let state: ShellStandInState
     let showsScrollList: Bool
+    /// Mirrors the real Metronome's tall non-scrolling stack: a fixed
+    /// 1200pt-tall VStack whose minimum layout exceeds short windows.
+    var metronomeOversized: Bool = false
 
     @Environment(\.isDestinationActive) private var isDestinationActive
     @State private var draft = "empty"
@@ -245,6 +339,8 @@ private struct ShellStandInView: View {
         Group {
             if destination == .songs {
                 songsStandIn
+            } else if destination == .metronome && metronomeOversized {
+                oversizedMetronomeStandIn
             } else {
                 Text("\(destination.title) content")
                     .accessibilityElement(children: .ignore)
@@ -264,6 +360,26 @@ private struct ShellStandInView: View {
         .onChange(of: songsFieldFocused) { _, focused in
             state.songsFieldFocused = focused
         }
+    }
+
+    /// Fixed-height oversized stack (minimum layout 1200pt tall): stands
+    /// in for the tall Metronome destination so a maximum-only slot frame
+    /// would let it enlarge the shell even while hidden.
+    private var oversizedMetronomeStandIn: some View {
+        VStack(spacing: 30) {
+            Text("Metronome content")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Metronome content")
+            Spacer()
+            Text("Metronome middle")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Metronome middle")
+            Spacer()
+            Text("Metronome bottom")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Metronome bottom")
+        }
+        .frame(height: 1200)
     }
 
     /// A real stack: the pushed route replaces the root while presented,
@@ -318,11 +434,17 @@ private struct ShellStandInView: View {
 private struct ShellTestHarness: View {
     let state: ShellStandInState
     let showsScrollList: Bool
+    var metronomeOversized: Bool = false
 
     var body: some View {
         ToyboxAppShell { destination in
-            ShellStandInView(destination: destination, state: state, showsScrollList: showsScrollList)
-                .toyboxSurface()
+            ShellStandInView(
+                destination: destination,
+                state: state,
+                showsScrollList: showsScrollList,
+                metronomeOversized: metronomeOversized
+            )
+            .toyboxSurface()
         }
     }
 }

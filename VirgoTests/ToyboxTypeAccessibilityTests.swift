@@ -122,16 +122,30 @@ struct ToyboxTypeAccessibilityTests {
         )
     }
 
-    /// HPA-1014 constrained Start-screen proof on a UIKit host (iPad/CI):
+    /// HPA-1014 constrained Start-screen proof on a UIKit host (iPad):
     /// the REAL MainMenuView start branch in a fixed narrow viewport with
     /// genuinely enlarged text must keep hero + eyebrow + tagline + Start
     /// pill + debug clear inside the viewport, in order, without overlap.
-    /// macOS hosts ignore the size override (see above), so this lives on
-    /// the UIKit path and is excluded by `#if canImport(UIKit)` on macOS.
+    ///
+    /// Measurement is an in-process LAYER-GEOMETRY probe, not accessibility:
+    /// SwiftUI vends an EMPTY accessibility tree in-process on iPad
+    /// simulators (measured: hosting view reports 0 AX elements and no
+    /// per-element UIViews — text/pill render as layers), so the previous
+    /// AX walk failed with zero heights and proved nothing. Instead this
+    /// walks the hosted view's layer tree (which works in-process) and
+    /// reads element frames from the scroll content layer's direct
+    /// CGDrawingLayer sublayers, in document order (eyebrow, hero,
+    /// tagline, Start label, clear), plus the pill's 300pt background
+    /// CALayer. FAIL FAST: a missing/short layer probe records an issue —
+    /// an empty tree can never pass by comparing zero heights.
+    /// (The clear button's 44pt target has no background layer — its
+    /// transparent frame carries no layer — so target height stays proven
+    /// by the macOS AX hosted suite; here its text frame containment and
+    /// order are asserted.)
     @MainActor
     @Test("constrained Start screen fits viewport at narrow width with accessibility text")
     func constrainedStartScreenFitsViewportWithAccessibilityText() throws {
-        let narrowLarge = try accessibilityFrames(
+        let narrowLarge = try layerFrames(
             viewport: CGSize(width: 320, height: 832),
             dynamicTypeSize: .large
         )
@@ -152,7 +166,7 @@ struct ToyboxTypeAccessibilityTests {
         // in the ScrollView — taller height keeps the WIDTH constraint
         // (the thing under test) without confounding it with scrolling.
         // Hero scale stays width-bound at both widths either way.
-        let narrowAccessibility = try accessibilityFrames(
+        let narrowAccessibility = try layerFrames(
             viewport: CGSize(width: 320, height: 1100),
             dynamicTypeSize: .accessibility3
         )
@@ -162,11 +176,11 @@ struct ToyboxTypeAccessibilityTests {
             context: "320pt at accessibility3"
         )
 
-        let wideLarge = try accessibilityFrames(
+        let wideLarge = try layerFrames(
             viewport: CGSize(width: 520, height: 832),
             dynamicTypeSize: .large
         )
-        let wideAccessibility = try accessibilityFrames(
+        let wideAccessibility = try layerFrames(
             viewport: CGSize(width: 520, height: 1100),
             dynamicTypeSize: .accessibility3
         )
@@ -179,30 +193,34 @@ struct ToyboxTypeAccessibilityTests {
         // Genuine enlargement in THIS host (same 520pt width; hero scale
         // is width-bound at both heights): the hero must be taller at
         // accessibility size than at large.
-        func heroHeight(_ frames: [AXFrame]) -> CGFloat {
-            frames.first { $0.identifier == "logoText" }?.frame.height ?? 0
-        }
         #expect(
-            heroHeight(wideAccessibility) > heroHeight(wideLarge),
-            "accessibility hero height \(heroHeight(wideAccessibility))pt must exceed large \(heroHeight(wideLarge))pt"
+            wideAccessibility.hero.height > wideLarge.hero.height,
+            "accessibility hero height \(wideAccessibility.hero.height)pt must exceed large \(wideLarge.hero.height)pt"
         )
         #expect(
-            heroHeight(narrowAccessibility) > heroHeight(narrowLarge),
-            "320pt AX hero \(heroHeight(narrowAccessibility))pt must exceed large \(heroHeight(narrowLarge))pt"
+            narrowAccessibility.hero.height > narrowLarge.hero.height,
+            "320pt hero \(narrowAccessibility.hero.height)pt must exceed large \(narrowLarge.hero.height)pt"
         )
     }
 
-    private struct AXFrame {
-        let identifier: String
-        let label: String
-        let frame: CGRect
+    /// Element frames read from the scroll content layer (top-origin
+    /// content coordinates, y increasing downward as laid out).
+    private struct LayerFrames {
+        let eyebrow: CGRect
+        let hero: CGRect
+        let tagline: CGRect
+        let pill: CGRect
+        let clear: CGRect
     }
 
+    /// Hosts the real MainMenuView at `viewport`, lays out, then reads
+    /// element frames from the layer tree. Throws (fails the test) when
+    /// the probe finds nothing — never returns zero frames to compare.
     @MainActor
-    private func accessibilityFrames(
+    private func layerFrames(
         viewport: CGSize,
         dynamicTypeSize: DynamicTypeSize
-    ) throws -> [AXFrame] {
+    ) throws -> LayerFrames {
         let container = TestContainer.ephemeralContainer()
         let canvas = MainMenuView()
             .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
@@ -212,8 +230,7 @@ struct ToyboxTypeAccessibilityTests {
             .frame(width: viewport.width, height: viewport.height)
         guard let scene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene }).first else {
-            Issue.record("no UIWindowScene in test host")
-            return []
+            throw ProbeError.noWindowScene
         }
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(origin: .zero, size: viewport)
@@ -225,124 +242,123 @@ struct ToyboxTypeAccessibilityTests {
             window.rootViewController = nil
         }
 
-        let deadline = Date().addingTimeInterval(5)
-        var frames = collectAXFrames(in: hostingController.view)
-        while !frames.contains(where: { $0.identifier == "startButton" }), Date() < deadline {
+        // Layout settles asynchronously; poll until the probe finds the
+        // scroll content layer (bounded, never a fixed sleep).
+        let deadline = Date().addingTimeInterval(10)
+        var frames: LayerFrames?
+        while frames == nil, Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
             hostingController.view.layoutIfNeeded()
             window.layoutIfNeeded()
-            frames = collectAXFrames(in: hostingController.view)
+            frames = Self.measureStartLayerFrames(in: hostingController.view)
         }
-        return frames
+        return try #require(
+            frames,
+            "layer probe found no Start-screen drawing layers (empty tree must not pass)"
+        )
     }
 
-    /// Walks BOTH the view hierarchy and explicit accessibility containers.
-    /// SwiftUI exposes some screens only through UIView containers whose
-    /// `accessibilityElements` is empty (elements live on platform
-    /// subviews), so following only `UIAccessibilityElement` children
-    /// reports those screens' elements as missing instead of checking
-    /// their frames. The visited set (object identity) stops
-    /// double-counting anything reached both ways.
-    private func collectAXFrames(in view: UIView) -> [AXFrame] {
-        var results: [AXFrame] = []
-        var visited = Set<ObjectIdentifier>()
+    private enum ProbeError: Error {
+        case noWindowScene
+    }
 
-        func record(identifier: String, label: String, frame: CGRect) {
-            guard !identifier.isEmpty || !label.isEmpty else { return }
-            results.append(
-                AXFrame(
-                    identifier: identifier,
-                    label: label,
-                    frame: frame
-                )
+    /// Finds the scroll content layer — the layer whose DIRECT sublayers
+    /// include the screen's CGDrawingLayers (text renders are drawing
+    /// layers with contents; decorative ring layers carry none) — and
+    /// maps them, in document order, to eyebrow / hero / tagline /
+    /// Start-label / clear, with the pill from its wide background layer.
+    private static func measureStartLayerFrames(in view: UIView) -> LayerFrames? {
+        guard let contentLayer = firstLayer(in: view.layer, where: { layer in
+            (layer.sublayers ?? []).filter { $0.contents != nil }.count >= 5
+        }) else { return nil }
+        let sublayers = contentLayer.sublayers ?? []
+        let drawingIndices = sublayers.indices.filter { sublayers[$0].contents != nil }
+        guard drawingIndices.count >= 5 else { return nil }
+        // Unrotated drawings: frame == layout rect. The hero TEXT drawing
+        // is not usable as the hero frame: its layer is a rotation
+        // bounding box (−3° sticker) whose bounds also overflow the slab
+        // layout (line-box/ink extent), falsely overlapping neighbours
+        // at accessibility sizes (measured at 520pt AX3). The hero's
+        // LAYOUT rect is its slab layer between the eyebrow and hero-text
+        // drawings — SwiftUI paints the slab twice (fill + outline) at
+        // identical geometry plus an offset shadow once, so the repeated
+        // unrotated rect (bounds size at frame center) is the layout.
+        func unrotatedRect(of layer: CALayer) -> CGRect {
+            CGRect(
+                x: layer.frame.midX - layer.bounds.width / 2,
+                y: layer.frame.midY - layer.bounds.height / 2,
+                width: layer.bounds.width,
+                height: layer.bounds.height
             )
         }
-
-        func walkView(_ view: UIView) {
-            guard !view.accessibilityElementsHidden else { return }
-            guard visited.insert(ObjectIdentifier(view)).inserted else { return }
-            if view.isAccessibilityElement
-                || view.accessibilityIdentifier != nil
-                || view.accessibilityLabel != nil {
-                record(
-                    identifier: view.accessibilityIdentifier ?? "",
-                    label: view.accessibilityLabel ?? "",
-                    frame: view.accessibilityFrame
-                )
-            }
-            // Explicit container children, then platform subviews:
-            // SwiftUI hosts use both shapes.
-            for element in view.accessibilityElements ?? [] {
-                walkElement(element)
-            }
-            // SwiftUI hosting views also enumerate a separate automation
-            // tree (XCUITest's source); include it when provided.
-            let automationSelector = NSSelectorFromString("automationElements")
-            if view.responds(to: automationSelector),
-               let automationElements = view.perform(automationSelector)?
-                   .takeUnretainedValue() as? [Any] {
-                for element in automationElements {
-                    walkElement(element)
-                }
-            }
-            for subview in view.subviews {
-                walkView(subview)
-            }
+        let eyebrowIndex = drawingIndices[0]
+        let heroTextIndex = drawingIndices[1]
+        let taglineIndex = drawingIndices[2]
+        let slabCandidates = sublayers[(eyebrowIndex + 1)..<taglineIndex]
+            .filter { $0.contents == nil }
+            .map(unrotatedRect)
+        var slabCounts: [String: (rect: CGRect, count: Int)] = [:]
+        for rect in slabCandidates {
+            let key = "\(rect.origin.x):\(rect.origin.y):\(rect.width):\(rect.height)"
+            slabCounts[key, default: (rect, 0)].count += 1
         }
+        let hero = slabCounts.values.max { $0.count < $1.count }?.rect
+            ?? unrotatedRect(of: sublayers[heroTextIndex])
+        let tagline = sublayers[taglineIndex].frame
+        // Pill: the 300pt-minimum background layer (>=290 wide, >=80 tall)
+        // below the tagline; its shadow sibling shares the size — the
+        // resting pill sits lower (larger minY) than its offset shadow.
+        guard let pill = sublayers
+            .filter({ $0.frame.width >= 290 && $0.frame.height >= 80 && $0.frame.minY > tagline.minY })
+            .max(by: { $0.frame.minY < $1.frame.minY })?.frame else { return nil }
+        return LayerFrames(
+            eyebrow: sublayers[eyebrowIndex].frame,
+            hero: hero,
+            tagline: tagline,
+            pill: pill,
+            clear: sublayers[drawingIndices[4]].frame
+        )
+    }
 
-        func walkElement(_ element: Any) {
-            if let view = element as? UIView {
-                walkView(view)
-                return
-            }
-            guard let axElement = element as? UIAccessibilityElement else { return }
-            guard visited.insert(ObjectIdentifier(element as AnyObject)).inserted else {
-                return
-            }
-            record(
-                identifier: axElement.accessibilityIdentifier ?? "",
-                label: axElement.accessibilityLabel ?? "",
-                frame: axElement.accessibilityFrame
-            )
-            for child in axElement.accessibilityElements ?? [] {
-                walkElement(child)
-            }
+    /// Breadth-first layer search (parents before children).
+    private static func firstLayer(in layer: CALayer, where matches: (CALayer) -> Bool) -> CALayer? {
+        var queue = [layer]
+        var head = 0
+        while head < queue.count {
+            let current = queue[head]
+            head += 1
+            if matches(current) { return current }
+            queue.append(contentsOf: current.sublayers ?? [])
         }
-
-        walkView(view)
-        return results
+        return nil
     }
 
     @MainActor
     private func assertStartScreenFits(
-        _ frames: [AXFrame],
+        _ frames: LayerFrames,
         viewport: CGSize,
         context: String
     ) {
-        func frame(identifier: String) -> CGRect? {
-            frames.first { $0.identifier == identifier }?.frame
-        }
-        func frame(labelContaining needle: String) -> CGRect? {
-            frames.first { $0.label.contains(needle) }?.frame
-        }
-        guard let eyebrow = frame(identifier: "eyebrowText"),
-              let hero = frame(identifier: "logoText"),
-              let tagline = frame(identifier: "subtitleText"),
-              let pill = frame(identifier: "startButton"),
-              let clear = frame(labelContaining: "Clear database (debug)") else {
-            let dump = frames.map { "\($0.identifier)|\($0.label)|\($0.frame)" }
-            Issue.record("\(context): start-screen elements missing; got \(dump)")
-            return
+        // Fail fast on any degenerate (empty) measurement.
+        for (name, rect) in [
+            ("eyebrow", frames.eyebrow), ("hero", frames.hero),
+            ("tagline", frames.tagline), ("pill", frames.pill), ("clear", frames.clear)
+        ] {
+            #expect(
+                rect.width > 0 && rect.height > 0,
+                "\(context): \(name) measured empty (\(rect)) — probe failure"
+            )
         }
 
-        // Viewport containment (1pt tolerance): frames inside 0,0,viewport.
+        // Viewport containment (1pt tolerance): frames inside 0,0,viewport
+        // in scroll-content coordinates.
         let bounds = CGRect(origin: .zero, size: viewport)
         for (name, elementFrame) in [
-            ("eyebrow", eyebrow),
-            ("hero", hero),
-            ("tagline", tagline),
-            ("pill", pill),
-            ("clear", clear)
+            ("eyebrow", frames.eyebrow),
+            ("hero", frames.hero),
+            ("tagline", frames.tagline),
+            ("pill", frames.pill),
+            ("clear", frames.clear)
         ] {
             #expect(
                 bounds.contains(elementFrame),
@@ -350,8 +366,9 @@ struct ToyboxTypeAccessibilityTests {
             )
         }
 
-        // Order + no overlap (AX frames are top-left origin on iOS).
-        let ordered = [eyebrow, hero, tagline, pill, clear]
+        // Order + no overlap (content coordinates are top-origin:
+        // each element ends (maxY) at or above the next one's start).
+        let ordered = [frames.eyebrow, frames.hero, frames.tagline, frames.pill, frames.clear]
         for index in ordered.indices.dropFirst() {
             let previous = ordered[index - 1]
             let current = ordered[index]
@@ -361,12 +378,8 @@ struct ToyboxTypeAccessibilityTests {
             )
         }
         #expect(
-            pill.width <= viewport.width && pill.width >= 290,
-            "\(context): Start pill must fit at 300pt inside the column; got \(pill.width)pt"
-        )
-        #expect(
-            clear.height >= 44,
-            "\(context): debug clear must keep its 44pt reachable target; got \(clear.height)pt"
+            frames.pill.width <= viewport.width && frames.pill.width >= 290,
+            "\(context): Start pill must fit at 300pt inside the column; got \(frames.pill.width)pt"
         )
     }
 #endif
