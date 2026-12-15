@@ -146,6 +146,39 @@ struct ToyboxSongPiecesTests {
         }
     }
 
+    @MainActor
+    @Test("preview button keeps label and exposes BPM value in every preview state")
+    func previewButtonExposesBPMValue() throws {
+        let viewport = CGSize(width: 200, height: 200)
+        // The ring and badge are accessibility-hidden, so the button value is
+        // the only place the BPM survives — in idle, playing and disabled.
+        for state in [ToyboxPreviewState.idle, .playing, .disabled] {
+            let canvas = ToyboxDrumRing(
+                bpm: 140,
+                tint: .tomato,
+                preview: ToyboxPreviewAction(
+                    state: state,
+                    accessibilityLabel: "Preview of Thunder Beat",
+                    action: {}
+                )
+            )
+            .frame(width: viewport.width, height: viewport.height)
+            let node = try #require(
+                hostedAccessibilityNode(
+                    of: canvas,
+                    viewport: viewport,
+                    targetLabel: "Preview of Thunder Beat"
+                ),
+                "no preview button in \(state) state"
+            )
+            #expect(node.label == "Preview of Thunder Beat")
+            #expect(
+                node.value == "140 BPM",
+                "preview button in \(state) must expose BPM; got \(node.value ?? "nil")"
+            )
+        }
+    }
+
     // MARK: - Hosted hit regions (real NSApp.sendEvent dispatch)
 
     /// Mutable hit log shared with component action closures.

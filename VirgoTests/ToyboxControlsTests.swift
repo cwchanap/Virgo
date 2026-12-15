@@ -187,6 +187,12 @@ struct ToyboxControlsTests {
         // Default grid (step nil) is a tenth of the range: also 10 each way.
         walk(0.0...1.0, step: nil, direction: 1, expectedEnd: 1.0, expectedSteps: 10)
         walk(0.0...1.0, step: nil, direction: -1, expectedEnd: 0.0, expectedSteps: 10)
+        // Grid points mathematically at the upper bound must land on it
+        // exactly: 3 * 0.3 and 10 * 0.09 both round a hair below 0.9, which
+        // spoken text already reports as "0.9" — one extra increment would
+        // otherwise be needed to reach the bound.
+        walk(0.0...0.9, step: 0.3, direction: 1, expectedEnd: 0.9, expectedSteps: 3)
+        walk(0.0...0.9, step: nil, direction: 1, expectedEnd: 0.9, expectedSteps: 10)
     }
 
     @Test("keyboard mapping: left/down decrement, right/up increment, others ignored")
