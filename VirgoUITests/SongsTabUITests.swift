@@ -60,42 +60,71 @@ final class SongsTabUITests: XCTestCase {
         }
     }
 
-    /// First element of `query` that is currently hittable, polling
-    /// until `timeout`. `firstMatch` is not enough on macOS: after the
-    /// grid is swiped up, the AX-first card's footer buttons can sit
-    /// clipped above the ScrollView viewport, so a tap on them
-    /// synthesizes at clipped coordinates and never activates the
-    /// button (round-2 artifact: Play/Delete frames at y≈273-301 vs
-    /// viewport y383-505, click synthesized at (100.2, 296.8) into the
-    /// header area). A hittable footer button is the one a tap reaches.
+    /// Screen frame of the visible (hittable) ScrollView — the grid /
+    /// list viewport. Retained hidden destinations' scroll views are
+    /// not hittable, so the first hittable one is the active viewport.
     @MainActor
-    private func firstHittable(_ query: XCUIElementQuery, timeout: TimeInterval) -> XCUIElement? {
+    private func gridViewportFrame() -> CGRect? {
+        for index in 0..<app.scrollViews.count {
+            let scrollView = app.scrollViews.element(boundBy: index)
+            if scrollView.isHittable { return scrollView.frame }
+        }
+        return nil
+    }
+
+    /// First element of `query` whose CENTER lies inside the viewport
+    /// frame, polling until `timeout`. `isHittable` alone is not
+    /// enough on macOS: it only checks window bounds, so a footer
+    /// button clipped just below the ScrollView fold (frame y507-535
+    /// vs viewport y383-505, round-3 artifact) still reports hittable
+    /// and a center tap lands on the shell background under the
+    /// viewport. Center-in-viewport is the condition a tap can reach.
+    @MainActor
+    private func firstVisibleInViewport(
+        _ query: XCUIElementQuery,
+        timeout: TimeInterval
+    ) -> XCUIElement? {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
-            for index in 0..<query.count {
-                let element = query.element(boundBy: index)
-                if element.isHittable { return element }
+            if let viewport = gridViewportFrame() {
+                for index in 0..<query.count {
+                    let element = query.element(boundBy: index)
+                    let frame = element.frame
+                    guard !frame.isEmpty else { continue }
+                    let center = CGPoint(x: frame.midX, y: frame.midY)
+                    if viewport.contains(center) { return element }
+                }
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         } while Date() < deadline
         return nil
     }
 
-    /// Finds a hittable footer button labeled `label`, swiping the
-    /// grid up between polls when every match starts clipped outside
-    /// the viewport fold. Swipes start on the hittable ScrollView
-    /// itself (inside the viewport), falling back to the card swipe.
+    /// Swipes the grid up from inside the viewport (the hittable
+    /// ScrollView itself), falling back to the card-open-button swipe.
+    @MainActor
+    private func swipeGridUpFromViewport() {
+        for index in 0..<app.scrollViews.count {
+            let scrollView = app.scrollViews.element(boundBy: index)
+            if scrollView.isHittable {
+                scrollView.swipeUp()
+                return
+            }
+        }
+        scrollDownloadedGridUpIfPresent()
+    }
+
+    /// Finds a footer button labeled `label` whose center is inside
+    /// the grid viewport, swiping up between polls when every match
+    /// starts clipped outside the fold (above after an overshooting
+    /// swipe, or below at scroll offset 0). Bounded: 3 swipes.
     @MainActor
     private func hittableFooterButton(label: String) -> XCUIElement? {
         let query = app.buttons.matching(NSPredicate(format: "label == %@", label))
-        if let button = firstHittable(query, timeout: 2) { return button }
-        for pollTimeout in [3.0, 5.0] {
-            if let scrollView = firstHittable(app.scrollViews, timeout: 2) {
-                scrollView.swipeUp()
-            } else {
-                scrollDownloadedGridUpIfPresent()
-            }
-            if let button = firstHittable(query, timeout: pollTimeout) { return button }
+        if let button = firstVisibleInViewport(query, timeout: 2) { return button }
+        for _ in 0..<3 {
+            swipeGridUpFromViewport()
+            if let button = firstVisibleInViewport(query, timeout: 3) { return button }
         }
         return nil
     }
@@ -235,11 +264,8 @@ final class SongsTabUITests: XCTestCase {
             }
             XCTAssertTrue(pauseButton.waitForExistence(timeout: 30))
 
-            // Test pause functionality (same hittable-button rule).
-            guard let hittablePause = firstHittable(
-                app.buttons.matching(NSPredicate(format: "label == %@", "Pause")),
-                timeout: 5
-            ) else {
+            // Test pause functionality (same viewport-button rule).
+            guard let hittablePause = hittableFooterButton(label: "Pause") else {
                 XCTFail("Expected a hittable Pause button after playback started")
                 return
             }
