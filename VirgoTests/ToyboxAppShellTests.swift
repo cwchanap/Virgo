@@ -139,6 +139,9 @@ struct ToyboxAppShellTests {
     }
 
     @MainActor
+    // NOTE: macOS @ScaledMetric ignores the dynamicTypeSize override in
+    // test hosts (Task 1 finding), so this case exercises the env path
+    // only — genuine AX3 growth is verified on iOS/CI, not claimed here.
     @Test("hosted shell: final row clears the dock card at accessibility text size in a short window")
     func hostedFinalRowClearsDockCardAtLargeText() throws {
         let state = ShellStandInState()
@@ -171,6 +174,42 @@ struct ToyboxAppShellTests {
 
         Self.pressDock(on: session, .songs, context: "switch back to Songs")
         #expect(state.songsFieldFocused == false, "returning must not refocus the previously focused field")
+    }
+
+    @MainActor
+    @Test("hosted shell: dock switch does not resign focus in an unrelated window")
+    func hostedSwitchLeavesUnrelatedWindowResponderAlone() {
+        let state = ShellStandInState()
+        let session = HostedAccessibilitySession(
+            of: ShellTestHarness(state: state, showsScrollList: false),
+            viewport: CGSize(width: 1280, height: 832)
+        )
+        defer { session.close() }
+
+        // Unrelated borderless window holding its own first responder —
+        // the shell must not reach into it when switching destinations.
+        let unrelatedField = NSTextField(frame: NSRect(x: 0, y: 0, width: 160, height: 28))
+        let unrelatedWindow = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 60),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        unrelatedWindow.contentView = unrelatedField
+        unrelatedWindow.orderBack(nil)
+        defer { unrelatedWindow.orderOut(nil) }
+        #expect(unrelatedWindow.makeFirstResponder(unrelatedField), "unrelated field could not take focus")
+        // AppKit installs the field editor (NSTextView) as first responder
+        // for a focused text field — capture whoever holds it, not the field.
+        let responderBefore = unrelatedWindow.firstResponder
+        #expect(responderBefore !== unrelatedWindow, "precondition: unrelated window holds no responder")
+
+        Self.pressDock(on: session, .metronome, context: "switch with unrelated window focused")
+        _ = session.labels()
+        #expect(
+            unrelatedWindow.firstResponder === responderBefore,
+            "dock switch resigned a responder in an unrelated window"
+        )
     }
 #endif
 }
@@ -261,7 +300,11 @@ private struct ShellStandInView: View {
     }
 
     private var scrollRows: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // Lazy: only rows near the visible rect are realized (and vended
+        // to AX), so "Song row 40" appearing in frames proves it became
+        // visible after scrolling — with an eager VStack every row is
+        // vended regardless of scroll position and proves nothing.
+        LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(1...40, id: \.self) { index in
                 Text("Song row \(index)")
                     .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
@@ -339,23 +382,44 @@ private extension ToyboxAppShellTests {
         #expect(push.found && push.accepted, "Push detail press failed")
     }
 
-    /// Scrolls the Songs list fully to the bottom, then asserts the
-    /// SCROLL VIEWPORT ends at or above the dock CARD's top edge — the
-    /// reserved-inset boundary (the final row can only be fully visible
-    /// above the card if the viewport itself clears it). AX frames for
-    /// scroll CONTENT children vend stale/unsettled coordinates in this
-    /// host (observed y≈98728), so the viewport frame — not a row frame —
-    /// is the reliable probe. Frame origin (top- vs bottom-origin screen
-    /// coords) varies by walk, so calibrate it per walk from the known-
-    /// top "Songs content" marker before comparing.
+    /// Proves final-row clearance at the bottom after settling, requiring
+    /// ALL of: (1) a valid settled bottom position — offset changed from
+    /// the top and is stable across two reads after stepwise scrolling
+    /// (manual clip scrolls don't clamp in this host, so settle by
+    /// stepping + pumping instead of trusting one jump); (2) the final
+    /// row is actually VISIBLE — it must be absent from AX frames at the
+    /// top (LazyVStack realizes only near-viewport rows) and present
+    /// after scrolling to the bottom; (3) geometry — the scroll viewport
+    /// AND the final row's frame both end at/above the dock CARD's top
+    /// edge. Frame origin (top- vs bottom-origin screen coords) varies
+    /// by walk, so calibrate it per walk from the known-top "Songs
+    /// content" marker before comparing.
     @MainActor
     static func assertFinalRowClearsDockCard(
         on session: HostedAccessibilitySession,
         context: String
     ) throws {
         _ = session.labels()
-        _ = session.scrollTo(y: 100_000)
-        _ = session.labels()
+        let topOffset = session.scrollOffset() ?? 0
+        let atTop = session.frames()
+        #expect(
+            !atTop.contains { $0.label == "Song row 40" },
+            "\(context): final row realized at top — visibility probe would prove nothing"
+        )
+
+        let (settled, settledAgain) = Self.scrollSongsToBottom(on: session)
+        #expect(
+            (settled ?? 0) > topOffset + 100,
+            "\(context): scroll never left the top (top=\(topOffset), settled=\(String(describing: settled)))"
+        )
+        #expect(
+            settled != nil && settled == settledAgain,
+            """
+            \(context): bottom position never settled \
+            (\(String(describing: settled)) vs \(String(describing: settledAgain)))
+            """
+        )
+
         let frames = session.frames()
         let card = try #require(
             frames.first { $0.identifier == "dockCard" },
@@ -369,17 +433,37 @@ private extension ToyboxAppShellTests {
             frames.first { $0.label == "Songs content" },
             "\(context): Songs content marker missing: \(frames.map(\.label))"
         )
-        let bottomOrigin = topMarker.frame.minY > card.frame.minY
-        let clears = bottomOrigin
-            ? viewport.frame.minY >= card.frame.maxY
-            : viewport.frame.maxY <= card.frame.minY
-        #expect(
-            clears,
-            """
-            \(context): scroll viewport \(viewport.frame) overlaps dock card \
-            \(card.frame) (bottomOrigin=\(bottomOrigin))
-            """
+        let finalRow = try #require(
+            frames.first { $0.label == "Song row 40" },
+            "\(context): final row not realized/visible at bottom: \(frames.map(\.label))"
         )
+        let bottomOrigin = topMarker.frame.minY > card.frame.minY
+        func clearsCard(_ frame: CGRect) -> Bool {
+            bottomOrigin ? frame.minY >= card.frame.maxY : frame.maxY <= card.frame.minY
+        }
+        #expect(
+            clearsCard(viewport.frame),
+            "\(context): scroll viewport \(viewport.frame) overlaps dock card \(card.frame)"
+        )
+        #expect(
+            clearsCard(finalRow.frame),
+            "\(context): final row \(finalRow.frame) overlaps dock card \(card.frame)"
+        )
+    }
+
+    /// Stepwise scroll to the bottom with a settle pump per step (manual
+    /// clip scrolls don't clamp); returns two post-settle offset reads.
+    @MainActor
+    static func scrollSongsToBottom(
+        on session: HostedAccessibilitySession
+    ) -> (settled: CGFloat?, settledAgain: CGFloat?) {
+        for target in [400, 800, 1200, 1600] as [CGFloat] {
+            _ = session.scrollTo(y: target)
+            _ = session.labels()
+        }
+        let settled = session.scrollOffset()
+        _ = session.labels()
+        return (settled: settled, settledAgain: session.scrollOffset())
     }
 
     /// Pumps the live host (via label walks) until the stand-in's recorded

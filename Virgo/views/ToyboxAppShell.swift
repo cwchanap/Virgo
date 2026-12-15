@@ -56,6 +56,10 @@ struct ToyboxAppShell<Content: View>: View {
 
     @State private var selection: AppDestination = .songs
     @State private var visited: Set<AppDestination> = [.songs]
+    /// Weak box for the window actually hosting this shell — resolved by
+    /// `HostingWindowCapture` so focus resignation touches ONLY that
+    /// window, never unrelated app windows/sheets.
+    @State private var hostingWindowBox = HostingWindowBox()
 
     var body: some View {
         ZStack {
@@ -78,6 +82,10 @@ struct ToyboxAppShell<Content: View>: View {
         // stay independently queryable.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("appTabShell")
+        .background {
+            HostingWindowCapture(box: hostingWindowBox)
+                .frame(width: 0, height: 0)
+        }
     }
 
     private func select(_ destination: AppDestination) {
@@ -91,25 +99,75 @@ struct ToyboxAppShell<Content: View>: View {
     /// kept-mounted modifier): a parent container's focus binding cannot
     /// clear a binding owned by a descendant text field or capture
     /// control, and merely disabling the hidden slot must not be relied
-    /// on to do it. Resigning the key window's first responder collapses
-    /// SwiftUI focus for whichever descendant actually holds it, without
-    /// any child cooperation. Called only on a real selection change —
+    /// on to do it. Resigning the SHELL WINDOW's first responder
+    /// collapses SwiftUI focus for whichever descendant actually holds
+    /// it, without child cooperation — and ONLY that window: unrelated
+    /// windows/sheets keep their responders untouched. The hosting
+    /// window is resolved by `HostingWindowCapture` (not assumed to be
+    /// the key window, which a Cmd-shortcut switch or a non-key hosted
+    /// window would violate). Called only on a real selection change —
     /// reselect returns above and never touches focus.
     private func resignStaleFocus() {
         #if os(macOS)
-        // The shell's window need not be the key window when a shortcut
-        // (Cmd-2…) drives the switch, so resign in whichever window
-        // actually holds a first responder instead of assuming key status.
-        for window in NSApp.windows where window.firstResponder !== window {
-            window.makeFirstResponder(nil)
-        }
+        guard let window = hostingWindowBox.window,
+              window.firstResponder !== window else { return }
+        window.makeFirstResponder(nil)
         #elseif canImport(UIKit)
-        UIApplication.shared.sendAction(
-            #selector(UIResponder.resignFirstResponder),
-            to: nil,
-            from: nil,
-            for: nil
-        )
+        hostingWindowBox.window?.endEditing(true)
         #endif
     }
 }
+
+// MARK: - Hosting-window capture (focus-resign scope)
+
+#if os(macOS)
+private final class HostingWindowBox {
+    weak var window: NSWindow?
+}
+
+private final class HostingWindowCaptureView: NSView {
+    weak var box: HostingWindowBox?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        box?.window = window
+    }
+}
+
+private struct HostingWindowCapture: NSViewRepresentable {
+    let box: HostingWindowBox
+
+    func makeNSView(context: Context) -> HostingWindowCaptureView {
+        let view = HostingWindowCaptureView()
+        view.box = box
+        return view
+    }
+
+    func updateNSView(_ nsView: HostingWindowCaptureView, context: Context) {}
+}
+#elseif canImport(UIKit)
+private final class HostingWindowBox {
+    weak var window: UIWindow?
+}
+
+private final class HostingWindowCaptureView: UIView {
+    weak var box: HostingWindowBox?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        box?.window = window
+    }
+}
+
+private struct HostingWindowCapture: UIViewRepresentable {
+    let box: HostingWindowBox
+
+    func makeUIView(context: Context) -> HostingWindowCaptureView {
+        let view = HostingWindowCaptureView()
+        view.box = box
+        return view
+    }
+
+    func updateUIView(_ uiView: HostingWindowCaptureView, context: Context) {}
+}
+#endif
