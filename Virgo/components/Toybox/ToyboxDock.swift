@@ -1,0 +1,100 @@
+// Virgo/components/Toybox/ToyboxDock.swift
+import SwiftUI
+
+/// The floating dock card from the HPA-1014 shell boards: one row of four
+/// destination buttons in a 36-radius slab (3pt inset outline, 5pt inner
+/// breathing — 8 total from the edge — 6pt hard shadow, 4pt gaps). Follows
+/// `ToyboxSegmentedControl`'s grouping: `.contain` shell, `.isSelected`
+/// trait on the active button, full spoken label always exposed even when
+/// the visible label is dropped in the narrow icon-only row. Selection is
+/// shell-owned; this view only reports presses through `onSelect`.
+struct ToyboxDock: View {
+    let selection: AppDestination
+    let onSelect: (AppDestination) -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            labeledRow(theme: ToyboxTheme.resolve(colorScheme))
+            iconRow(theme: ToyboxTheme.resolve(colorScheme))
+        }
+        .padding(ToyboxMetrics.dockPadding)
+        .toyboxSlab(
+            fill: ToyboxTheme.resolve(colorScheme).card,
+            outlineColor: ToyboxTheme.resolve(colorScheme).outline,
+            outlineWidth: ToyboxMetrics.outlineWidth,
+            cornerRadius: ToyboxMetrics.dockCornerRadius,
+            shadowOffset: ToyboxMetrics.cardShadow
+        )
+    }
+
+    private func labeledRow(theme: ToyboxTheme) -> some View {
+        HStack(spacing: ToyboxMetrics.dockGap) {
+            ForEach(AppDestination.allCases) { destination in
+                dockButton(destination, theme: theme) {
+                    HStack(spacing: ToyboxMetrics.dockIconLabelGap) {
+                        symbol(destination)
+                        Text(destination.title)
+                            .font(ToyboxType.button)
+                    }
+                    .padding(.horizontal, ToyboxMetrics.dockLabelHorizontalPadding)
+                    .frame(minHeight: ToyboxMetrics.dockButtonHeight)
+                }
+            }
+        }
+    }
+
+    private func iconRow(theme: ToyboxTheme) -> some View {
+        HStack(spacing: ToyboxMetrics.dockGap) {
+            ForEach(AppDestination.allCases) { destination in
+                dockButton(destination, theme: theme) {
+                    symbol(destination)
+                        .frame(width: ToyboxMetrics.dockIconButtonWidth, height: ToyboxMetrics.dockButtonHeight)
+                }
+            }
+        }
+    }
+
+    private func symbol(_ destination: AppDestination) -> some View {
+        Image(systemName: destination.systemImage)
+            .font(ToyboxType.rubik(ToyboxMetrics.dockIconSize, weight: .extraBold))
+            .accessibilityHidden(true)
+    }
+
+    private func dockButton(
+        _ destination: AppDestination,
+        theme: ToyboxTheme,
+        @ViewBuilder label: () -> some View
+    ) -> some View {
+        let isSelected = destination == selection
+        return Button {
+            onSelect(destination)
+        } label: {
+            label()
+                .foregroundStyle(isSelected ? theme.selectedText : theme.ink)
+                .background {
+                    if isSelected {
+                        RoundedRectangle(
+                            cornerRadius: ToyboxMetrics.dockButtonRadius,
+                            style: .circular
+                        )
+                        .fill(theme.selectedFill)
+                    }
+                }
+                .contentShape(
+                    RoundedRectangle(cornerRadius: ToyboxMetrics.dockButtonRadius, style: .circular)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(destination.accessibilityIdentifier)
+        .accessibilityLabel(destination.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        #if os(macOS)
+            .keyboardShortcut(
+                KeyEquivalent(Character(String(destination.shortcutDigit))),
+                modifiers: .command
+            )
+        #endif
+    }
+}

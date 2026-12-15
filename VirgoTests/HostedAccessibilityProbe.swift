@@ -205,6 +205,24 @@ final class HostedAccessibilitySession {
         return firstHostedScrollView(in: hostingView)?.contentView.bounds.origin.y
     }
 
+    /// Live walks collecting labeled/identified element frames until the
+    /// frame set survives one full poll unchanged (bounded) — the geometry
+    /// companion to `labels()` for containment/clearance probes on the
+    /// same live host. Frames are top-origin: smaller maxY is higher.
+    func frames() -> [HostedAccessibilityElementFrameInfo] {
+        let deadline = Date().addingTimeInterval(2)
+        var frames = walkElementFrames(roots: [hostingView, window])
+        var previousSignature: [String] = []
+        while Date() < deadline {
+            let signature = frames.map { "\($0.identifier)|\($0.label)|\($0.frame)" }
+            if signature == previousSignature, !signature.isEmpty { break }
+            previousSignature = signature
+            pump()
+            frames = walkElementFrames(roots: [hostingView, window])
+        }
+        return frames
+    }
+
     /// Walks the live accessibility tree until the label set survives one
     /// full poll unchanged (or the bounded deadline passes) — the same
     /// bounded-stability ritual as `hostedAccessibilityLabels(of:viewport:)`.

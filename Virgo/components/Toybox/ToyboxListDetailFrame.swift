@@ -98,10 +98,7 @@ struct ToyboxListDetailFrame<
                         width: mode == .split ? listWidth : proxy.size.width,
                         alignment: .topLeading
                     )
-                    .opacity(mode == .detail ? 0 : 1)
-                    .allowsHitTesting(mode != .detail)
-                    .accessibilityHidden(mode == .detail)
-                    .disabled(mode == .detail)
+                    .toyboxKeptMounted(isHidden: mode == .detail)
 
                 if mode != .list {
                     detailLayer(mode: mode, width: proxy.size.width)

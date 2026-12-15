@@ -63,4 +63,19 @@ enum ToyboxMetrics {
     static let splitBreakpoint: CGFloat = 800
     static let defaultListWidth: CGFloat = 392
     static let defaultColumnSpacing: CGFloat = 26
+
+    // MARK: Dock (HPA-1014 shell reference board)
+
+    static let dockCornerRadius: CGFloat = 36
+    /// 3pt outline + 5pt inner breathing = 8pt from the card edge to a button.
+    static let dockPadding: CGFloat = 8
+    static let dockGap: CGFloat = 4
+    static let dockButtonHeight: CGFloat = 52
+    static let dockButtonRadius: CGFloat = 26
+    static let dockIconButtonWidth: CGFloat = 64
+    static let dockIconSize: CGFloat = 21
+    static let dockIconLabelGap: CGFloat = 10
+    static let dockLabelHorizontalPadding: CGFloat = 20
+    /// Card bottom edge sits this far above the safe-area edge.
+    static let dockBottomOffset: CGFloat = 20
 }
