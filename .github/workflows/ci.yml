@@ -75,6 +75,11 @@ jobs:
         run: swift test --package-path Packages/DrumNotation --enable-code-coverage
 
       - name: Run unit tests
+        # Hang guard (2026-12-15): the full suite stalls indefinitely on some
+        # runners instead of finishing. Timing out surfaces the stall point in
+        # the step log and still uploads the partial xcresult via the
+        # always()-run steps below, so the hanging suite can be identified.
+        timeout-minutes: 60
         run: |
           set -o pipefail
           xcodebuild test \
@@ -356,8 +361,10 @@ jobs:
             CANDIDATES=""
             for app in /Applications/Xcode*.app; do
               [ -d "$app" ] || continue
-              ver="$(DEVELOPER_DIR="$app/Contents/Developer" xcodebuild -version 2>/dev/null | head -1 | awk '{print $2}')"
-              [ -n "$ver" ] || continue
+              # A broken toolchain aborts (e.g. exit 134); without `|| true`
+              # set -e would kill the whole step with that code. Skip it instead.
+              ver="$(DEVELOPER_DIR="$app/Contents/Developer" xcodebuild -version 2>/dev/null | head -1 | awk '{print $2}' || true)"
+              [ -n "$ver" ] || { echo "  skip $app (xcodebuild probe failed)"; continue; }
               CANDIDATES="${CANDIDATES}${ver} ${app}"$'\n'
             done
             CHOSEN_APP=""
