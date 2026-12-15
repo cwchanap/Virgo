@@ -124,6 +124,10 @@ final class GameplayBGMFailureUITests: XCTestCase {
         #if os(macOS)
         pressShortcutAndRequireStillInGameplay(in: app)
         #endif
+        // Race guard: the short chart may have completed during the
+        // checks above — prove playback still active + results absent
+        // before proceeding to the results wait.
+        requirePlayingAndResultsAbsent(in: app)
 
         let doneButton = try requireSessionResultsDoneButton(in: app)
         requireNoShellOrDock(in: app, timeout: 5)

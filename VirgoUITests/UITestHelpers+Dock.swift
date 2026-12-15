@@ -245,6 +245,35 @@ extension XCTestCase {
         return try requireControl(named: "Pause", in: app, timeout: timeout, file: file, line: line)
     }
 
+    /// Race guard after the during-playback absence/shortcut checks: the
+    /// 4-measure chart can COMPLETE while UI checks run on a slow host,
+    /// which would silently turn "during playback" assertions into
+    /// results-state assertions. Rechecks that playback is STILL active
+    /// (Pause label present) AND results are absent (no Done button)
+    /// before the results wait begins — fails fast instead. Done-absence
+    /// is checked second, so a completion landing between the two
+    /// checks is still caught.
+    func requirePlayingAndResultsAbsent(
+        in app: XCUIApplication,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertNotNil(
+            waitForFirstExisting([
+                app.buttons.matching(NSPredicate(format: "label == %@", "Pause")).firstMatch
+            ], timeout: 3),
+            "Playback must still be active after the absence/shortcut checks",
+            file: file,
+            line: line
+        )
+        XCTAssertFalse(
+            app.buttons["Done"].exists,
+            "Session results must not be presented yet — the during-playback checks raced completion",
+            file: file,
+            line: line
+        )
+    }
+
     /// Waits for the session-results sheet's Done button. Deterministic
     /// for the seeded Thunder Beat Easy chart: 4 measures at 140 BPM is
     /// ~7s of playback at 1x, so results presentation follows completion
