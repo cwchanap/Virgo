@@ -15,6 +15,7 @@ struct ToyboxSticker: View {
     private enum Kind: Equatable {
         case virgoRegular
         case virgoCompact
+        case virgoHero
         case celebration(String)
         case bestScore(label: String, value: String)
         case combo(count: Int, isBroken: Bool)
@@ -26,6 +27,8 @@ struct ToyboxSticker: View {
         let cornerRadius: CGFloat
         let shadowOffset: CGFloat
         let rotationDegrees: Double
+        /// Configurable per variant; the hero wordmark uses a heavier 6pt outline.
+        var outlineWidth: CGFloat = ToyboxMetrics.outlineWidth
     }
 
     private let kind: Kind
@@ -36,9 +39,10 @@ struct ToyboxSticker: View {
 
     // MARK: Constructors
 
-    /// Wordmark sticker; `compact` fits narrow headers.
-    static func virgo(compact: Bool = false) -> ToyboxSticker {
-        .init(kind: compact ? .virgoCompact : .virgoRegular)
+    /// Wordmark sticker; `compact` fits narrow headers. `hero` is the oversized
+    /// Start-screen wordmark (156pt, 6pt outline) and takes precedence over `compact`.
+    static func virgo(compact: Bool = false, hero: Bool = false) -> ToyboxSticker {
+        .init(kind: hero ? .virgoHero : (compact ? .virgoCompact : .virgoRegular))
     }
 
     /// e.g. "NEW HIGH SCORE!" — grape slab tilted +3°.
@@ -70,7 +74,7 @@ struct ToyboxSticker: View {
             .frame(minHeight: spec.height)
             .toyboxSlab(
                 fill: Self.fill(of: kind, theme: theme),
-                outlineWidth: ToyboxMetrics.outlineWidth,
+                outlineWidth: spec.outlineWidth,
                 cornerRadius: spec.cornerRadius,
                 shadowOffset: spec.shadowOffset
             )
@@ -90,6 +94,10 @@ struct ToyboxSticker: View {
             Text("VIRGO")
                 .font(ToyboxType.rubik(20, weight: .black))
                 .tracking(0.40)
+        case .virgoHero:
+            Text("VIRGO")
+                .font(ToyboxType.rubik(156, weight: .black))
+                .tracking(3.12)
         case .celebration(let text):
             Text(text)
                 .font(ToyboxType.rubik(22, weight: .black))
@@ -133,6 +141,15 @@ struct ToyboxSticker: View {
                 shadowOffset: ToyboxMetrics.smallShadow,
                 rotationDegrees: -3
             )
+        case .virgoHero:
+            return Spec(
+                height: 200,
+                horizontalPadding: 56,
+                cornerRadius: 52,
+                shadowOffset: 14,
+                rotationDegrees: -3,
+                outlineWidth: 6
+            )
         case .celebration:
             return Spec(
                 height: 56,
@@ -163,7 +180,7 @@ struct ToyboxSticker: View {
 
     private static func fill(of kind: Kind, theme: ToyboxTheme) -> Color {
         switch kind {
-        case .virgoRegular, .virgoCompact, .bestScore:
+        case .virgoRegular, .virgoCompact, .virgoHero, .bestScore:
             return ToyboxCandy.sun.color
         case .celebration, .combo(_, false):
             return theme.progress
@@ -176,14 +193,14 @@ struct ToyboxSticker: View {
         switch kind {
         case .combo(_, true):
             return theme.ink
-        case .virgoRegular, .virgoCompact, .celebration, .bestScore, .combo(_, false):
+        case .virgoRegular, .virgoCompact, .virgoHero, .celebration, .bestScore, .combo(_, false):
             return theme.textOnCandy
         }
     }
 
     private static func accessibilityLabel(of kind: Kind) -> String {
         switch kind {
-        case .virgoRegular, .virgoCompact:
+        case .virgoRegular, .virgoCompact, .virgoHero:
             return "VIRGO"
         case .celebration(let text):
             return text

@@ -41,8 +41,8 @@ final class SongsTabUITests: XCTestCase {
 
     // MARK: - Helper Methods
 
-    /// Waits for the START button to appear and taps it.
-    /// Use this instead of directly calling app.buttons["START"].tap() to avoid flakiness.
+    /// Waits for the Start button to appear and taps it.
+    /// Use this instead of directly calling app.buttons["Start"].tap() to avoid flakiness.
     @MainActor
     private func tapStartButton() throws {
         try openSongsView(in: app)
@@ -52,7 +52,7 @@ final class SongsTabUITests: XCTestCase {
     
     @MainActor
     func testSongsTabNavigation() throws {
-        // Wait for START button to appear before tapping to avoid flakiness
+        // Wait for Start button to appear before tapping to avoid flakiness
         try tapStartButton()
 
         // Navigate to Songs tab via Content View (which shows SongsTabView)

@@ -13,25 +13,37 @@ struct ToyboxInkPillButtonStyle: ButtonStyle {
     /// Matches the mockup confirm width (140pt) while still expanding for
     /// longer localized labels; clamped to the 44pt touch target.
     var minWidth: CGFloat = ToyboxMetrics.minTouchTarget
+    /// Default matches today's pill (48pt); the Start hero pill overrides to 84pt.
+    /// Clamped up to the 44pt touch target by `resolvedMinHeight`.
+    var minHeight: CGFloat = ToyboxMetrics.pillHeight
+    /// Hard shadow the press consumes; default matches today's pill (4pt).
+    var shadowOffset: CGFloat = ToyboxMetrics.smallShadow
     /// Forces the pressed appearance without a real press (gallery/tests only).
     var previewPressed: Bool = false
+
+    var resolvedMinHeight: CGFloat {
+        max(minHeight, ToyboxMetrics.minTouchTarget)
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         let theme = ToyboxTheme.resolve(colorScheme)
         let pressed = (configuration.isPressed && isEnabled) || previewPressed
+        let resolvedHeight = resolvedMinHeight
         return configuration.label
             .font(ToyboxType.button)
             .foregroundStyle(theme.selectedText)
             .padding(.horizontal, 20)
             // minWidth guarantees a >= 44x44 actionable area even for an
             // iconless one-glyph label.
-            .frame(minWidth: max(minWidth, ToyboxMetrics.minTouchTarget), minHeight: ToyboxMetrics.pillHeight)
+            .frame(minWidth: max(minWidth, ToyboxMetrics.minTouchTarget), minHeight: resolvedHeight)
             .toyboxSlab(
                 fill: theme.selectedFill,
                 outlineColor: theme.outline,
                 outlineWidth: ToyboxMetrics.outlineWidth,
-                cornerRadius: ToyboxMetrics.pillRadius,
-                shadowOffset: isEnabled ? ToyboxMetrics.smallShadow : ToyboxMetrics.noShadow,
+                // Half the resolved height: 24pt at the 48pt default (unchanged),
+                // 42pt for the 84pt Start pill.
+                cornerRadius: resolvedHeight / 2,
+                shadowOffset: isEnabled ? shadowOffset : ToyboxMetrics.noShadow,
                 isPressed: pressed
             )
             .opacity(isEnabled ? 1 : 0.45)
@@ -43,6 +55,8 @@ struct ToyboxInkPillButton: View {
     private let title: String
     private let systemImage: String?
     private let minWidth: CGFloat
+    private let minHeight: CGFloat
+    private let shadowOffset: CGFloat
     private let previewPressed: Bool
     private let action: () -> Void
 
@@ -50,12 +64,16 @@ struct ToyboxInkPillButton: View {
         _ title: String,
         systemImage: String? = nil,
         minWidth: CGFloat = ToyboxMetrics.minTouchTarget,
+        minHeight: CGFloat = ToyboxMetrics.pillHeight,
+        shadowOffset: CGFloat = ToyboxMetrics.smallShadow,
         previewPressed: Bool = false,
         action: @escaping () -> Void
     ) {
         self.title = title
         self.systemImage = systemImage
         self.minWidth = minWidth
+        self.minHeight = minHeight
+        self.shadowOffset = shadowOffset
         self.previewPressed = previewPressed
         self.action = action
     }
@@ -64,7 +82,14 @@ struct ToyboxInkPillButton: View {
         Button(action: action) {
             ToyboxIconLabel(title: title, systemImage: systemImage, spacing: 8)
         }
-        .buttonStyle(ToyboxInkPillButtonStyle(minWidth: minWidth, previewPressed: previewPressed))
+        .buttonStyle(
+            ToyboxInkPillButtonStyle(
+                minWidth: minWidth,
+                minHeight: minHeight,
+                shadowOffset: shadowOffset,
+                previewPressed: previewPressed
+            )
+        )
     }
 }
 

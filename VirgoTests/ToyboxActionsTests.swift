@@ -17,6 +17,22 @@ struct ToyboxActionsTests {
         #expect(ToyboxOutlineButtonStyle(minHeight: 20).resolvedMinHeight >= ToyboxMetrics.minTouchTarget)
     }
 
+    @Test("ink pill defaults match today's pill; custom height/shadow override and clamp")
+    func inkPillGeometryDefaultsAndOverrides() {
+        // Default-vs-hero: untouched defaults render the existing 48pt/4pt pill.
+        #expect(ToyboxInkPillButtonStyle().resolvedMinHeight == ToyboxMetrics.pillHeight)
+        #expect(ToyboxInkPillButtonStyle().shadowOffset == ToyboxMetrics.smallShadow)
+        #expect(ToyboxInkPillButtonStyle(minHeight: 20).resolvedMinHeight >= ToyboxMetrics.minTouchTarget)
+        // Start hero pill overrides.
+        let hero = ToyboxInkPillButtonStyle(
+            minWidth: 300,
+            minHeight: 84,
+            shadowOffset: ToyboxMetrics.confirmShadow
+        )
+        #expect(hero.resolvedMinHeight == 84)
+        #expect(hero.shadowOffset == ToyboxMetrics.confirmShadow)
+    }
+
 #if os(macOS)
     // MARK: - Hosted press/disabled matrix (RenderRasterProbe is AppKit-backed)
 
@@ -125,6 +141,52 @@ struct ToyboxActionsTests {
                     .disabled(disabled)
             )
         }
+    }
+
+    @MainActor
+    @Test("hero ink pill lays out at 300x84 and pressed/disabled differ from resting")
+    func heroInkPillGeometryAndStates() throws {
+        func heroPill(pressed: Bool, disabled: Bool) -> some View {
+            ToyboxInkPillButton(
+                "Start",
+                systemImage: "play.fill",
+                minWidth: 300,
+                minHeight: 84,
+                shadowOffset: ToyboxMetrics.confirmShadow,
+                previewPressed: pressed
+            ) {}
+            .disabled(disabled)
+        }
+
+        // Layout: the 300×84 hero geometry, not the 48pt default pill.
+        let host = NSHostingView(rootView: AnyView(heroPill(pressed: false, disabled: false)))
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize.width >= 300, "hero pill laid out at \(host.fittingSize.width)pt wide")
+        #expect(host.fittingSize.height >= 84, "hero pill laid out at \(host.fittingSize.height)pt high")
+
+        let size = CGSize(width: 360, height: 140)
+        func canvas(pressed: Bool, disabled: Bool) -> some View {
+            heroPill(pressed: pressed, disabled: disabled)
+                .frame(width: size.width, height: size.height)
+                .toyboxSurface()
+        }
+        let resting = try rasterizeHostedView(
+            canvas(pressed: false, disabled: false), size: size, colorScheme: .light
+        )
+        let pressed = try rasterizeHostedView(
+            canvas(pressed: true, disabled: false), size: size, colorScheme: .light
+        )
+        let disabled = try rasterizeHostedView(
+            canvas(pressed: false, disabled: true), size: size, colorScheme: .light
+        )
+        #expect(
+            differingPixelFraction(pressed, resting) > 0.005,
+            "pressed hero pill (8pt shadow consumed) must differ from resting"
+        )
+        #expect(
+            differingPixelFraction(disabled, resting) > 0.005,
+            "disabled hero pill must differ from resting"
+        )
     }
 
     @MainActor

@@ -337,11 +337,45 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
 
             SwiftUITestUtilities.assertView(
                 menu,
-                containsStrings: ["VIRGO", "START"],
+                containsStrings: [
+                    "VIRGO",
+                    "Start",
+                    "DRUM PRACTICE FOR IPAD AND MAC",
+                    "Read the notes. Hit the drums. Get a score."
+                ],
+                excludesStrings: ["START", "Music App"],
                 size: CGSize(width: 1024, height: 768)
             )
         }
     }
+
+#if os(macOS)
+    /// Start is a one-way state transition: a real click at the button's
+    /// board-size center (640, 264 from the bottom at 1280×832) replaces the
+    /// start screen with ContentView — there is no path back to Start.
+    @Test("MainMenuView Start click transitions to ContentView and Start is gone")
+    func testMainMenuStartClickTransitionsToContent() throws {
+        let viewport = CGSize(width: 1280, height: 832)
+        let container = TestContainer.ephemeralContainer()
+        let canvas = MainMenuView()
+            .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
+            .environmentObject(PracticeSettingsService())
+            .modelContainer(container.container)
+            .frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
+
+        try withMountedWindow(of: canvas, viewport: viewport) { window in
+            let contentView = try #require(window.contentView)
+            let before = SwiftUITestUtilities.renderedTexts(from: contentView)
+            #expect(before.contains("Start"), "precondition: Start visible; got \(before)")
+
+            dispatchClick(at: NSPoint(x: 640, y: 264), in: window)
+
+            let after = SwiftUITestUtilities.renderedTexts(from: contentView)
+            #expect(!after.contains("Start"), "Start must be gone after starting; got \(after)")
+            #expect(after.contains("Songs"), "ContentView tab shell must appear; got \(after)")
+        }
+    }
+#endif
 
     // MARK: - Settings views (consolidated from SwiftUIRenderingCoverageTests)
 
