@@ -208,7 +208,7 @@ struct ToyboxDisplayComponentsTests {
         // Default-vs-hero layout: regular height is the 52pt sticker, hero is 200pt.
         let regularHost = NSHostingView(rootView: AnyView(ToyboxSticker.virgo()))
         regularHost.layoutSubtreeIfNeeded()
-        let heroHost = NSHostingView(rootView: AnyView(ToyboxSticker.virgo(hero: true)))
+        let heroHost = NSHostingView(rootView: AnyView(ToyboxSticker.virgoHero()))
         heroHost.layoutSubtreeIfNeeded()
         #expect(heroHost.fittingSize.height >= 200, "hero sticker laid out at \(heroHost.fittingSize.height)pt")
         #expect(
@@ -227,13 +227,13 @@ struct ToyboxDisplayComponentsTests {
             canvas(ToyboxSticker.virgo()), size: size, colorScheme: .light
         )
         let hero = try rasterizeHostedView(
-            canvas(ToyboxSticker.virgo(hero: true)), size: size, colorScheme: .light
+            canvas(ToyboxSticker.virgoHero()), size: size, colorScheme: .light
         )
         #expect(differingPixelFraction(hero, regular) > 0.02, "hero sticker must render differently")
 
         // The hero keeps the same spoken wordmark label as the other variants.
         let dump = hostedAccessibilityLabels(
-            of: ToyboxSticker.virgo(hero: true)
+            of: ToyboxSticker.virgoHero()
                 .padding(24)
                 .frame(width: size.width, height: size.height)
                 .toyboxSurface(),
@@ -242,6 +242,31 @@ struct ToyboxDisplayComponentsTests {
         #expect(
             dump.labels.contains("VIRGO"),
             "hero sticker must expose the VIRGO label; tree exposed: \(dump.nodeKinds)"
+        )
+    }
+
+    @MainActor
+    @Test("hero sticker sizes in layout: fits 320pt-wide split at board scale")
+    func heroStickerLayoutScalesToNarrowWidth() {
+        // Narrow fit: at the 320pt board scale (320/1280 = 0.25) the sticker's
+        // LAYOUT size — not just its drawing — must fit the column. The old
+        // scaleEffect wrapper failed this: fittingSize stayed at the unscaled
+        // ~600×200 layout box. (Dynamic Type growth past the 200pt minimum is
+        // probed on UIKit in ToyboxTypeAccessibilityTests — macOS ScaledMetric
+        // ignores the environment override in test hosts.)
+        let narrowHost = NSHostingView(rootView: AnyView(ToyboxSticker.virgoHero(scale: 0.25)))
+        narrowHost.layoutSubtreeIfNeeded()
+        #expect(
+            narrowHost.fittingSize.width <= 320,
+            "scaled hero must lay out within 320pt; got \(narrowHost.fittingSize.width)pt wide"
+        )
+        #expect(
+            narrowHost.fittingSize.height < 100,
+            "scaled hero height must shrink with layout (200×0.25); got \(narrowHost.fittingSize.height)pt"
+        )
+        #expect(
+            narrowHost.fittingSize.height >= 40,
+            "scaled hero must still be a visible wordmark slab; got \(narrowHost.fittingSize.height)pt"
         )
     }
 

@@ -15,7 +15,7 @@ struct ToyboxSticker: View {
     private enum Kind: Equatable {
         case virgoRegular
         case virgoCompact
-        case virgoHero
+        case virgoHero(scale: CGFloat)
         case celebration(String)
         case bestScore(label: String, value: String)
         case combo(count: Int, isBroken: Bool)
@@ -39,10 +39,20 @@ struct ToyboxSticker: View {
 
     // MARK: Constructors
 
-    /// Wordmark sticker; `compact` fits narrow headers. `hero` is the oversized
-    /// Start-screen wordmark (156pt, 6pt outline) and takes precedence over `compact`.
-    static func virgo(compact: Bool = false, hero: Bool = false) -> ToyboxSticker {
-        .init(kind: hero ? .virgoHero : (compact ? .virgoCompact : .virgoRegular))
+    /// Wordmark sticker; `compact` fits narrow headers.
+    static func virgo(compact: Bool = false) -> ToyboxSticker {
+        .init(kind: compact ? .virgoCompact : .virgoRegular)
+    }
+
+    /// Oversized Start-screen wordmark. `scale` sizes the whole spec in
+    /// LAYOUT (156pt type, 200pt height, 56pt padding, radius 52, 6pt outline,
+    /// 14pt shadow at scale 1) so smaller windows shrink the sticker itself —
+    /// never a drawing-only `scaleEffect`, which would clip or overlap at
+    /// narrow widths and large Dynamic Type sizes. Text still scales with
+    /// Dynamic Type through `ToyboxType`, growing the slab past the minimum
+    /// height instead of clipping.
+    static func virgoHero(scale: CGFloat = 1) -> ToyboxSticker {
+        .init(kind: .virgoHero(scale: scale))
     }
 
     /// e.g. "NEW HIGH SCORE!" — grape slab tilted +3°.
@@ -94,10 +104,10 @@ struct ToyboxSticker: View {
             Text("VIRGO")
                 .font(ToyboxType.rubik(20, weight: .black))
                 .tracking(0.40)
-        case .virgoHero:
+        case .virgoHero(let scale):
             Text("VIRGO")
-                .font(ToyboxType.rubik(156, weight: .black))
-                .tracking(3.12)
+                .font(ToyboxType.rubik(156 * scale, weight: .black))
+                .tracking(3.12 * scale)
         case .celebration(let text):
             Text(text)
                 .font(ToyboxType.rubik(22, weight: .black))
@@ -141,15 +151,8 @@ struct ToyboxSticker: View {
                 shadowOffset: ToyboxMetrics.smallShadow,
                 rotationDegrees: -3
             )
-        case .virgoHero:
-            return Spec(
-                height: 200,
-                horizontalPadding: 56,
-                cornerRadius: 52,
-                shadowOffset: 14,
-                rotationDegrees: -3,
-                outlineWidth: 6
-            )
+        case .virgoHero(let scale):
+            return Self.heroSpec(scale: scale)
         case .celebration:
             return Spec(
                 height: 56,
@@ -176,6 +179,19 @@ struct ToyboxSticker: View {
                 rotationDegrees: isBroken ? 0 : -3
             )
         }
+    }
+
+    /// The hero spec at reference size (200 high, 56 padding, radius 52,
+    /// 14pt shadow, 6pt outline, −3°), uniformly scaled for smaller windows.
+    private static func heroSpec(scale: CGFloat) -> Spec {
+        Spec(
+            height: 200 * scale,
+            horizontalPadding: 56 * scale,
+            cornerRadius: 52 * scale,
+            shadowOffset: 14 * scale,
+            rotationDegrees: -3,
+            outlineWidth: 6 * scale
+        )
     }
 
     private static func fill(of kind: Kind, theme: ToyboxTheme) -> Color {

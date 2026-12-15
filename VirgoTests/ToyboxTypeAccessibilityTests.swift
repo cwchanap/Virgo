@@ -85,5 +85,41 @@ struct ToyboxTypeAccessibilityTests {
             "chip must grow with Dynamic Type (standard \(chipStandard), scaled \(chipScaled))"
         )
     }
+
+    /// HPA-1014 hero wordmark: at accessibility sizes the 156pt text must
+    /// grow the slab past its 200pt minimum height (the sticker uses
+    /// minHeight, and `.toyboxSlab` sizes to content) instead of being
+    /// clipped into a fixed-height frame and overlapping the tagline — the
+    /// pre-fix Start screen wrapped it in `.scaleEffect` + fixed
+    /// `frame(height:)`, which kept layout at 200pt while text overflowed.
+    @MainActor
+    @Test("hero VIRGO sticker grows with Dynamic Type instead of clipping into its 200pt minimum")
+    func heroStickerGrowsWithDynamicType() throws {
+        func renderedSize(dynamicTypeSize: DynamicTypeSize) throws -> (width: Int, height: Int) {
+            let renderer = ImageRenderer(
+                content: ToyboxSticker.virgoHero()
+                    .environment(\.dynamicTypeSize, dynamicTypeSize)
+            )
+            renderer.scale = 1
+            let image = try #require(renderer.cgImage, "hero probe must render")
+            return (image.width, image.height)
+        }
+
+        let standard = try renderedSize(dynamicTypeSize: .large)
+        let scaled = try renderedSize(dynamicTypeSize: .accessibility3)
+        // Rotated (−3°) 200pt-tall slab renders a ~234pt bounding box.
+        #expect(
+            standard.height > 180,
+            "default-size hero probe must render the 200pt wordmark (got \(standard.height)px)"
+        )
+        #expect(
+            scaled.height > standard.height + 20,
+            "hero must grow with Dynamic Type (standard \(standard.height)px, scaled \(scaled.height)px)"
+        )
+        #expect(
+            scaled.width > standard.width,
+            "hero must widen with Dynamic Type (standard \(standard.width)px, scaled \(scaled.width)px)"
+        )
+    }
 #endif
 }
