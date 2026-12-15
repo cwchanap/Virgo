@@ -370,10 +370,148 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
 
             dispatchClick(at: NSPoint(x: 640, y: 264), in: window)
 
-            let after = SwiftUITestUtilities.renderedTexts(from: contentView)
-            #expect(!after.contains("Start"), "Start must be gone after starting; got \(after)")
-            #expect(after.contains("Songs"), "ContentView tab shell must appear; got \(after)")
+            // ContentView's first mount (queries, server-song load) settles
+            // asynchronously — poll until the tab shell replaces Start rather
+            // than sampling the tree once.
+            var after = SwiftUITestUtilities.renderedTexts(from: contentView)
+            let deadline = Date().addingTimeInterval(10)
+            while !(after.contains("Songs") && !after.contains("Start")), Date() < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+                contentView.layoutSubtreeIfNeeded()
+                after = SwiftUITestUtilities.renderedTexts(from: contentView)
+            }
+            #expect(
+                after.contains("Songs") && !after.contains("Start"),
+                "Start must transition to ContentView; last tree: \(after)"
+            )
         }
+    }
+
+    /// HPA-1014 regression: with Task 1's outer NavigationStack gone, the
+    /// Settings tab's own stack owns this push — Input's Back must return to
+    /// Settings (never to Start, which no longer exists once started).
+    @Test("Settings Input push then Back returns to Settings")
+    func testSettingsInputBackReturnsToSettings() {
+        let viewport = CGSize(width: 1280, height: 1000)
+        let canvas = NavigationStack {
+            SettingsView()
+        }
+        .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
+        let session = HostedAccessibilitySession(of: canvas, viewport: viewport)
+        defer { session.close() }
+
+        let list = session.labels().labels
+        #expect(
+            list.contains("Input Settings, Configure keyboard and MIDI mappings"),
+            "settings list missing; got \(list)"
+        )
+
+        let push = session.press(targetLabel: "Input Settings, Configure keyboard and MIDI mappings")
+        #expect(push.found && push.accepted, "Input Settings press failed; labels: \(session.labels().labels)")
+
+        let detail = session.labels().labels
+        #expect(
+            detail.contains("Reset All Mappings to Default"),
+            "input detail missing after push; got \(detail)"
+        )
+        #expect(
+            !detail.contains("Input Settings, Configure keyboard and MIDI mappings"),
+            "settings list must be pushed away; got \(detail)"
+        )
+
+        let back = session.press(targetLabel: "Back")
+        #expect(back.found && back.accepted, "Back press failed; labels: \(session.labels().labels)")
+
+        let restored = session.labels().labels
+        #expect(
+            restored.contains("Input Settings, Configure keyboard and MIDI mappings"),
+            "Back must return to Settings; got \(restored)"
+        )
+        #expect(
+            !restored.contains("Reset All Mappings to Default"),
+            "input detail must be popped; got \(restored)"
+        )
+    }
+
+    /// HPA-1014 disposable-store check, automated: the Debug clear action
+    /// asks first — Cancel and Escape dismiss without clearing, only the
+    /// destructive confirm empties the store.
+    @Test("debug clear: Cancel and Escape keep the seeded song, confirm clears it")
+    func testDebugClearCancelEscapeAndConfirm() throws {
+        let container = TestContainer.ephemeralContainer()
+        let context = container.context
+        context.insert(
+            Song(
+                title: "Disposable Song",
+                artist: "Disposable Artist",
+                bpm: 120,
+                duration: "1:00",
+                genre: "Test",
+                charts: []
+            )
+        )
+        try context.save()
+        func songCount() throws -> Int {
+            try context.fetch(FetchDescriptor<Song>()).count
+        }
+        #expect(try songCount() == 1)
+
+        let viewport = CGSize(width: 1280, height: 832)
+        let canvas = MainMenuView()
+            .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
+            .environmentObject(PracticeSettingsService())
+            .modelContainer(container.container)
+            .frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
+        let session = HostedAccessibilitySession(of: canvas, viewport: viewport)
+        defer { session.close() }
+
+        func presentClearSheet() -> Bool {
+            let press = session.press(targetLabel: "Clear database (debug)")
+            guard press.found, press.accepted, session.presentedSheetWindow() != nil else { return false }
+            return true
+        }
+
+        // Cancel: dismisses the sheet, store untouched.
+        #expect(presentClearSheet(), "clear sheet must present from the debug action")
+        let cancel = session.pressInPresentedSheet(targetLabel: "Cancel")
+        #expect(cancel.found && cancel.accepted, "Cancel button must be pressable in the sheet")
+        #expect(try songCount() == 1, "Cancel must not clear the store")
+        #expect(session.presentedSheetWindow() == nil, "sheet must dismiss on Cancel")
+
+        // Escape: the sheet's cancel action, store untouched.
+        #expect(presentClearSheet(), "clear sheet must re-present")
+        let sheet = try #require(session.presentedSheetWindow())
+        dispatchEscapeKey(windowNumber: sheet.windowNumber)
+        #expect(try songCount() == 1, "Escape must not clear the store")
+        #expect(session.presentedSheetWindow() == nil, "sheet must dismiss on Escape")
+
+        // Confirm: the guard dismisses, then clears the store exactly once.
+        #expect(presentClearSheet(), "clear sheet must re-present for confirm")
+        let confirm = session.pressInPresentedSheet(targetLabel: "Clear")
+        #expect(confirm.found && confirm.accepted, "Clear confirm must be pressable in the sheet")
+        #expect(try songCount() == 0, "confirm must clear the store")
+    }
+
+    /// Dispatches a hardware Escape key-down to the given window (the sheet's
+    /// `.cancelAction` shortcut) and pumps the run loop.
+    private func dispatchEscapeKey(windowNumber: Int) {
+        guard let event = NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: windowNumber,
+            context: nil,
+            characters: "\u{1B}",
+            charactersIgnoringModifiers: "\u{1B}",
+            isARepeat: false,
+            keyCode: 53
+        ) else {
+            Issue.record("failed to synthesize Escape key event")
+            return
+        }
+        NSApp.sendEvent(event)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
     }
 #endif
 

@@ -152,6 +152,9 @@ final class HostedAccessibilitySession {
     private let hostingView: NSHostingView<AnyView>
     private let window: NSWindow
     private let restoreEnhancedUI: () -> Void
+    /// Windows that already existed when the session mounted (the test host's
+    /// own app window among them) — presented sheets are the NEW windows.
+    private let windowsAtInit: Set<ObjectIdentifier>
 
     init<Content: View>(of content: Content, viewport: CGSize) {
         hostingView = NSHostingView(rootView: AnyView(content))
@@ -167,6 +170,15 @@ final class HostedAccessibilitySession {
         restoreEnhancedUI = setEnhancedUserInterface()
         hostingView.layoutSubtreeIfNeeded()
         hostingView.displayIfNeeded()
+        windowsAtInit = Set(NSApp.windows.map(ObjectIdentifier.init))
+    }
+
+    /// Visible windows created after this session mounted (presented sheets),
+    /// excluding the session's own window and any pre-existing app windows.
+    private var newWindows: [NSWindow] {
+        NSApp.windows.filter {
+            $0 !== window && $0.isVisible && !windowsAtInit.contains(ObjectIdentifier($0))
+        }
     }
 
     /// Resizes the SAME live host (window content + hosting view) so SwiftUI
@@ -217,6 +229,31 @@ final class HostedAccessibilitySession {
         repeat {
             pump()
             outcome = pressLabeledElement(roots: [hostingView, window], targetLabel: targetLabel)
+        } while !outcome.found && Date() < deadline
+        return outcome
+    }
+
+    /// The first visible app window other than the session's own — i.e. a
+    /// sheet presented from the hosted content. Polls briefly while a
+    /// presentation animates in.
+    func presentedSheetWindow() -> NSWindow? {
+        let deadline = Date().addingTimeInterval(2)
+        var sheet: NSWindow?
+        repeat {
+            pump()
+            sheet = newWindows.first
+        } while sheet == nil && Date() < deadline
+        return sheet
+    }
+
+    /// Presses a labeled element in a presented sheet window (sheets are
+    /// separate `NSWindow`s, outside this session's own tree).
+    func pressInPresentedSheet(targetLabel: String) -> (found: Bool, accepted: Bool) {
+        let deadline = Date().addingTimeInterval(2)
+        var outcome = (found: false, accepted: false)
+        repeat {
+            pump()
+            outcome = pressLabeledElement(roots: newWindows, targetLabel: targetLabel)
         } while !outcome.found && Date() < deadline
         return outcome
     }

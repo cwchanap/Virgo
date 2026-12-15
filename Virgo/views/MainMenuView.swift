@@ -108,9 +108,11 @@ private struct ToyboxStartScreen: View {
                             .foregroundStyle(theme.mutedText)
                             .frame(minHeight: 36)
 
-                        ToyboxSticker.virgo(hero: true)
-                            .scaleEffect(heroScale)
-                            .frame(height: 200 * heroScale)
+                        // Layout-scaled (not scaleEffect): the sticker itself
+                        // shrinks on narrow windows and grows past its minimum
+                        // height at large Dynamic Type sizes instead of
+                        // overlapping the eyebrow/tagline.
+                        ToyboxSticker.virgoHero(scale: heroScale)
                             .accessibilityIdentifier("logoText")
 
                         Text("Read the notes. Hit the drums. Get a score.")
