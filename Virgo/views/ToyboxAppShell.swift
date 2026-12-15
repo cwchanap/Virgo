@@ -1,5 +1,10 @@
 // Virgo/views/ToyboxAppShell.swift
 import SwiftUI
+#if os(macOS)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 
 /// The four shell destinations in dock order. Raw values are the stable
 /// identifier suffixes (`dock.songs`, …); case order is the Cmd-1…4 order.
@@ -51,10 +56,6 @@ struct ToyboxAppShell<Content: View>: View {
 
     @State private var selection: AppDestination = .songs
     @State private var visited: Set<AppDestination> = [.songs]
-    /// Shell-owned focus flag, cleared on every real selection change.
-    /// Focus resignation lives here only — the shared kept-mounted
-    /// modifier never touches it (see ToyboxKeptMountedModifier).
-    @FocusState private var isShellFocused: Bool
 
     var body: some View {
         ZStack {
@@ -67,7 +68,6 @@ struct ToyboxAppShell<Content: View>: View {
                 }
             }
         }
-        .focused($isShellFocused)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ToyboxDock(selection: selection, onSelect: select)
                 .frame(maxWidth: .infinity)
@@ -84,6 +84,32 @@ struct ToyboxAppShell<Content: View>: View {
         guard destination != selection else { return }
         visited.insert(destination)
         selection = destination
-        isShellFocused = false
+        resignStaleFocus()
+    }
+
+    /// Focus resignation is SHELL-SPECIFIC (never in the shared
+    /// kept-mounted modifier): a parent container's focus binding cannot
+    /// clear a binding owned by a descendant text field or capture
+    /// control, and merely disabling the hidden slot must not be relied
+    /// on to do it. Resigning the key window's first responder collapses
+    /// SwiftUI focus for whichever descendant actually holds it, without
+    /// any child cooperation. Called only on a real selection change —
+    /// reselect returns above and never touches focus.
+    private func resignStaleFocus() {
+        #if os(macOS)
+        // The shell's window need not be the key window when a shortcut
+        // (Cmd-2…) drives the switch, so resign in whichever window
+        // actually holds a first responder instead of assuming key status.
+        for window in NSApp.windows where window.firstResponder !== window {
+            window.makeFirstResponder(nil)
+        }
+        #elseif canImport(UIKit)
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder),
+            to: nil,
+            from: nil,
+            for: nil
+        )
+        #endif
     }
 }
