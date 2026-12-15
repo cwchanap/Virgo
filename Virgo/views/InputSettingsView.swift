@@ -58,6 +58,19 @@ final class InputKeyCaptureViewModel: ObservableObject {
     }
 }
 
+private struct IsDestinationActiveKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// Whether the hosting shell slot is the active destination. Defaults to
+    /// true outside the shell; `ToyboxAppShell` sets it per retained slot.
+    var isDestinationActive: Bool {
+        get { self[IsDestinationActiveKey.self] }
+        set { self[IsDestinationActiveKey.self] = newValue }
+    }
+}
+
 struct InputSettingsView: View {
     @StateObject var settingsManager: InputSettingsManager
     @StateObject var midiDeviceRegistry: MIDIDeviceRegistry
@@ -66,8 +79,16 @@ struct InputSettingsView: View {
     @StateObject var midiPreviewMonitor: MIDIPreviewMonitor
     @StateObject private var keyCaptureViewModel: InputKeyCaptureViewModel
     @State private var showResetAlert = false
+    @State private var appeared = false
+    @State private var isMonitoringActive = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) var theme
+    @Environment(\.isDestinationActive) private var isDestinationActive
+
+    /// Gates only listener operations (source-change / packet listeners);
+    /// transient-state cleanup always runs. Defaults off in unit/UI tests;
+    /// tests opt in only with fake listeners.
+    let monitorsHardware: Bool
 
     @MainActor
     init(
@@ -76,8 +97,11 @@ struct InputSettingsView: View {
         midiDeviceRegistry: MIDIDeviceRegistry? = nil,
         midiDiagnosticsStore: MIDIDiagnosticsStore? = nil,
         midiLearnSession: MIDILearnSession? = nil,
-        midiPreviewMonitor: MIDIPreviewMonitor? = nil
+        midiPreviewMonitor: MIDIPreviewMonitor? = nil,
+        monitorsHardware: Bool = !TestEnvironment.isRunningTests &&
+            !ProcessInfo.processInfo.arguments.contains(LaunchArguments.uiTesting)
     ) {
+        self.monitorsHardware = monitorsHardware
         let resolvedSettingsManager = settingsManager ?? InputSettingsManager()
         let resolvedKeyCaptureState = keyCaptureState ?? InputKeyCaptureState()
         let resolvedMIDIDiagnosticsStore = midiDiagnosticsStore ?? MIDIDiagnosticsStore()
@@ -166,27 +190,22 @@ struct InputSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .onAppear {
+            appeared = true
             settingsManager.loadSettings()
-            midiDeviceRegistry.refreshSources()
             midiPreviewMonitor.onEvent = { event in
                 _ = midiLearnSession.consume(
                     event,
                     selectedSourceID: midiDeviceRegistry.selectedSourceID
                 )
             }
-
-            let isUITesting = ProcessInfo.processInfo.arguments.contains(LaunchArguments.uiTesting)
-            if !TestEnvironment.isRunningTests && !isUITesting {
-                midiDeviceRegistry.startMonitoring()
-                midiPreviewMonitor.start()
-            }
+        }
+        .onChange(of: appeared && isDestinationActive, initial: true) { _, effectiveIsActive in
+            reconcileMonitoring(effectiveIsActive)
         }
         .onDisappear {
-            let isUITesting = ProcessInfo.processInfo.arguments.contains(LaunchArguments.uiTesting)
-            if !TestEnvironment.isRunningTests && !isUITesting {
-                midiPreviewMonitor.stop()
-                midiDeviceRegistry.stopMonitoring()
-            }
+            // A popped detail may not render another change — deactivate now.
+            appeared = false
+            reconcileMonitoring(false)
         }
         .overlay {
             if isCapturingKey {
@@ -249,6 +268,40 @@ struct InputSettingsView: View {
         }
     }
 
+    // MARK: - Destination Activation
+
+    /// Guarded transition: each effective activation starts once, each exit
+    /// stops once — repeated notifications and pop-while-inactive are no-ops.
+    private func reconcileMonitoring(_ effectiveIsActive: Bool) {
+        guard effectiveIsActive != isMonitoringActive else { return }
+        isMonitoringActive = effectiveIsActive
+        if effectiveIsActive {
+            startMonitoring()
+        } else {
+            stopMonitoring()
+        }
+    }
+
+    private func startMonitoring() {
+        if monitorsHardware {
+            // startMonitoring() refreshes sources itself.
+            midiDeviceRegistry.startMonitoring()
+            midiPreviewMonitor.start()
+        } else {
+            midiDeviceRegistry.refreshSources()
+        }
+    }
+
+    private func stopMonitoring() {
+        // Transient-state cleanup is never gated by monitorsHardware.
+        midiLearnSession.cancelCapture()
+        cancelKeyCapture()
+        if monitorsHardware {
+            midiPreviewMonitor.stop()
+            midiDeviceRegistry.stopMonitoring()
+        }
+    }
+
     // MARK: - Key Capture Functions
 
     func startKeyCapture(for drumType: DrumType) {
@@ -288,9 +341,19 @@ struct InputSettingsView: View {
 
     func startKeyEventMonitoring() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            handleKeyCaptureEvent(event)
-            return nil // Consume the event
+            handleKeyMonitorEvent(event)
         }
+    }
+
+    /// Command-modified events pass through unchanged (dock shortcuts
+    /// Cmd-1…4 belong to the shell, never to a key binding); any other key
+    /// is consumed as the attempted binding.
+    func handleKeyMonitorEvent(_ event: NSEvent) -> NSEvent? {
+        if event.modifierFlags.contains(.command) {
+            return event
+        }
+        handleKeyCaptureEvent(event)
+        return nil // Consume the event
     }
 
     func stopKeyEventMonitoring() {
