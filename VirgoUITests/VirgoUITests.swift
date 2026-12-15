@@ -256,15 +256,7 @@ final class VirgoUITests: XCTestCase {
         XCTAssertTrue(switchToServerTab(app: app), "Server subtab should open")
 
         // Non-default BPM in Metronome (120 -> 130 via +10).
-        try tapDock("dock.metronome", in: app)
-        _ = try requireMetronomeContent(in: app)
-        let plus10Button = app.buttons["+10"]
-        XCTAssertTrue(plus10Button.waitForExistence(timeout: 5), "Metronome +10 button should exist")
-        plus10Button.tap()
-        XCTAssertTrue(
-            waitForStaticText(containing: "130", in: app, timeout: 5),
-            "BPM should show the non-default 130 after +10"
-        )
+        try setNonDefaultBPM()
 
         // Back in Songs: search text and Server subtab are retained.
         try tapDock("dock.songs", in: app)
@@ -279,29 +271,8 @@ final class VirgoUITests: XCTestCase {
             "Server subtab should be retained after switching away and back"
         )
 
-        // Push the Input detail inside Settings. The detail's top heading
-        // ("Keyboard Mapping") is the push marker: the Reset row sits
-        // below the fold of its ScrollView and may not be realized until
-        // scrolled to.
-        try tapDock("dock.settings", in: app)
-        _ = try requireSettingsContent(in: app)
-        let inputRowPredicate = NSPredicate(
-            format: "label CONTAINS[c] %@", "Configure keyboard and MIDI mappings"
-        )
-        guard let inputRow = waitForFirstExisting([
-            app.links.matching(inputRowPredicate).firstMatch,
-            app.buttons.matching(inputRowPredicate).firstMatch,
-            app.descendants(matching: .any).matching(inputRowPredicate).firstMatch
-        ], timeout: 5) else {
-            XCTFail("Input Settings row should exist")
-            return
-        }
-        // Tap the row TITLE, not the full-width button center: the
-        // center lands on empty row space over the LedgerRow slab and
-        // does not activate the NavigationLink on iOS (observed on the
-        // iPad simulator: synthesized center tap, no push).
-        inputRow.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
-        _ = try requireStaticText(containing: "Keyboard Mapping", in: app, timeout: 5)
+        // Push the Input detail inside Settings.
+        try pushInputDetail()
 
         // Away and back: metronome BPM kept, Input detail still pushed
         // (no stale Settings-list title in the AX tree meanwhile).
@@ -326,6 +297,44 @@ final class VirgoUITests: XCTestCase {
             "Back should pop the Input detail"
         )
         _ = try requireDock(in: app, timeout: 5)
+    }
+
+    /// Switches to Metronome and raises BPM 120 -> 130 via the +10 button.
+    private func setNonDefaultBPM() throws {
+        try tapDock("dock.metronome", in: app)
+        _ = try requireMetronomeContent(in: app)
+        let plus10Button = app.buttons["+10"]
+        XCTAssertTrue(plus10Button.waitForExistence(timeout: 5), "Metronome +10 button should exist")
+        plus10Button.tap()
+        XCTAssertTrue(
+            waitForStaticText(containing: "130", in: app, timeout: 5),
+            "BPM should show the non-default 130 after +10"
+        )
+    }
+
+    /// Pushes Settings -> Input. The detail's top heading ("Keyboard
+    /// Mapping") is the push marker: the Reset row sits below the fold
+    /// of its ScrollView and may not be realized until scrolled to.
+    private func pushInputDetail() throws {
+        try tapDock("dock.settings", in: app)
+        _ = try requireSettingsContent(in: app)
+        let inputRowPredicate = NSPredicate(
+            format: "label CONTAINS[c] %@", "Configure keyboard and MIDI mappings"
+        )
+        guard let inputRow = waitForFirstExisting([
+            app.links.matching(inputRowPredicate).firstMatch,
+            app.buttons.matching(inputRowPredicate).firstMatch,
+            app.descendants(matching: .any).matching(inputRowPredicate).firstMatch
+        ], timeout: 5) else {
+            XCTFail("Input Settings row should exist")
+            return
+        }
+        // Tap the row TITLE, not the full-width button center: the
+        // center lands on empty row space over the LedgerRow slab and
+        // does not activate the NavigationLink on iOS (observed on the
+        // iPad simulator: synthesized center tap, no push).
+        inputRow.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        _ = try requireStaticText(containing: "Keyboard Mapping", in: app, timeout: 5)
     }
 
     @MainActor
