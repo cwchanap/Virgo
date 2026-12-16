@@ -75,11 +75,13 @@ struct ContentView: View {
                     startupSongsOverride = startupSongs
                 }
                 serverSongService.setModelContext(modelContext)
-                let serverSongService = serverSongService
                 isPreparingStartupData = false
-                Task { @MainActor in
-                    await serverSongService.loadServerSongs()
-                }
+                // The startup load runs in the lifecycle-bound `.task`
+                // below, NOT an unstructured Task here: an unstructured
+                // task outlives the view, and if the view's container is
+                // torn down first (hosted tests release theirs at scope
+                // exit) its fetch traps on the reset context — CI host
+                // crashes (xcresult stacks via loadServerSongs).
                 // Clear the startup snapshot on the next run loop tick ONLY
                 // once the live @Query already reflects the seeded songs,
                 // so displayedSongs falls back to live mutations (e.g. song
@@ -96,6 +98,13 @@ struct ContentView: View {
                         startupSongsOverride = nil
                     }
                 }
+            }
+            .task {
+                // Lifecycle-bound startup load (see onAppear note): SwiftUI
+                // cancels this when the view disappears, and
+                // loadServerSongs checks cancellation before fetching, so
+                // a torn-down container can never be fetched from.
+                await serverSongService.loadServerSongs()
             }
     }
 
