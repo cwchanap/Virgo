@@ -103,20 +103,28 @@ struct MetronomeTimingEngineTests {
 
     @Test("timeline restart suppresses delayed visual pulse from the cancelled generation")
     func timelineRestartSuppressesCancelledVisualPulse() async throws {
-        let timingEngine = MetronomeTimingEngine(isTestEnvironment: false)
+        // Long lead leaves a wide margin between the early audio tick (which
+        // queues the visual pulse) and the visual boundary, so the restart is
+        // not racing a loaded CI runner's sleep overshoot.
+        let timingEngine = MetronomeTimingEngine(isTestEnvironment: false, audioSchedulingLeadTime: 0.5)
         let schedule = try timingTestVariableBarSchedule()
         var receivedBeats: [(beat: Int, timestamp: CFAbsoluteTime)] = []
+        let audioFired = DispatchSemaphore(value: 0)
+        timingEngine.onAudioBeat = { _, _, _ in audioFired.signal() }
         timingEngine.onBeat = { beat, _, _ in
             receivedBeats.append((beat, CFAbsoluteTimeGetCurrent()))
         }
 
+        // Timer secures ~0.2s from now, visual pulse ~0.7s from now.
         timingEngine.startAtTime(
-            startTime: CFAbsoluteTimeGetCurrent() + 0.20,
+            startTime: CFAbsoluteTimeGetCurrent() + 0.70,
             schedule: schedule,
             speed: 1,
             elapsedTime: 0
         )
-        try await Task.sleep(nanoseconds: 180_000_000)
+        #expect(audioFired.wait(timeout: .now() + 1) == .success)
+        // Let the timer's main-actor task queue the delayed visual pulse.
+        try await Task.sleep(nanoseconds: 50_000_000)
 
         let replacementStart = CFAbsoluteTimeGetCurrent() + 0.20
         timingEngine.startAtTime(
@@ -256,22 +264,27 @@ struct MetronomeTimingEngineTests {
 
     @Test("MetronomeTimingEngine cancels delayed visual beats from a previous playback token")
     func testDelayedVisualBeatDoesNotPublishAfterRestart() async throws {
-        let timingEngine = MetronomeTimingEngine(isTestEnvironment: false)
+        // Long lead leaves a wide margin between the early audio tick (which
+        // queues the visual beat) and the visual boundary, so the restart is
+        // not racing a loaded CI runner's sleep overshoot.
+        let timingEngine = MetronomeTimingEngine(isTestEnvironment: false, audioSchedulingLeadTime: 0.5)
         timingEngine.bpm = 120
         timingEngine.timeSignature = .fourFour
         var receivedBeats: [(beat: Int, timestamp: CFAbsoluteTime)] = []
-
+        let audioFired = DispatchSemaphore(value: 0)
+        timingEngine.onAudioBeat = { _, _, _ in audioFired.signal() }
         timingEngine.onBeat = { beat, _, _ in
             receivedBeats.append((beat: beat, timestamp: CFAbsoluteTimeGetCurrent()))
         }
 
-        let firstStartTime = CFAbsoluteTimeGetCurrent() + 0.20
+        // Timer secures ~0.2s from now, visual beat ~0.7s from now.
+        let firstStartTime = CFAbsoluteTimeGetCurrent() + 0.70
         timingEngine.startAtTime(startTime: firstStartTime, totalBeatsElapsed: 0)
-
-        // Let the first timer fire early and enqueue its delayed visual callback,
+        #expect(audioFired.wait(timeout: .now() + 1) == .success)
+        // Let the timer's main-actor task queue the delayed visual callback,
         // then restart before the audible beat boundary. The old visual callback
         // must not leak into the new playback session.
-        try await Task.sleep(nanoseconds: 180_000_000)
+        try await Task.sleep(nanoseconds: 50_000_000)
 
         let secondStartTime = CFAbsoluteTimeGetCurrent() + 0.20
         timingEngine.stop()
