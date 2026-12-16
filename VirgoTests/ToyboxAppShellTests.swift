@@ -256,9 +256,13 @@ struct ToyboxAppShellTests {
         )
         defer { session.close() }
 
-        let clicked = session.click(targetLabel: "Songs draft field")
-        #expect(clicked, "click on Songs draft field failed")
-        Self.waitForSongsFieldFocus(state, on: session, expected: true, context: "after field click")
+        // Focus setup goes through makeFirstResponder, never a synthetic
+        // mouse-down: NSTextView mouse tracking wedges headless CI
+        // forever (watchdog-proven), and AX-press does not focus a field.
+        // The focus assertions below are unchanged.
+        let focusedField = session.focusTextField(labeled: "Songs draft field")
+        #expect(focusedField, "could not focus Songs draft field without mouse events")
+        Self.waitForSongsFieldFocus(state, on: session, expected: true, context: "after field focus")
 
         Self.pressDock(on: session, .metronome, context: "switch away from focused field")
         Self.waitForSongsFieldFocus(state, on: session, expected: false, context: "after switch to Metronome")
