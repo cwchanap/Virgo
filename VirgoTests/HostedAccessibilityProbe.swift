@@ -311,6 +311,62 @@ final class HostedAccessibilitySession {
         return found
     }
 
+    /// Focuses the text field labeled `targetLabel` WITHOUT dispatching
+    /// any mouse event: locates the platform text view whose
+    /// window-converted frame contains the element's AX frame center and
+    /// makes it the window's first responder (the same end state a click
+    /// produces, minus AppKit mouse tracking). A synthetic mouse-down
+    /// into a text view wedges headless CI forever — `NSTextView.mouseDown`
+    /// tracks in a nested event loop waiting for a mouse-up no delivery
+    /// mechanism reached on the CI OS (watchdog stacks e55cd1bb/c7d6878)
+    /// — so this path contains no mouse event at all. AX-press was tried
+    /// first: it neither accepts nor focuses a text field here. The
+    /// platform class differs by OS (`NSTextField` on the CI image,
+    /// SwiftUI's internal text-field view locally), hence the
+    /// type-name match; `hitTest` cannot be used because SwiftUI's
+    /// graphics host view declines hit-testing for its subtree.
+    @discardableResult
+    func focusTextField(labeled targetLabel: String) -> Bool {
+        let deadline = Date().addingTimeInterval(2)
+        repeat {
+            pump()
+            if let frame = firstFrame(labeled: targetLabel, roots: [hostingView, window]) {
+                let windowPoint = NSPoint(
+                    x: frame.midX - window.frame.minX,
+                    y: frame.midY - window.frame.minY
+                )
+                if let field = deepestTextField(containing: windowPoint) {
+                    let focused = window.makeFirstResponder(field)
+                    pump()
+                    if focused {
+                        return true
+                    }
+                }
+            }
+        } while Date() < deadline
+        return false
+    }
+
+    /// Deepest view in the hosting subtree that is a platform text field
+    /// (`NSTextField` or SwiftUI's internal equivalent) and whose
+    /// window-space frame contains `windowPoint`.
+    private func deepestTextField(containing windowPoint: NSPoint) -> NSView? {
+        var best: (view: NSView, depth: Int)?
+        func visit(_ view: NSView, _ depth: Int) {
+            let isTextField = view is NSTextField
+                || String(describing: type(of: view)).contains("TextField")
+            if isTextField {
+                let windowFrame = view.convert(view.bounds, to: nil)
+                if windowFrame.contains(windowPoint), depth > (best?.depth ?? -1) {
+                    best = (view, depth)
+                }
+            }
+            view.subviews.forEach { visit($0, depth + 1) }
+        }
+        visit(hostingView, 0)
+        return best?.view
+    }
+
     /// The first visible app window other than the session's own — i.e. a
     /// sheet presented from the hosted content. Polls briefly while a
     /// presentation animates in.
