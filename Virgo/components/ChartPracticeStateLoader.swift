@@ -27,6 +27,14 @@ final class ChartPracticeStateLoader: ObservableObject {
     }
 
     func load(chart: Chart) async {
+        // Entry guard: a cancelled-before-start .task still executes
+        // this closure, and the touches below (persistentModelID,
+        // timingFingerprint, rhythmMetadataState) trap fatally on a
+        // chart whose context was torn down first (CI host crash in
+        // testChartSelectionCard: mock chart, temporary ID, discarded
+        // with its per-test container before this task ran).
+        guard !Task.isCancelled else { return }
+
         let chartID = chart.persistentModelID
         let fingerprint = chart.timingFingerprint
         guard loadedChartID != chartID || loadedFingerprint != fingerprint else { return }
