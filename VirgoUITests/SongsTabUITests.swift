@@ -430,7 +430,12 @@ final class SongsTabUITests: XCTestCase {
         // DTX fixture (also server-imported), so expect 8 before deletion.
         try requireStaticText(containing: "8 songs downloaded", in: app, timeout: 5)
 
-        let deleteButton = try requireButton(containing: "Delete Thunder Beat", in: app, timeout: 5)
+        // Seeded song order is unspecified, so the row may sit below the list
+        // viewport fold; reveal it before tapping.
+        guard let deleteButton = hittableFooterButton(label: "Delete Thunder Beat") else {
+            XCTFail("Expected a visible Delete Thunder Beat button in the Library list")
+            return
+        }
         deleteButton.tap()
 
         if !waitForStaticText(containing: "7 songs downloaded", in: app, timeout: 10) {
