@@ -74,14 +74,22 @@ final class VirgoUITests: XCTestCase {
         // Navigate to songs
         try openSongsView(in: app)
 
+        // Filter first: the seeded grid is lazy and its fetch order is
+        // unspecified, so Thunder Beat may sit below the fold and be absent
+        // from the AX tree until the filter brings it in.
+        let searchField = app.textFields["searchField"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        searchField.tap()
+        searchField.typeText("Thunder")
+        app.typeKey("\u{1B}", modifierFlags: [])
+
         // Wait for tracks to load. Seeded rows surface well after the
         // search field on loaded macOS CI runners (AX snapshots lag while
         // relationship loads run; observed ~11s on 2026-12-15), so allow
         // 30s for the same existence assertion.
         try requireStaticText(containing: "Thunder Beat", in: app, timeout: 30)
 
-        // Verify sample tracks are displayed
-        try requireStaticText(containing: "Thunder Beat", in: app, timeout: 5)
+        // Verify sample track details are displayed
         try requireStaticText(containing: "Rock Masters", in: app, timeout: 5)
         // Layout-aware BPM check: row layout shows "N BPM" as a staticText,
         // card-grid layout wraps tempo info inside the card button (TempoMark
@@ -110,14 +118,12 @@ final class VirgoUITests: XCTestCase {
         dismissSetupAssistantIfPresent(returningTo: app)
         try openSongsView(in: app)
 
-        // Wait for tracks to load (30s: seeded rows surface late on loaded
-        // macOS CI runners — see testDrumTracksListDisplay).
-        try requireStaticText(containing: "Thunder Beat", in: app, timeout: 30)
-
         let searchField = app.textFields["searchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
 
-        // Test search by title
+        // Test search by title. Filter first: the seeded grid is lazy and
+        // its fetch order is unspecified, so Thunder Beat may sit below the
+        // fold and be absent from the AX tree until the filter brings it in.
         searchField.tap()
         searchField.typeText("Thunder")
 
@@ -126,8 +132,10 @@ final class VirgoUITests: XCTestCase {
         // On macOS, Escape unfocuses the active text field.
         app.typeKey("\u{1B}", modifierFlags: [])
 
-        // Wait for search results to update - Thunder Beat should still be visible
-        XCTAssertTrue(waitForStaticText(containing: "Thunder Beat", in: app, timeout: 5))
+        // Wait for tracks to load and search results to update (30s: seeded
+        // rows surface late on loaded macOS CI runners — see
+        // testDrumTracksListDisplay).
+        XCTAssertTrue(waitForStaticText(containing: "Thunder Beat", in: app, timeout: 30))
 
         // Clear search - try different approaches
         if app.buttons["Clear text"].exists {
@@ -142,10 +150,12 @@ final class VirgoUITests: XCTestCase {
             }
         }
 
-        // Wait for all tracks to be visible again after clearing search
-        let thunderBeatVisible = waitForStaticText(containing: "Thunder Beat", in: app, timeout: 5)
-        let jazzGrooveVisible = waitForStaticText(containing: "Jazz Groove", in: app, timeout: 5)
-        XCTAssertTrue(thunderBeatVisible && jazzGrooveVisible, "All tracks should be visible after clearing search")
+        // Wait for all tracks to return after clearing search (header count;
+        // lazy grid rows below the fold are not in the AX tree).
+        XCTAssertTrue(
+            waitForStaticText(containing: "8 songs available", in: app, timeout: 5),
+            "All tracks should be visible after clearing search"
+        )
 
         // Test search by artist - search for "Smooth" which exists in Jazz Groove
         searchField.tap()
