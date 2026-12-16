@@ -75,13 +75,20 @@ jobs:
         run: swift test --package-path Packages/DrumNotation --enable-code-coverage
 
       - name: Run unit tests
-        # Hang guard (2026-12-15): the full suite stalls indefinitely on some
-        # runners instead of finishing. Timing out surfaces the stall point in
-        # the step log and still uploads the partial xcresult via the
-        # always()-run steps below, so the hanging suite can be identified.
+        # Hang watchdog (2026-12-16): the full suite stalls indefinitely on
+        # some macOS CI runners (two prior fix rounds only moved the stall
+        # point). xcodebuild runs in the background behind xcbeautify; at
+        # ~25 min and again at ~55 min the watchdog `sample`s the test host
+        # into the log and, at 55 min, kills the build and fails the step —
+        # so a hang yields the wedged stack instead of a bare 60-min timeout
+        # with only a log tail. On the success path the output and exit
+        # status are exactly xcodebuild's, as before. Remove the watchdog
+        # (keep timeout-minutes) once a CI run completes green.
         timeout-minutes: 60
         run: |
           set -o pipefail
+          START=$SECONDS
+          DUMPED_25=0
           xcodebuild test \
             -project Virgo.xcodeproj \
             -scheme Virgo \
@@ -96,7 +103,58 @@ jobs:
             -destination-timeout 300 \
             -derivedDataPath ./DerivedData \
             -resultBundlePath ./DerivedData/TestResults.xcresult \
-          | xcbeautify
+            > unit-tests-raw.log 2>&1 &
+          BUILD_PID=$!
+          tail -n +1 -f unit-tests-raw.log | xcbeautify &
+          TAIL_PID=$!
+
+          dump_sample() {
+            local label="$1"
+            echo "::group::Hang watchdog sample $label at elapsed $((SECONDS - START))s"
+            ps aux | grep -i "[V]irgo" | head -20 || true
+            local host_pid=""
+            host_pid=$(pgrep -f "Virgo.app/Contents/MacOS/Virgo" | head -1) || true
+            if [ -z "$host_pid" ]; then
+              host_pid=$(pgrep -x Virgo | head -1) || true
+            fi
+            echo "Test host pid: ${host_pid:-none found}"
+            if [ -n "$host_pid" ]; then
+              sample "$host_pid" 5 > "hang-sample-$label.txt" 2>&1 || true
+              cat "hang-sample-$label.txt" || true
+            fi
+            echo "::endgroup::"
+          }
+
+          STATUS=0
+          TIMED_OUT=0
+          while kill -0 "$BUILD_PID" 2>/dev/null; do
+            sleep 60
+            ELAPSED=$((SECONDS - START))
+            if [ "$ELAPSED" -ge 3300 ]; then
+              TIMED_OUT=1
+              dump_sample "55min"
+              echo "Watchdog: unit tests exceeded 55 minutes; killing xcodebuild."
+              kill "$BUILD_PID" 2>/dev/null || true
+              sleep 10
+              kill -9 "$BUILD_PID" 2>/dev/null || true
+              break
+            fi
+            if [ "$ELAPSED" -ge 1500 ] && [ "$DUMPED_25" -eq 0 ]; then
+              DUMPED_25=1
+              dump_sample "25min"
+            fi
+          done
+
+          wait "$BUILD_PID" 2>/dev/null || STATUS=$?
+          kill "$TAIL_PID" 2>/dev/null || true
+          pkill -f "tail -n +1 -f unit-tests-raw.log" 2>/dev/null || true
+          if [ "$TIMED_OUT" -eq 1 ]; then
+            echo "Last raw unit-test lines before watchdog kill:"
+            tail -n 100 unit-tests-raw.log || true
+            echo "Unit test step failed: watchdog timeout at 55 minutes (see hang samples above)."
+            exit 1
+          fi
+          exit "$STATUS"
 
       - name: Upload test results
         if: always()
