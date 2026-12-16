@@ -109,13 +109,17 @@ struct SwiftDataRelationshipLoaderTests {
             try context.save()
 
             let loader = SongRelationshipLoader(song: song)
-            // Await the load directly (it cancels/restarts the auto-started
-            // load deterministically) instead of poll-waiting on the
-            // unstructured startObserving task: completion of this await
-            // guarantees the data below is the loaded snapshot. Polling
-            // here hung the suite on CI (Xcode 26.1.1): the bounded wait
-            // never timed out because its polls never got serviced.
             await loader.loadRelationshipData()
+            // The await alone does not prove publication: the queued
+            // auto-start load can supersede this one (cancelling it before
+            // it publishes and starting a replacement). Wait until a
+            // populated snapshot has actually been published.
+            let published = await TestHelpers.waitFor(
+                condition: { loader.relationshipData.chartCount == 3 && loader.isLoading == false },
+                timeout: 1.5,
+                checkInterval: 0.01
+            )
+            #expect(published)
 
             #expect(loader.relationshipData.chartCount == 3)
             #expect(loader.relationshipData.measureCount == 5)
@@ -156,10 +160,15 @@ struct SwiftDataRelationshipLoaderTests {
             try context.save()
 
             let loader = ChartRelationshipLoader(chart: chart)
-            // Direct await instead of poll-waiting (see Song loader test):
-            // this poll is where the CI suite stalled after the Song
-            // loader test passed.
             await loader.loadRelationshipData()
+            // See Song loader test: wait for the superseding replacement
+            // load to publish, not just for the explicit await to return.
+            let published = await TestHelpers.waitFor(
+                condition: { loader.relationshipData.notesCount == 2 && loader.isLoading == false },
+                timeout: 1.5,
+                checkInterval: 0.01
+            )
+            #expect(published)
 
             #expect(loader.relationshipData.notesCount == 2)
             #expect(loader.relationshipData.measureCount == 4)
