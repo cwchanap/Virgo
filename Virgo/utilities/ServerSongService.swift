@@ -49,7 +49,11 @@ class ServerSongService: ObservableObject {
     // MARK: - Public API
 
     func loadServerSongs() async {
-        guard modelContext != nil else { return }
+        // Cancelled-for-teardown callers (e.g. ContentView's lifecycle
+        // task after its hosting container was released) must not fetch:
+        // the context's instances are destroyed by then and the fetch
+        // traps fatally instead of throwing.
+        guard !Task.isCancelled, modelContext != nil else { return }
         isLoading = true
         defer { isLoading = false }
         await refreshDownloadStatus()
