@@ -207,7 +207,7 @@ class TestContainer {
 }
 
 /// Test setup utilities for managing test lifecycle
-/// Handles container reset before and after tests to ensure isolation
+/// Each call creates a fresh per-test container, discarded on exit.
 @MainActor
 struct TestSetup {
     /// Run a test with automatic container setup and cleanup
@@ -217,25 +217,20 @@ struct TestSetup {
     static func withTestSetup<T>(_ test: () async throws -> T) async throws -> T {
         let testId = UUID().uuidString
         let container = TestContainer.isolatedContainer(for: testId)
-        
+
         return try await TestContainer.$activeContainer.withValue(container) {
             defer { TestContainer.cleanupIsolatedContainer(for: testId) }
-            
-            // Reset container before test
+
+            // Entry reset kept: a no-op on a fresh container today, but it
+            // preserves isolation semantics if a container is ever reused.
             container.reset()
 
-            do {
-                let result = try await test()
-
-                // Cleanup after test
-                container.reset()
-
-                return result
-            } catch {
-                // Cleanup even on error
-                container.reset()
-                throw error
-            }
+            // No post-test reset: the container is per-test and discarded by
+            // the defer above, so delete-all + save buys no isolation — it
+            // only adds a synchronous main-thread SwiftData save per test,
+            // the call class that wedged CI with no timeout possible (see
+            // .superpowers/sdd/2026-12-14-hpa-1014-toybox-app-shell/ci-red-fix-report.md).
+            return try await test()
         }
     }
 
@@ -308,6 +303,30 @@ struct TestAssertions {
         } catch {
             #expect(Bool(false), "Could not verify model exists due to fetch error: \(error)")
         }
+    }
+}
+
+/// Node budget for one Mirror walk in SwiftUITestUtilities; see the
+/// mirrorWalkNodeBudget comment there.
+private final class MirrorWalkBudget {
+    private(set) var remaining: Int
+    private(set) var exceeded = false
+
+    init(limit: Int) {
+        remaining = limit
+    }
+
+    /// Returns false when this node must not be expanded.
+    func consume() -> Bool {
+        if exceeded {
+            return false
+        }
+        remaining -= 1
+        if remaining < 0 {
+            exceeded = true
+            return false
+        }
+        return true
     }
 }
 
@@ -425,32 +444,63 @@ struct SwiftUITestUtilities {
         }
     }
 
+    // The Mirror walks below recurse SwiftUI/AppKit internals. Class
+    // instances are already bounded by the ObjectIdentifier visited set in
+    // shouldSkipCycle (a superset of path-only cycle detection: a class
+    // object is expanded once per walk), but value-type subgraphs have no
+    // identity to dedupe, so a shared/cyclic struct graph can blow up
+    // combinatorially. This budget bounds every walk: exceeding it fails
+    // the test loudly instead of recursing forever (observed CI hang).
+    // Trees under the budget collect exactly what they collected before.
+    // 250k ≈ 5x the largest legitimate walk measured locally (46,955 nodes,
+    // macOS/Xcode 27.3 full suite); CI internals may differ, the failure is
+    // loud and bounded either way instead of a silent hang.
+    private static let mirrorWalkNodeBudget = 250_000
+
+    private static func failIfWalkExceeded(_ budget: MirrorWalkBudget, kind: String) {
+        if budget.exceeded {
+            #expect(
+                Bool(false),
+                "rendered \(kind) walk exceeded \(mirrorWalkNodeBudget) nodes (cyclic/combinatorial view graph)"
+            )
+        }
+    }
+
     static func renderedTexts(from value: Any) -> [String] {
         var texts: [String] = []
         var visited = Set<ObjectIdentifier>()
-        collectTexts(from: value, into: &texts, visited: &visited)
+        let budget = MirrorWalkBudget(limit: Self.mirrorWalkNodeBudget)
+        collectTexts(from: value, into: &texts, visited: &visited, budget: budget)
+        failIfWalkExceeded(budget, kind: "texts")
         return uniqued(texts)
     }
 
     static func renderedSymbols(from value: Any) -> [String] {
         var symbols: [String] = []
         var visited = Set<ObjectIdentifier>()
-        collectSymbols(from: value, into: &symbols, visited: &visited)
+        let budget = MirrorWalkBudget(limit: Self.mirrorWalkNodeBudget)
+        collectSymbols(from: value, into: &symbols, visited: &visited, budget: budget)
+        failIfWalkExceeded(budget, kind: "symbols")
         return uniqued(symbols)
     }
 
     static func renderedIdentifiers(from value: Any) -> [String] {
         var identifiers: [String] = []
         var visited = Set<ObjectIdentifier>()
-        collectIdentifiers(from: value, into: &identifiers, visited: &visited)
+        let budget = MirrorWalkBudget(limit: Self.mirrorWalkNodeBudget)
+        collectIdentifiers(from: value, into: &identifiers, visited: &visited, budget: budget)
+        failIfWalkExceeded(budget, kind: "identifiers")
         return uniqued(identifiers)
     }
 
     private static func collectTexts(
         from value: Any,
         into texts: inout [String],
-        visited: inout Set<ObjectIdentifier>
+        visited: inout Set<ObjectIdentifier>,
+        budget: MirrorWalkBudget
     ) {
+        guard budget.consume() else { return }
+
         let mirror = Mirror(reflecting: value)
 
         if shouldSkipCycle(for: value, mirror: mirror, visited: &visited) {
@@ -468,7 +518,7 @@ struct SwiftUITestUtilities {
         #endif
 
         if let nestedHostingView = nestedMountedHostingView(from: value) {
-            collectTexts(from: nestedHostingView, into: &texts, visited: &visited)
+            collectTexts(from: nestedHostingView, into: &texts, visited: &visited, budget: budget)
         }
 
         if String(describing: mirror.subjectType) == "Text" {
@@ -478,13 +528,13 @@ struct SwiftUITestUtilities {
         texts.append(contentsOf: extractMountedTextLiterals(from: String(describing: value)))
 
         for child in mirror.children {
-            collectTexts(from: child.value, into: &texts, visited: &visited)
+            collectTexts(from: child.value, into: &texts, visited: &visited, budget: budget)
         }
 
         #if os(macOS)
         if let view = value as? NSView {
             for subview in view.subviews {
-                collectTexts(from: subview, into: &texts, visited: &visited)
+                collectTexts(from: subview, into: &texts, visited: &visited, budget: budget)
             }
         }
         #endif
@@ -493,8 +543,11 @@ struct SwiftUITestUtilities {
     private static func collectSymbols(
         from value: Any,
         into symbols: inout [String],
-        visited: inout Set<ObjectIdentifier>
+        visited: inout Set<ObjectIdentifier>,
+        budget: MirrorWalkBudget
     ) {
+        guard budget.consume() else { return }
+
         let mirror = Mirror(reflecting: value)
 
         if shouldSkipCycle(for: value, mirror: mirror, visited: &visited) {
@@ -515,19 +568,19 @@ struct SwiftUITestUtilities {
         #endif
 
         if let nestedHostingView = nestedMountedHostingView(from: value) {
-            collectSymbols(from: nestedHostingView, into: &symbols, visited: &visited)
+            collectSymbols(from: nestedHostingView, into: &symbols, visited: &visited, budget: budget)
         }
 
         symbols.append(contentsOf: extractMountedSymbols(from: String(describing: value)))
 
         for child in mirror.children {
-            collectSymbols(from: child.value, into: &symbols, visited: &visited)
+            collectSymbols(from: child.value, into: &symbols, visited: &visited, budget: budget)
         }
 
         #if os(macOS)
         if let view = value as? NSView {
             for subview in view.subviews {
-                collectSymbols(from: subview, into: &symbols, visited: &visited)
+                collectSymbols(from: subview, into: &symbols, visited: &visited, budget: budget)
             }
         }
         #endif
@@ -536,8 +589,11 @@ struct SwiftUITestUtilities {
     private static func collectIdentifiers(
         from value: Any,
         into identifiers: inout [String],
-        visited: inout Set<ObjectIdentifier>
+        visited: inout Set<ObjectIdentifier>,
+        budget: MirrorWalkBudget
     ) {
+        guard budget.consume() else { return }
+
         let mirror = Mirror(reflecting: value)
 
         if shouldSkipCycle(for: value, mirror: mirror, visited: &visited) {
@@ -563,19 +619,19 @@ struct SwiftUITestUtilities {
         identifiers.append(contentsOf: extractMountedIdentifiers(from: String(describing: value)))
 
         if let nestedHostingView = nestedMountedHostingView(from: value) {
-            collectIdentifiers(from: nestedHostingView, into: &identifiers, visited: &visited)
+            collectIdentifiers(from: nestedHostingView, into: &identifiers, visited: &visited, budget: budget)
         }
 
         #if os(macOS)
         if let view = value as? NSView {
             for subview in view.subviews {
-                collectIdentifiers(from: subview, into: &identifiers, visited: &visited)
+                collectIdentifiers(from: subview, into: &identifiers, visited: &visited, budget: budget)
             }
         }
         #endif
 
         for child in mirror.children {
-            collectIdentifiers(from: child.value, into: &identifiers, visited: &visited)
+            collectIdentifiers(from: child.value, into: &identifiers, visited: &visited, budget: budget)
         }
     }
 
