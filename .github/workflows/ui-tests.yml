@@ -277,7 +277,7 @@ jobs:
             exit 0
           fi
 
-          if ! xmllint --noout "$report"; then
+          if ! python3 -c 'import sys, xml.etree.ElementTree as ET; ET.parse(sys.argv[1])' "$report"; then
             echo "Coverage report is not valid XML"
             exit 1
           fi
