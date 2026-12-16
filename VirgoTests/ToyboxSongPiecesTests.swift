@@ -219,7 +219,7 @@ struct ToyboxSongPiecesTests {
         }
     }
 
-    // MARK: - Hosted hit regions (real NSApp.sendEvent dispatch)
+    // MARK: - Hosted hit regions (real posted-event dispatch)
 
     /// Mutable hit log shared with component action closures.
     private final class HitLog {

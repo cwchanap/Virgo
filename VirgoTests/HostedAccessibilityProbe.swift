@@ -721,10 +721,30 @@ func withMountedWindow<Content: View>(
 /// Dispatches a real mouse down+up at the WINDOW point (`NSEvent.mouseEvent`
 /// takes window coordinates directly — no screen conversion) and pumps the
 /// run loop so SwiftUI's button handling settles before assertions.
+///
+/// The mouse-up is delivered TWICE — from a main-queue block enqueued
+/// BEFORE the synchronous `sendEvent(mouseDown)`, and inline right after
+/// it. The inline copy preserves the original semantics for controls
+/// whose mouseDown returns immediately (SwiftUI buttons fire on a
+/// back-to-back down/up pair; an intervening runloop pump lets the
+/// gesture lapse, so async-only delivery lost those clicks). The
+/// enqueued copy rescues recipients whose mouseDown blocks:
+/// `NSTextView.mouseDown` tracks in a nested event loop waiting for the
+/// mouse-up, so the inline copy is unreachable while blocked inside the
+/// first call — a permanent wedge on a headless runner with no real
+/// pointing-device events to break the tracking loop (CI stall stack,
+/// e55cd1bb watchdog: dispatchClick → NSTextView mouseDown →
+/// _bellerophonTrackMouse… → nextEventMatchingMask, identical at 25 min
+/// and 55 min). The tracking loop runs the runloop in event-tracking
+/// mode (a common mode), which services the main queue, so the enqueued
+/// block fires nested, delivers the up-event, and releases the tracking
+/// loop; the later stray up-event is then inert. (Posting synthesis via
+/// `NSApp.postEvent` / `CGEvent.postToPid` was tried first: posted events
+/// never landed on these borderless, non-key hosted windows at all.)
 @MainActor
 func dispatchClick(at windowPoint: NSPoint, in window: NSWindow) {
-    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-        guard let event = NSEvent.mouseEvent(
+    func makeEvent(_ type: NSEvent.EventType) -> NSEvent? {
+        NSEvent.mouseEvent(
             with: type,
             location: windowPoint,
             modifierFlags: [],
@@ -734,12 +754,23 @@ func dispatchClick(at windowPoint: NSPoint, in window: NSWindow) {
             eventNumber: 0,
             clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
-        ) else {
-            Issue.record("failed to synthesize \(type.rawValue) at \(windowPoint)")
-            continue
-        }
-        NSApp.sendEvent(event)
+        )
     }
+
+    guard let downEvent = makeEvent(.leftMouseDown) else {
+        Issue.record("failed to synthesize leftMouseDown at \(windowPoint)")
+        return
+    }
+    guard let upEvent = makeEvent(.leftMouseUp) else {
+        Issue.record("failed to synthesize leftMouseUp at \(windowPoint)")
+        return
+    }
+
+    DispatchQueue.main.async {
+        NSApp.sendEvent(upEvent)
+    }
+    NSApp.sendEvent(downEvent)
+    NSApp.sendEvent(upEvent)
     RunLoop.current.run(until: Date().addingTimeInterval(0.2))
 }
 #endif
