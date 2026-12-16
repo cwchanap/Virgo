@@ -82,6 +82,18 @@ struct ContentView: View {
                 // torn down first (hosted tests release theirs at scope
                 // exit) its fetch traps on the reset context — CI host
                 // crashes (xcresult stacks via loadServerSongs).
+                // The startup-snapshot clear runs in the lifecycle-bound
+                // `.task` below (see its comment): as an unstructured Task
+                // it read `allSongs` after teardown and trapped on the
+                // reset context (CI .ips stacks via allSongs.getter).
+            }
+            .task {
+                // Lifecycle-bound startup work (see onAppear note):
+                // SwiftUI cancels this when the view disappears, and
+                // loadServerSongs checks cancellation before fetching, so
+                // a torn-down container can never be fetched from.
+                await serverSongService.loadServerSongs()
+
                 // Clear the startup snapshot on the next run loop tick ONLY
                 // once the live @Query already reflects the seeded songs,
                 // so displayedSongs falls back to live mutations (e.g. song
@@ -92,19 +104,11 @@ struct ContentView: View {
                 // and no later save re-triggered it). If @Query is still
                 // empty here, the onChange above clears the snapshot when
                 // it catches up; an empty snapshot (clearOnly) clears now.
-                Task { @MainActor in
-                    await Task.yield()
-                    if !allSongs.isEmpty || startupSongsOverride?.isEmpty == true {
-                        startupSongsOverride = nil
-                    }
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                if !allSongs.isEmpty || startupSongsOverride?.isEmpty == true {
+                    startupSongsOverride = nil
                 }
-            }
-            .task {
-                // Lifecycle-bound startup load (see onAppear note): SwiftUI
-                // cancels this when the view disappears, and
-                // loadServerSongs checks cancellation before fetching, so
-                // a torn-down container can never be fetched from.
-                await serverSongService.loadServerSongs()
             }
     }
 

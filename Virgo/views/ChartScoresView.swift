@@ -48,7 +48,14 @@ struct ChartScoresView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(colorScheme == .dark ? .dark : .light, for: .navigationBar)
         #endif
-        .task { load() }
+        .task {
+            // Cancelled-before-start tasks still execute this closure;
+            // load() touches the chart's relationships, which traps
+            // fatally if the owning context was torn down first (CI host
+            // crash via bestScore getter). Skip when cancelled.
+            guard !Task.isCancelled else { return }
+            load()
+        }
     }
 
     private var bestScoreHeader: some View {
