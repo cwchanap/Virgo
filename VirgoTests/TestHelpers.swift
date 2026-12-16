@@ -675,24 +675,44 @@ struct TestHelpers {
         timeout: TimeInterval = 2.0,
         checkInterval: TimeInterval = 0.05
     ) async -> Bool {
-        let safeTimeout = max(0.01, timeout)
-        let safeCheckInterval = max(0.01, checkInterval)
+        // Hop to the main actor once and poll there directly. The previous
+        // implementation re-enqueued through MainActor.run on every poll
+        // (hundreds of executor round-trips per call); on the CI-pinned
+        // Xcode 26.1.1 toolchain a poll could stall indefinitely behind
+        // the main-queue jobs it competed with, hanging the whole suite.
+        await MainActorPoller.poll(
+            condition: condition,
+            timeout: timeout,
+            checkInterval: checkInterval
+        )
+    }
 
-        // Check condition up-front
-        if await MainActor.run(body: condition) {
-            return true
+    @MainActor
+    private enum MainActorPoller {
+        static func poll(
+            condition: @escaping () -> Bool,
+            timeout: TimeInterval,
+            checkInterval: TimeInterval
+        ) async -> Bool {
+            let safeTimeout = max(0.01, timeout)
+            let safeCheckInterval = max(0.01, checkInterval)
+
+            // Check condition up-front
+            if condition() {
+                return true
+            }
+
+            let maxAttempts = max(1, Int(ceil(safeTimeout / safeCheckInterval)))
+            var attempts = 0
+
+            while !condition() && attempts < maxAttempts {
+                let nanoseconds = UInt64(safeCheckInterval * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: nanoseconds)
+                attempts += 1
+            }
+
+            return condition()
         }
-
-        let maxAttempts = max(1, Int(ceil(safeTimeout / safeCheckInterval)))
-        var attempts = 0
-
-        while !(await MainActor.run(body: condition)) && attempts < maxAttempts {
-            let nanoseconds = UInt64(safeCheckInterval * 1_000_000_000)
-            try? await Task.sleep(nanoseconds: nanoseconds)
-            attempts += 1
-        }
-
-        return await MainActor.run(body: condition)
     }
 }
 

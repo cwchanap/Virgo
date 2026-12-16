@@ -70,10 +70,14 @@ class BaseSwiftDataRelationshipLoader<Model: PersistentModel, Data>: ObservableO
         // Cancel any existing loading task
         loadingTask?.cancel()
 
-        loadingTask = Task {
-            await MainActor.run {
-                isLoading = true
-            }
+        // This function and the Task below are already MainActor-isolated
+        // (created from @MainActor context), so assign state directly
+        // instead of re-enqueueing via MainActor.run. The extra hops are
+        // a needless executor round-trip per state change (and the await
+        // must capture the local task: re-reading loadingTask could await
+        // a replacement task installed by a concurrent load).
+        let task = Task {
+            isLoading = true
 
             // Perform the data loading operation
             let newData = await dataLoader(model)
@@ -81,13 +85,12 @@ class BaseSwiftDataRelationshipLoader<Model: PersistentModel, Data>: ObservableO
             // Check if task was cancelled
             guard !Task.isCancelled else { return }
 
-            await MainActor.run {
-                self.relationshipData = newData
-                self.isLoading = false
-            }
+            relationshipData = newData
+            isLoading = false
         }
+        loadingTask = task
 
-        await loadingTask?.value
+        await task.value
     }
 
     func refresh() {
@@ -124,11 +127,10 @@ class SongRelationshipLoader: BaseSwiftDataRelationshipLoader<Song, SongRelation
         )
     }
 
+    @MainActor
     private static func loadSongData(_ song: Song) async -> SongRelationshipData {
         // Access SwiftData relationships on MainActor to prevent data races
-        await MainActor.run {
-            relationshipData(for: song)
-        }
+        relationshipData(for: song)
     }
 
     static func relationshipData(for song: Song) -> SongRelationshipData {
@@ -239,26 +241,25 @@ class ChartRelationshipLoader: BaseSwiftDataRelationshipLoader<Chart, ChartRelat
         )
     }
 
+    @MainActor
     private static func loadChartData(_ chart: Chart) async -> ChartRelationshipData {
         // Access SwiftData relationships on MainActor to prevent data races
-        return await MainActor.run {
-            guard SongRelationshipLoader.isModelAvailable(chart) else {
-                return ChartRelationshipData(
-                    notesCount: 0,
-                    notes: [],
-                    measureCount: 1
-                )
-            }
-
-            let validNotes = chart.notes.filter { SongRelationshipLoader.isModelAvailable($0) }
-            let measureCount = validNotes.map(\.measureNumber).max() ?? 1
-
+        guard SongRelationshipLoader.isModelAvailable(chart) else {
             return ChartRelationshipData(
-                notesCount: validNotes.count,
-                notes: validNotes,
-                measureCount: measureCount
+                notesCount: 0,
+                notes: [],
+                measureCount: 1
             )
         }
+
+        let validNotes = chart.notes.filter { SongRelationshipLoader.isModelAvailable($0) }
+        let measureCount = validNotes.map(\.measureNumber).max() ?? 1
+
+        return ChartRelationshipData(
+            notesCount: validNotes.count,
+            notes: validNotes,
+            measureCount: measureCount
+        )
     }
 }
 
@@ -291,10 +292,9 @@ class ServerSongRelationshipLoader: BaseSwiftDataRelationshipLoader<ServerSong, 
         )
     }
 
+    @MainActor
     private static func loadServerSongData(_ serverSong: ServerSong) async -> ServerSongRelationshipData {
-        await MainActor.run {
-            relationshipData(for: serverSong)
-        }
+        relationshipData(for: serverSong)
     }
 
     static func relationshipData(for serverSong: ServerSong) -> ServerSongRelationshipData {
