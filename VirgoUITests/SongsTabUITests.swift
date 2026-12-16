@@ -425,28 +425,28 @@ final class SongsTabUITests: XCTestCase {
         // Scores (dock.scores) opens the Downloaded Songs library.
         try tapDock("dock.scores", in: app, timeout: 5)
         try requireStaticText(containing: "Downloaded Songs", in: app, timeout: 5)
-        try requireElement(containing: "Thunder Beat", in: app, timeout: 5)
         // The count includes the 7 seeded sample songs plus the bundled Soukyuu
         // DTX fixture (also server-imported), so expect 8 before deletion.
         try requireStaticText(containing: "8 songs downloaded", in: app, timeout: 5)
 
-        // Seeded song order is unspecified, so the row may sit below the list
-        // viewport fold; reveal it before tapping.
-        guard let deleteButton = hittableFooterButton(label: "Delete Thunder Beat") else {
-            XCTFail("Expected a visible Delete Thunder Beat button in the Library list")
+        // Seeded order is unspecified; delete whichever row is visible in the
+        // list viewport (rows below the fold are clipped and not tappable).
+        guard let deleteButton = firstVisibleDeleteButton(in: app) else {
+            XCTFail("Expected a visible Delete button in the Library list")
             return
         }
+        let deletedTitle = String(deleteButton.label.dropFirst("Delete ".count))
         deleteButton.tap()
 
         if !waitForStaticText(containing: "7 songs downloaded", in: app, timeout: 10) {
             // The tap may not have landed (or the optimistic removal was
             // rolled back after a failed async delete) on the loaded
-            // runner: retry once while Thunder Beat's Delete control is
+            // runner: retry once while that song's Delete control is
             // still present, then hold the same count assertion. A
             // landed first tap already removed the row, so the retry
             // cannot double-delete.
             let retryDeleteButton = app.buttons.matching(
-                NSPredicate(format: "label == %@", "Delete Thunder Beat")
+                NSPredicate(format: "label == %@", "Delete \(deletedTitle)")
             ).firstMatch
             if retryDeleteButton.waitForExistence(timeout: 3) {
                 retryDeleteButton.tap()
@@ -457,9 +457,33 @@ final class SongsTabUITests: XCTestCase {
             "Library should update its downloaded-song count after deleting one fixture song"
         )
         XCTAssertTrue(
-            waitForNoElement(containing: "Thunder Beat", in: app, timeout: 5),
+            waitForNoElement(containing: deletedTitle, in: app, timeout: 5),
             "Deleted song should no longer be listed in Library"
         )
     }
     
+}
+
+/// First Button labelled "Delete <song>" whose center is inside the active
+/// ScrollView viewport. Library's List ScrollView reports not-hittable on
+/// macOS, so viewport geometry is the reachability gate.
+@MainActor
+private func firstVisibleDeleteButton(in app: XCUIApplication, timeout: TimeInterval = 5) -> XCUIElement? {
+    let deadline = Date().addingTimeInterval(timeout)
+    let scrollView = app.scrollViews.firstMatch
+    guard scrollView.waitForExistence(timeout: timeout) else { return nil }
+    repeat {
+        let viewport = scrollView.frame
+        if !viewport.isEmpty {
+            let buttons = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Delete "))
+            for index in 0..<buttons.count {
+                let button = buttons.element(boundBy: index)
+                let frame = button.frame
+                let center = CGPoint(x: frame.midX, y: frame.midY)
+                if !frame.isEmpty, viewport.contains(center) { return button }
+            }
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+    } while Date() < deadline
+    return nil
 }
