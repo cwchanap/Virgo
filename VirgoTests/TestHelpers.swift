@@ -49,25 +49,29 @@ class TestContainer {
     var privateContainer: ModelContainer?
     var privateContext: ModelContext?
 
-    // Revolutionary approach: Per-test isolation containers
+    // Revolutionary approach: Per-test isolation containers.
+    // All access is MainActor-confined (this type and every caller suite
+    // are @MainActor), so the registry needs no lock. The previous
+    // DispatchQueue.sync/barrier made the main thread block waiting on
+    // queue workers at test entry/exit — a synchronous stall with no
+    // timeout possible once it wedges (observed on CI in
+    // SwiftDataRelationshipLoaderTests, where every bounded wait inside
+    // the test expired locally yet the suite never progressed).
     private static var isolatedContainers: [String: TestContainer] = [:]
-    private static let isolationQueue = DispatchQueue(label: "TestContainer.isolation", attributes: .concurrent)
 
+    @MainActor
     static func isolatedContainer(for testId: String = UUID().uuidString) -> TestContainer {
-        return isolationQueue.sync {
-            if let existing = isolatedContainers[testId] {
-                return existing
-            }
-            let newContainer = TestContainer()
-            isolatedContainers[testId] = newContainer
-            return newContainer
+        if let existing = isolatedContainers[testId] {
+            return existing
         }
+        let newContainer = TestContainer()
+        isolatedContainers[testId] = newContainer
+        return newContainer
     }
 
+    @MainActor
     static func cleanupIsolatedContainer(for testId: String) {
-        isolationQueue.sync(flags: .barrier) {
-            isolatedContainers.removeValue(forKey: testId)
-        }
+        isolatedContainers.removeValue(forKey: testId)
     }
 
     /// Creates a `TestContainer` that is **not** registered in the static

@@ -11,7 +11,7 @@ import SwiftUI
 import Foundation
 @testable import Virgo
 
-@Suite("SwiftData Relationship Loader Tests")
+@Suite("SwiftData Relationship Loader Tests", .serialized)
 @MainActor
 struct SwiftDataRelationshipLoaderTests {
 
@@ -109,18 +109,14 @@ struct SwiftDataRelationshipLoaderTests {
             try context.save()
 
             let loader = SongRelationshipLoader(song: song)
-            let loaded = await TestHelpers.waitFor(
-                condition: {
-                    loader.relationshipData.chartCount == 3 &&
-                    loader.relationshipData.measureCount == 5 &&
-                    loader.relationshipData.availableDifficulties == [.easy, .hard] &&
-                    loader.isLoading == false
-                },
-                timeout: 2.0,
-                checkInterval: 0.01
-            )
+            // Await the load directly (it cancels/restarts the auto-started
+            // load deterministically) instead of poll-waiting on the
+            // unstructured startObserving task: completion of this await
+            // guarantees the data below is the loaded snapshot. Polling
+            // here hung the suite on CI (Xcode 26.1.1): the bounded wait
+            // never timed out because its polls never got serviced.
+            await loader.loadRelationshipData()
 
-            #expect(loaded)
             #expect(loader.relationshipData.chartCount == 3)
             #expect(loader.relationshipData.measureCount == 5)
             #expect(loader.relationshipData.charts.count == 3)
@@ -160,18 +156,11 @@ struct SwiftDataRelationshipLoaderTests {
             try context.save()
 
             let loader = ChartRelationshipLoader(chart: chart)
-            let loaded = await TestHelpers.waitFor(
-                condition: {
-                    loader.relationshipData.notesCount == 2 &&
-                    loader.relationshipData.measureCount == 4 &&
-                    loader.relationshipData.notes.count == 2 &&
-                    loader.isLoading == false
-                },
-                timeout: 2.0,
-                checkInterval: 0.01
-            )
+            // Direct await instead of poll-waiting (see Song loader test):
+            // this poll is where the CI suite stalled after the Song
+            // loader test passed.
+            await loader.loadRelationshipData()
 
-            #expect(loaded)
             #expect(loader.relationshipData.notesCount == 2)
             #expect(loader.relationshipData.measureCount == 4)
             #expect(loader.relationshipData.notes.count == 2)
