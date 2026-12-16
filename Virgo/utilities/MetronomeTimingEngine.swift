@@ -110,7 +110,7 @@ class MetronomeTimingEngine: ObservableObject {
     
     // Performance optimization: Cache beat interval to avoid repeated division
     private var cachedBeatInterval: TimeInterval = 0.5
-    private let audioSchedulingLeadTime: TimeInterval = 0.04
+    private let audioSchedulingLeadTime: TimeInterval
 
     // MARK: - Beat Callbacks
 
@@ -140,8 +140,12 @@ class MetronomeTimingEngine: ObservableObject {
         cachedBeatInterval = 60.0 / bpm
     }
     
-    init(isTestEnvironment: Bool = TestEnvironment.isRunningTests) {
+    init(
+        isTestEnvironment: Bool = TestEnvironment.isRunningTests,
+        audioSchedulingLeadTime: TimeInterval = 0.04
+    ) {
         self.isTestEnvironment = isTestEnvironment
+        self.audioSchedulingLeadTime = audioSchedulingLeadTime
         // Initialize cached beat interval
         updateCachedBeatInterval()
 
