@@ -9,6 +9,7 @@
 
 import Testing
 import Foundation
+import SwiftData
 @testable import Virgo
 
 @Suite("App Shell Policy Tests")
@@ -196,5 +197,42 @@ struct AppShellPolicyTests {
         // the user closes the last window is for SwiftUI's WindowGroup to create one.
         // Returning false here would leave the app running with no usable window.
         #expect(ReopenPolicy.shouldAppKitHandleReopen(hasVisibleWindows: false) == true)
+    }
+
+    @MainActor
+    @Test("startup snapshot release requires live coverage of seeded rows")
+    func testStartupSnapshotReleaseRequiresLiveCoverage() async throws {
+        try await TestSetup.withTestSetup {
+            let context = TestContainer.shared.context
+            let stale = TestModelFactory.createSong(in: context, title: "Stale")
+            let replacement = TestModelFactory.createSong(in: context, title: "Replacement")
+            let unrelated = TestModelFactory.createSong(in: context, title: "Unrelated")
+            try context.save()
+
+            context.delete(stale)
+
+            #expect(!SongRelationshipLoader.isModelAvailable(stale))
+            #expect(
+                !ContentStartupPolicy.shouldReleaseStartupSongsOverride(
+                    liveSongs: [stale],
+                    startupSongs: [replacement]
+                ),
+                "a stale-only live query must not discard the startup snapshot"
+            )
+            #expect(
+                !ContentStartupPolicy.shouldReleaseStartupSongsOverride(
+                    liveSongs: [stale, unrelated],
+                    startupSongs: [replacement]
+                ),
+                "unrelated live rows must not stand in for the startup snapshot"
+            )
+            #expect(
+                ContentStartupPolicy.shouldReleaseStartupSongsOverride(
+                    liveSongs: [stale, unrelated, replacement],
+                    startupSongs: [replacement]
+                ),
+                "the override may clear once the live query contains its rows"
+            )
+        }
     }
 }
