@@ -118,6 +118,12 @@ struct ToyboxAppShellTests {
         )
         defer { session.close() }
 
+        // Row pitch/inset are width-independent in this fixed-height fixture,
+        // so measure them once at the initially realized top before driving
+        // the retained-scroll path. Direct AppKit scrolls do not reliably
+        // re-realize lazy rows inside the nested host; the bottom proof below
+        // is geometric instead.
+        let rowGeometry = try Self.measureTopRowGeometry(on: session, context: "1280×832 top")
         let requestedOffset: CGFloat = 400
         let landed = session.scrollTo(y: requestedOffset)
         #expect(
@@ -135,7 +141,11 @@ struct ToyboxAppShellTests {
         // top sits dockPadding below the card top, so a row could
         // overlap the card and still clear the button).
         session.resize(to: CGSize(width: 520, height: 480))
-        try Self.assertFinalRowClearsDockCard(on: session, context: "short window 520×480")
+        try Self.assertFinalRowClearsDockCard(
+            on: session,
+            rowGeometry: rowGeometry,
+            context: "short window 520×480"
+        )
     }
 
     @MainActor
@@ -152,7 +162,12 @@ struct ToyboxAppShellTests {
         )
         defer { session.close() }
 
-        try Self.assertFinalRowClearsDockCard(on: session, context: "accessibility3 520×480")
+        let rowGeometry = try Self.measureTopRowGeometry(on: session, context: "accessibility3 top")
+        try Self.assertFinalRowClearsDockCard(
+            on: session,
+            rowGeometry: rowGeometry,
+            context: "accessibility3 520×480"
+        )
     }
 
     /// Regression (final review P1-1): a VISITED destination whose minimum
@@ -247,6 +262,99 @@ struct ToyboxAppShellTests {
     }
 
     @MainActor
+    @Test("hosted shell: retained hidden slot does not swallow active clicks")
+    func hostedHiddenSlotDoesNotSwallowActiveClicks() {
+        let state = ShellStandInState()
+        let session = HostedAccessibilitySession(
+            of: ShellTestHarness(state: state, showsScrollList: false),
+            viewport: CGSize(width: 1280, height: 832)
+        )
+        defer { session.close() }
+
+        Self.pressDock(on: session, .settings, context: "mount Settings above Songs")
+        Self.pressDock(on: session, .songs, context: "return below retained Settings")
+        #expect(state.typeDraftClicks == 0)
+
+        #expect(session.click(targetLabel: "Type draft"), "active Songs click target missing")
+        #expect(
+            state.typeDraftClicks == 1,
+            "retained hidden Settings swallowed the active Songs click"
+        )
+    }
+
+    @MainActor
+    @Test("hosted shell: hidden scroll rows leave the accessibility tree")
+    func hostedHiddenScrollRowsLeaveAccessibilityTree() {
+        let state = ShellStandInState()
+        let session = HostedAccessibilitySession(
+            of: ShellTestHarness(state: state, showsScrollList: true),
+            viewport: CGSize(width: 1280, height: 832)
+        )
+        defer { session.close() }
+
+        let activeLabels = session.labels().labels
+        #expect(
+            activeLabels.contains("Song row 1"),
+            "test setup must expose a scrolling Songs row before hiding the destination"
+        )
+        #expect(
+            activeLabels.contains("Songs draft field"),
+            "test setup must expose the platform-backed Songs control before hiding the destination"
+        )
+        Self.pressDock(on: session, .metronome, context: "hide scrolling Songs")
+
+        let labels = session.labels().labels
+        #expect(!labels.contains("Song row 1"), "hidden Songs rows must not remain in the AX tree")
+        #expect(!labels.contains("Song row 2"), "hidden Songs rows must not remain in the AX tree")
+        #expect(
+            !labels.contains("Songs draft field"),
+            "the hidden platform-backed Songs control must not remain in the AX tree"
+        )
+    }
+
+    @MainActor
+    @Test("hosted shell: destination surface fills the bottom dock inset")
+    func hostedDestinationSurfaceFillsDockInset() throws {
+        let bitmap = try rasterizeHostedView(
+            ToyboxAppShell { _ in
+                Color.clear.appSurface()
+            },
+            size: CGSize(width: 1280, height: 832),
+            colorScheme: .light
+        )
+
+        let x = 8
+        let y = bitmap.height - 2
+        let pixel = bitmap.pixel(at: y * bitmap.width + x)
+        #expect(
+            abs(Int(pixel.red) - 244) <= 6
+                && abs(Int(pixel.green) - 239) <= 6
+                && abs(Int(pixel.blue) - 228) <= 6
+                && pixel.alpha > 200,
+            "bottom-left dock inset must be Palette.paper, got \(pixel)"
+        )
+    }
+
+    @MainActor
+    @Test("hosted shell: legacy accent controls use vermillion")
+    func hostedShellAppliesVermillionAccentTint() throws {
+        let state = ShellStandInState()
+        let bitmap = try rasterizeHostedView(
+            ShellTestHarness(state: state, showsScrollList: false, showsTintProbe: true),
+            size: CGSize(width: 520, height: 480),
+            colorScheme: .light
+        )
+
+        let vermillionPixels = bitmap.count { pixel in
+            pixel.alpha > 200 && pixel.red > 150 && pixel.green < 100 && pixel.blue < 90
+        }
+        #expect(
+            vermillionPixels > 20,
+            "bordered-prominent probe must render in Palette.vermillion, not the system accent"
+        )
+    }
+
+    @MainActor
     @Test("hosted shell: switching away resigns focus held by a child text field")
     func hostedSwitchResignsFocusedChildField() {
         let state = ShellStandInState()
@@ -319,6 +427,7 @@ private final class ShellStandInState {
     var songsDraft = "empty"
     var songsPathCount = 0
     var songsFieldFocused = false
+    var typeDraftClicks = 0
 }
 
 /// One stand-in destination: distinct content label, appearance counter,
@@ -330,6 +439,7 @@ private struct ShellStandInView: View {
     let destination: AppDestination
     let state: ShellStandInState
     let showsScrollList: Bool
+    var showsTintProbe: Bool = false
     /// Mirrors the real Metronome's tall non-scrolling stack: a fixed
     /// 1200pt-tall VStack whose minimum layout exceeds short windows.
     var metronomeOversized: Bool = false
@@ -398,7 +508,15 @@ private struct ShellStandInView: View {
                 TextField("Songs draft field", text: $draft)
                     .focused($songsFieldFocused)
                     .accessibilityLabel("Songs draft field")
-                Button("Type draft") { draft = "typed-in-songs" }
+                if showsTintProbe {
+                    Button("Tint probe") {}
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityHidden(true)
+                }
+                Button("Type draft") {
+                    draft = "typed-in-songs"
+                    state.typeDraftClicks += 1
+                }
                 Text("Draft: \(draft)")
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Draft: \(draft)")
@@ -438,6 +556,7 @@ private struct ShellStandInView: View {
 private struct ShellTestHarness: View {
     let state: ShellStandInState
     let showsScrollList: Bool
+    var showsTintProbe: Bool = false
     var metronomeOversized: Bool = false
 
     var body: some View {
@@ -446,6 +565,7 @@ private struct ShellTestHarness: View {
                 destination: destination,
                 state: state,
                 showsScrollList: showsScrollList,
+                showsTintProbe: showsTintProbe,
                 metronomeOversized: metronomeOversized
             )
             .toyboxSurface()
@@ -513,48 +633,36 @@ private extension ToyboxAppShellTests {
     /// sub-point rounding between the clip view and SwiftUI is allowed.
     private static let bottomOffsetTolerance: CGFloat = 2
 
-    /// Proves final-row clearance at a VALID bottom, requiring ALL of:
+    /// Proves final-row clearance at a VALID bottom from geometry alone:
     /// (1) clamped bottom position — valid range from MEASURED AppKit
     /// geometry (`max(0, contentHeight − viewportHeight)`), never a fixed
     /// constant (manual clip scrolls don't clamp in this host); settled
     /// offset must be at that max (± tolerance) and stable;
-    /// (2) final-row VISIBILITY as supporting evidence — absent from AX
-    /// at the top (LazyVStack realizes only near-viewport rows), present
-    /// at the bottom;
-    /// (3) FULL containment derived from measured DOCUMENT spans — AX
+    /// (2) FULL containment derived from measured DOCUMENT spans — AX
     /// frames for scroll children ignore the clip offset in this host
     /// (row 40 vends at y=12 — its text-centering inset — in every
     /// session regardless of scroll position), so row position is NOT
-    /// read from AX at the bottom. Instead: at the top (offset 0, frames
-    /// valid) measure pitch (row2−row1) and the top text inset within
-    /// the viewport; the final row's document span is then
+    /// read from AX at the bottom. The caller measures pitch/top inset at
+    /// the initially realized top; the final row's document span is then
     /// `[(count−1)·pitch + inset, +textHeight]`, which must lie inside
-    /// the settled visible span `[offset, offset+viewportHeight]`. A
-    /// realized-but-scrolled-above row fails (2)→offset assert and (3);
-    /// (4) card boundary — the viewport ends at/above the dock CARD top
+    /// the settled visible span `[offset, offset+viewportHeight]`;
+    /// (3) card boundary — the viewport ends at/above the dock CARD top
     /// (origin calibrated per walk from the "Songs content" marker), so
     /// a contained row is on-screen above the card.
     @MainActor
     static func assertFinalRowClearsDockCard(
         on session: HostedAccessibilitySession,
+        rowGeometry: TopRowGeometry,
         context: String
     ) throws {
         let rowCount = 40 // stand-in fixture rows 1...40 (scrollRows)
-        _ = session.scrollTo(y: 0) // callers may arrive at a retained mid-scroll offset
-        _ = session.labels()
         let top = try Self.scrollGeometry(on: session, context: context)
         let maxOffset = max(0, top.contentHeight - top.viewportHeight)
         #expect(maxOffset > 0, "\(context): fixture does not scroll (geometry \(top))")
 
-        let atTop = session.frames()
-        #expect(
-            !atTop.contains { $0.label == "Song row 40" },
-            "\(context): final row realized at top — visibility signal would prove nothing"
-        )
-        let geometry = try Self.topRowGeometry(in: atTop, context: context)
-        let pitch = geometry.pitch
-        let topInset = geometry.topInset
-        let textHeight = geometry.textHeight
+        let pitch = rowGeometry.pitch
+        let topInset = rowGeometry.topInset
+        let textHeight = rowGeometry.textHeight
         #expect(
             pitch > 0 && abs(CGFloat(rowCount) * pitch - top.contentHeight) <= bottomOffsetTolerance,
             "\(context): measured pitch \(pitch) × \(rowCount) != content height \(top.contentHeight)"
@@ -575,11 +683,6 @@ private extension ToyboxAppShellTests {
         )
 
         let frames = session.frames()
-        let finalRow = try #require(
-            frames.first { $0.label == "Song row 40" },
-            "\(context): final row not realized at bottom: \(frames.map(\.label))"
-        )
-        _ = finalRow // presence only — position is derived below, not AX-read
         let visibleSpan = settled.offset...(settled.offset + settled.viewportHeight)
         let rowSpanTop = CGFloat(rowCount - 1) * pitch + topInset
         let rowSpan = rowSpanTop...(rowSpanTop + textHeight)
@@ -607,6 +710,32 @@ private extension ToyboxAppShellTests {
         )
     }
 
+    @MainActor
+    static func measureTopRowGeometry(
+        on session: HostedAccessibilitySession,
+        context: String
+    ) throws -> TopRowGeometry {
+        let frames = Self.framesIncluding(["Song row 1", "Song row 2"], on: session)
+        return try Self.topRowGeometry(in: frames, context: context)
+    }
+
+    /// Lazy scroll rows materialize after the clip offset settles; polling
+    /// for the required row avoids judging realization from an early stable
+    /// AX snapshot.
+    @MainActor
+    static func framesIncluding(
+        _ requiredLabels: [String],
+        on session: HostedAccessibilitySession
+    ) -> [HostedAccessibilityElementFrameInfo] {
+        let required = Set(requiredLabels)
+        let deadline = Date().addingTimeInterval(2)
+        var frames = session.frames()
+        while Date() < deadline && !required.isSubset(of: Set(frames.map(\.label))) {
+            frames = session.frames()
+        }
+        return frames
+    }
+
     /// Pitch / top-text-inset / text height measured from ONE unscrolled
     /// (offset-0) walk, where AX frames are valid in this host.
     struct TopRowGeometry {
@@ -619,8 +748,15 @@ private extension ToyboxAppShellTests {
         in frames: [HostedAccessibilityElementFrameInfo],
         context: String
     ) throws -> TopRowGeometry {
-        let row1 = try #require(frames.first { $0.label == "Song row 1" }, "\(context): no row 1 at top")
-        let row2 = try #require(frames.first { $0.label == "Song row 2" }, "\(context): no row 2 at top")
+        let rowLabels = frames.filter { $0.label.hasPrefix("Song row") }.map { "\($0.label)@\($0.frame)" }
+        let row1 = try #require(
+            frames.first { $0.label == "Song row 1" },
+            "\(context): no row 1 at top; rows=\(rowLabels)"
+        )
+        let row2 = try #require(
+            frames.first { $0.label == "Song row 2" },
+            "\(context): no row 2 at top; rows=\(rowLabels)"
+        )
         let viewport = try #require(
             frames.first { $0.identifier == "songsScrollView" },
             "\(context): no viewport at top"

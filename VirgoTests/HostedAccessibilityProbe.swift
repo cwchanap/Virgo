@@ -45,6 +45,18 @@ private func performAXList(_ object: NSObject, _ selector: Selector) -> [Any]? {
     return object.perform(selector)?.takeUnretainedValue() as? [Any]
 }
 
+/// Hidden platform subtrees must be skipped even though this probe walks raw
+/// subviews as a materialization fallback: real accessibility traversal cannot
+/// reach them through the platform tree.
+private func shouldSkipAccessibilitySubtree(_ object: NSObject) -> Bool {
+    guard let view = object as? NSView else { return false }
+    if view.isHidden { return true }
+    guard let hiding = view as? AccessibilitySubtreeHiding, hiding.hidesAccessibilitySubtree else { return false }
+    // Do not treat the marker alone as proof: the raw-subview fallback must
+    // still expose the slot if the container stops vending empty AX children.
+    return view.accessibilityChildren()?.isEmpty == true
+}
+
 /// Mounts the production sheet branch in a real `NSHostingView` inside an
 /// offscreen window and walks its accessibility tree — collecting every
 /// non-empty VoiceOver label. SwiftUI's `AccessibilityNode` conforms to
@@ -208,9 +220,11 @@ final class HostedAccessibilitySession {
     }
 
     /// The live first-scroll-view document offset after one layout pass.
-    func scrollOffset() -> CGFloat? {
+    /// `includeHidden` is for retention tests that intentionally measure a
+    /// kept-mounted hidden list; normal probes target only the visible tree.
+    func scrollOffset(includeHidden: Bool = false) -> CGFloat? {
         pump()
-        return firstHostedScrollView(in: hostingView)?.contentView.bounds.origin.y
+        return firstHostedScrollView(in: hostingView, includeHidden: includeHidden)?.contentView.bounds.origin.y
     }
 
     /// Measured geometry of the first hosted scroll view after one layout
@@ -464,6 +478,7 @@ private func labeledNodeInfo(
         head += 1
         guard let object = element as? NSObject,
               visited.insert(ObjectIdentifier(object)).inserted else { continue }
+        if shouldSkipAccessibilitySubtree(object) { continue }
         let label = performAXString(object, NSSelectorFromString("accessibilityLabel"))
         if label == targetLabel {
             return HostedAccessibilityNodeInfo(
@@ -518,6 +533,7 @@ private func walkElementFrames(roots: [Any]) -> [HostedAccessibilityElementFrame
         head += 1
         guard let object = element as? NSObject,
               visited.insert(ObjectIdentifier(object)).inserted else { continue }
+        if shouldSkipAccessibilitySubtree(object) { continue }
         let label = performAXString(object, NSSelectorFromString("accessibilityLabel")) ?? ""
         let identifier = performAXString(object, NSSelectorFromString("accessibilityIdentifier")) ?? ""
         if !label.isEmpty || !identifier.isEmpty,
@@ -661,6 +677,7 @@ private func walkAccessibilityTree(roots: [Any]) -> HostedAccessibilityDump {
         head += 1
         guard let object = element as? NSObject,
               visited.insert(ObjectIdentifier(object)).inserted else { continue }
+        if shouldSkipAccessibilitySubtree(object) { continue }
         let label = performAXString(object, NSSelectorFromString("accessibilityLabel"))
         if let label, !label.isEmpty {
             labels.append(label)
@@ -704,6 +721,7 @@ private func pressLabeledElement(
         head += 1
         guard let object = element as? NSObject,
               visited.insert(ObjectIdentifier(object)).inserted else { continue }
+        if shouldSkipAccessibilitySubtree(object) { continue }
         let label = performAXString(object, NSSelectorFromString("accessibilityLabel"))
         if label == targetLabel, object.responds(to: accessibilityPressSelector) {
             return (true, performAccessibilityPress(object))
@@ -732,6 +750,7 @@ private func firstFrame(labeled targetLabel: String, roots: [Any]) -> CGRect? {
         head += 1
         guard let object = element as? NSObject,
               visited.insert(ObjectIdentifier(object)).inserted else { continue }
+        if shouldSkipAccessibilitySubtree(object) { continue }
         if performAXString(object, NSSelectorFromString("accessibilityLabel")) == targetLabel,
            let frame = performAXFrame(object), frame != .zero {
             return frame

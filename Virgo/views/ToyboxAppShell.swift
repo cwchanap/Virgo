@@ -92,11 +92,15 @@ struct ToyboxAppShell<Content: View>: View {
                 }
             }
         }
+        // Slots are clipped to the area above the dock; paint the legacy
+        // ground here so the dock and status-bar bands match the destination.
+        .appSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ToyboxDock(selection: selection, onSelect: select)
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, ToyboxMetrics.dockBottomOffset)
         }
+        .tint(Palette.vermillion)
         // `.contain` keeps the container named without swallowing its
         // children: slot content and the four dock buttons (dock.* ids)
         // stay independently queryable.

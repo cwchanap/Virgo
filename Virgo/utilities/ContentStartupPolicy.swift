@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftData
 
 /// The action ContentView should take at startup based on launch arguments and data state.
 enum ContentStartupAction: Equatable {
@@ -53,6 +54,26 @@ enum ContentStartupPolicy {
     /// UI tests use when they manage their own seed data.
     static func shouldImportBundledLocalDTXFixtures(arguments: [String]) -> Bool {
         !arguments.contains(LaunchArguments.skipSeed)
+    }
+
+    /// Returns true only when the live query contains the still-available rows
+    /// held by the startup override. Unrelated available rows are not enough:
+    /// they can be survivors of a failed or partial startup reset.
+    @MainActor
+    static func shouldReleaseStartupSongsOverride(liveSongs: [Song], startupSongs: [Song]) -> Bool {
+        let startupIDs = Set(
+            startupSongs
+                .filter { SongRelationshipLoader.isModelAvailable($0) }
+                .map(\.persistentModelID)
+        )
+        guard !startupIDs.isEmpty else { return true }
+
+        let liveIDs = Set(
+            liveSongs
+                .filter { SongRelationshipLoader.isModelAvailable($0) }
+                .map(\.persistentModelID)
+        )
+        return startupIDs.isSubset(of: liveIDs)
     }
 
     /// Returns true when the song should use `AudioPlaybackService` (preview-file-backed playback).

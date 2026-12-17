@@ -28,26 +28,26 @@ struct ToyboxListDetailScrollTests {
         #expect(press.found && press.accepted, "press on scrolled row failed")
         #expect(state.selection == "Row 8")
         #expect(
-            abs((session.scrollOffset() ?? 0) - requestedOffset) < 1,
+            abs((session.scrollOffset(includeHidden: true) ?? 0) - requestedOffset) < 1,
             "opening detail reset the list scroll offset"
         )
 
         // Crossing the breakpoint in both directions must not remount it either.
         session.resize(to: wide)
         #expect(
-            abs((session.scrollOffset() ?? 0) - requestedOffset) < 1,
+            abs((session.scrollOffset(includeHidden: true) ?? 0) - requestedOffset) < 1,
             "widening to split reset the list scroll offset"
         )
         session.resize(to: narrow)
         #expect(
-            abs((session.scrollOffset() ?? 0) - requestedOffset) < 1,
+            abs((session.scrollOffset(includeHidden: true) ?? 0) - requestedOffset) < 1,
             "narrowing back to detail reset the list scroll offset"
         )
 
         let back = session.press(targetLabel: "Back")
         #expect(back.found && back.accepted, "back press failed")
         #expect(
-            abs((session.scrollOffset() ?? 0) - requestedOffset) < 1,
+            abs((session.scrollOffset(includeHidden: true) ?? 0) - requestedOffset) < 1,
             "Back reset the list scroll offset"
         )
     }

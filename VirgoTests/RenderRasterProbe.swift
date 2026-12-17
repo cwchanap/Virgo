@@ -6,6 +6,7 @@
 import SwiftUI
 import Foundation
 import CoreGraphics
+@testable import Virgo
 
 #if os(macOS)
 import AppKit
@@ -112,9 +113,13 @@ func rasterizeView<V: View>(_ view: V, size: CGSize) throws -> RasterBitmap {
 /// The first `NSScrollView` in a hosted hierarchy — the production scroll
 /// path both probes drive, and the readback point for regression tests
 /// asserting where the real `scrollTo` landed.
-func firstHostedScrollView(in view: NSView) -> NSScrollView? {
+func firstHostedScrollView(in view: NSView, includeHidden: Bool = false) -> NSScrollView? {
+    if !includeHidden {
+        if view.isHidden { return nil }
+        if let hiding = view as? AccessibilitySubtreeHiding, hiding.hidesAccessibilitySubtree { return nil }
+    }
     if let scrollView = view as? NSScrollView { return scrollView }
-    return view.subviews.lazy.compactMap(firstHostedScrollView(in:)).first
+    return view.subviews.lazy.compactMap { firstHostedScrollView(in: $0, includeHidden: includeHidden) }.first
 }
 
 /// Renders `view` at exactly `size` by mounting it in a real `NSHostingView`
