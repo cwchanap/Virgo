@@ -286,7 +286,8 @@ struct MetronomeTimingEngineTests {
         // must not leak into the new playback session.
         try await Task.sleep(nanoseconds: 50_000_000)
 
-        let secondStartTime = CFAbsoluteTimeGetCurrent() + 0.20
+        // Start replacement after the cancelled visual deadline so a stale callback fails below.
+        let secondStartTime = firstStartTime + 0.20
         timingEngine.stop()
         timingEngine.startAtTime(startTime: secondStartTime, totalBeatsElapsed: 2)
         defer { timingEngine.stop() }
