@@ -41,6 +41,16 @@ struct SongCard: View {
         return "downloadedSongCardOpenButton-\(stableSongID)"
     }
 
+    /// Unique per-song identifier for the card's play/pause button so UI tests
+    /// can follow the same control across its label change.
+    static func cardPlayButtonID(for song: Song) -> String {
+        let stableSongID = PersistentIdentifierPersistenceKey.canonicalKey(
+            for: song.persistentModelID,
+            logPrefix: "SongCardPlay"
+        )
+        return "downloadedSongPlayButton-\(stableSongID)"
+    }
+
     /// Unique per-song identifier for the card's bookmark button so UI tests
     /// can target a specific card's bookmark without sharing one id across all
     /// cards. Prefixes the shared `downloadedSongBookmarkButton` stem so
@@ -128,6 +138,7 @@ struct SongCard: View {
             .buttonStyle(PlainButtonStyle())
             .disabled(isDeleting)
             .accessibilityLabel(isPlaying ? "Pause" : "Play")
+            .accessibilityIdentifier(Self.cardPlayButtonID(for: song))
 
             Button(action: onSaveTap) {
                 Image(systemName: song.isSaved ? "bookmark.fill" : "bookmark")

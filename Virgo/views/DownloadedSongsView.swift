@@ -199,6 +199,25 @@ struct DownloadedSongRowWithDelete: View {
 
     @Environment(\.theme) private var theme
 
+    /// Unique per-song identifier for the row's play/pause button so UI tests
+    /// can follow the same control across its label change.
+    static func rowPlayButtonID(for song: Song) -> String {
+        let stableSongID = PersistentIdentifierPersistenceKey.canonicalKey(
+            for: song.persistentModelID,
+            logPrefix: "DownloadedSongRowPlay"
+        )
+        return "downloadedSongPlayButton-\(stableSongID)"
+    }
+
+    /// Unique per-song identifier for the row's delete button.
+    static func rowDeleteButtonID(for song: Song) -> String {
+        let stableSongID = PersistentIdentifierPersistenceKey.canonicalKey(
+            for: song.persistentModelID,
+            logPrefix: "DownloadedSongRowDelete"
+        )
+        return "downloadedSongDeleteButton-\(stableSongID)"
+    }
+
     // Cache relationship data to prevent SwiftData concurrency issues
     @State private var chartCount: Int
     @State private var measureCount: Int
@@ -269,6 +288,7 @@ struct DownloadedSongRowWithDelete: View {
                 .foregroundColor(isPlaying ? theme.accent : theme.primary)
         }
         .buttonStyle(PlainButtonStyle())
+        .accessibilityIdentifier(Self.rowPlayButtonID(for: song))
     }
     
     private var songInfoSection: some View {
@@ -347,7 +367,7 @@ struct DownloadedSongRowWithDelete: View {
                 Button(action: onDelete) {
                     Text("Delete")
                 }
-                .accessibilityIdentifier("downloadedSongDeleteButton")
+                .accessibilityIdentifier(Self.rowDeleteButtonID(for: song))
                 .buttonStyle(DestructiveCompactButtonStyle())
                 .disabled(isDeleting)
             }
