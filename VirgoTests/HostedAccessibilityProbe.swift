@@ -50,11 +50,7 @@ private func performAXList(_ object: NSObject, _ selector: Selector) -> [Any]? {
 /// reach them through the platform tree.
 private func shouldSkipAccessibilitySubtree(_ object: NSObject) -> Bool {
     guard let view = object as? NSView else { return false }
-    if view.isHidden { return true }
-    guard let hiding = view as? AccessibilitySubtreeHiding, hiding.hidesAccessibilitySubtree else { return false }
-    // Do not treat the marker alone as proof: the raw-subview fallback must
-    // still expose the slot if the container stops vending empty AX children.
-    return view.accessibilityChildren()?.isEmpty == true
+    return view.isHidden
 }
 
 /// Mounts the production sheet branch in a real `NSHostingView` inside an

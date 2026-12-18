@@ -116,7 +116,6 @@ func rasterizeView<V: View>(_ view: V, size: CGSize) throws -> RasterBitmap {
 func firstHostedScrollView(in view: NSView, includeHidden: Bool = false) -> NSScrollView? {
     if !includeHidden {
         if view.isHidden { return nil }
-        if let hiding = view as? AccessibilitySubtreeHiding, hiding.hidesAccessibilitySubtree { return nil }
     }
     if let scrollView = view as? NSScrollView { return scrollView }
     return view.subviews.lazy.compactMap { firstHostedScrollView(in: $0, includeHidden: includeHidden) }.first

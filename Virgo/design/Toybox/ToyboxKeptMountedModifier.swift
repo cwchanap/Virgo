@@ -15,14 +15,7 @@ struct ToyboxKeptMountedModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(macOS)
-        KeptMountedPlatformHost(
-            content: content
-                .opacity(isHidden ? 0 : 1)
-                .allowsHitTesting(!isHidden)
-                .accessibilityHidden(isHidden)
-                .disabled(isHidden),
-            isHidden: isHidden
-        )
+        KeptMountedPlatformHost(content: content, isHidden: isHidden)
         #else
         content
             .opacity(isHidden ? 0 : 1)
@@ -34,43 +27,24 @@ struct ToyboxKeptMountedModifier: ViewModifier {
 }
 
 #if os(macOS)
-protocol AccessibilitySubtreeHiding: AnyObject {
-    var hidesAccessibilitySubtree: Bool { get }
-}
-
 /// AppKit-backed controls vend their own accessibility elements, so SwiftUI's
 /// accessibility modifiers cannot remove a hidden slot's scroll/navigation
-/// subtree on macOS. The hosting view stays visible to layout (preserving
-/// scroll geometry) but vends no accessibility children or hit while hidden.
-private final class KeptMountedHostingView<Content: View>: NSHostingView<Content>, AccessibilitySubtreeHiding {
-    var hidesAccessibilitySubtree = false
-
-    override func accessibilityChildren() -> [Any]? {
-        hidesAccessibilitySubtree ? [] : super.accessibilityChildren()
-    }
-
-    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
-        hidesAccessibilitySubtree ? nil : super.accessibilityHitTest(point)
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        hidesAccessibilitySubtree ? nil : super.hitTest(point)
-    }
-}
-
+/// subtree on macOS. `isHidden` keeps the host mounted in the view hierarchy
+/// (preserving state and scroll geometry) while AppKit removes the whole
+/// subtree from rendering, hit testing and accessibility.
 private struct KeptMountedPlatformHost<Content: View>: NSViewRepresentable {
     let content: Content
     let isHidden: Bool
 
-    func makeNSView(context: Context) -> KeptMountedHostingView<Content> {
-        let hostingView = KeptMountedHostingView(rootView: content)
-        hostingView.hidesAccessibilitySubtree = isHidden
+    func makeNSView(context: Context) -> NSHostingView<Content> {
+        let hostingView = NSHostingView(rootView: content)
+        hostingView.isHidden = isHidden
         return hostingView
     }
 
-    func updateNSView(_ hostingView: KeptMountedHostingView<Content>, context: Context) {
+    func updateNSView(_ hostingView: NSHostingView<Content>, context: Context) {
         hostingView.rootView = content
-        hostingView.hidesAccessibilitySubtree = isHidden
+        hostingView.isHidden = isHidden
     }
 }
 #endif
