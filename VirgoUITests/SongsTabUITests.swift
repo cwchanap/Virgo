@@ -242,67 +242,63 @@ final class SongsTabUITests: XCTestCase {
     @MainActor
     func testDownloadedSongsPlayback() throws {
         try tapStartButton()
-        
+
         // Ensure we're on Downloaded tab
         XCTAssertTrue(switchToDownloadedTab(app: app))
-        
-        // Find first play button if songs exist
-        let playButton = app.buttons.matching(NSPredicate(format: "label == %@", "Play")).firstMatch
-        if playButton.waitForExistence(timeout: 5) {
-            // Tap a HITTABLE Play button with a plain tap. Round-2
-            // artifact proof: footer buttons are distinct Buttons with
-            // correct frames/labels on macOS (the container identifier
-            // propagates to every child, but frames stay per-button),
-            // while the AX-first card's Play sits clipped above the
-            // grid viewport after swiping — taps synthesized at its
-            // clipped coordinates into the header and never activated.
-            // Seeded sample songs carry no previewFilePath, so Play
-            // routes to PlaybackService: a landed tap must flip Pause.
-            guard let visiblePlayButton = hittableFooterButton(label: "Play") else {
-                XCTFail("Expected a hittable Play button in the downloaded-songs grid")
-                return
-            }
-            let playButtonID = visiblePlayButton.identifier
-            guard !playButtonID.isEmpty else {
-                XCTFail("Expected the visible Play button to expose its per-song accessibility identifier")
-                return
-            }
-            visiblePlayButton.tap()
 
-            // Verify the same song's button changes to pause (may take a moment for audio to start).
-            let sameSongPauseButton = app.buttons.matching(
-                NSPredicate(format: "label == %@ AND identifier == %@", "Pause", playButtonID)
-            ).firstMatch
-            if !sameSongPauseButton.waitForExistence(timeout: 10) {
-                // The tap may not have landed on the loaded runner:
-                // retry once while the same song's hittable Play remains,
-                // then hold the same Pause assertion with a longer window.
-                if let retryPlayButton = hittableFooterButton(label: "Play", identifier: playButtonID) {
-                    retryPlayButton.tap()
-                }
-            }
-            XCTAssertTrue(
-                sameSongPauseButton.waitForExistence(timeout: 30),
-                "The tapped song's Play control should change to Pause"
-            )
-
-            // Test pause functionality on the same control (same viewport-button rule).
-            guard let hittablePause = hittableFooterButton(label: "Pause", identifier: playButtonID) else {
-                XCTFail("Expected the tapped song's Pause button to be hittable after playback started")
-                return
-            }
-            hittablePause.tap()
-            XCTAssertTrue(
-                sameSongPauseButton.waitForNonExistence(timeout: 10),
-                "The tapped song's Pause control should disappear after pausing"
-            )
-            XCTAssertTrue(
-                hittableFooterButton(label: "Play", identifier: playButtonID) != nil,
-                "Pause tap should return the same song's control to a hittable Play button"
-            )
+        // Tap a HITTABLE Play button with a plain tap. Round-2
+        // artifact proof: footer buttons are distinct Buttons with
+        // correct frames/labels on macOS (the container identifier
+        // propagates to every child, but frames stay per-button),
+        // while the AX-first card's Play sits clipped above the
+        // grid viewport after swiping — taps synthesized at its
+        // clipped coordinates into the header and never activated.
+        // Seeded sample songs carry no previewFilePath, so Play
+        // routes to PlaybackService: a landed tap must flip Pause.
+        guard let visiblePlayButton = hittableFooterButton(label: "Play") else {
+            XCTFail("Expected a hittable Play button in the downloaded-songs grid")
+            return
         }
+        let playButtonID = visiblePlayButton.identifier
+        guard !playButtonID.isEmpty else {
+            XCTFail("Expected the visible Play button to expose its per-song accessibility identifier")
+            return
+        }
+        visiblePlayButton.tap()
+
+        // Verify the same song's button changes to pause (may take a moment for audio to start).
+        let sameSongPauseButton = app.buttons.matching(
+            NSPredicate(format: "label == %@ AND identifier == %@", "Pause", playButtonID)
+        ).firstMatch
+        if !sameSongPauseButton.waitForExistence(timeout: 10) {
+            // The tap may not have landed on the loaded runner:
+            // retry once while the same song's hittable Play remains,
+            // then hold the same Pause assertion with a longer window.
+            if let retryPlayButton = hittableFooterButton(label: "Play", identifier: playButtonID) {
+                retryPlayButton.tap()
+            }
+        }
+        XCTAssertTrue(
+            sameSongPauseButton.waitForExistence(timeout: 30),
+            "The tapped song's Play control should change to Pause"
+        )
+
+        // Test pause functionality on the same control (same viewport-button rule).
+        guard let hittablePause = hittableFooterButton(label: "Pause", identifier: playButtonID) else {
+            XCTFail("Expected the tapped song's Pause button to be hittable after playback started")
+            return
+        }
+        hittablePause.tap()
+        XCTAssertTrue(
+            sameSongPauseButton.waitForNonExistence(timeout: 10),
+            "The tapped song's Pause control should disappear after pausing"
+        )
+        XCTAssertTrue(
+            hittableFooterButton(label: "Play", identifier: playButtonID) != nil,
+            "Pause tap should return the same song's control to a hittable Play button"
+        )
     }
-    
+
     @MainActor
     func testDownloadedSongExpansion() throws {
         try tapStartButton()
@@ -335,94 +331,90 @@ final class SongsTabUITests: XCTestCase {
             XCTAssertTrue(done.waitForNonExistence(timeout: 3), "Picker sheet should dismiss on Done")
         }
     }
-    
+
     @MainActor
     func testDownloadedSongDeletion() throws {
         try tapStartButton()
-        
+
         // Ensure we're on Downloaded tab
         XCTAssertTrue(switchToDownloadedTab(app: app))
-        
-        // Find delete button if songs exist
-        let deleteButton = app.buttons.matching(NSPredicate(format: "label == %@", "Delete")).firstMatch
-        if deleteButton.waitForExistence(timeout: 5) {
-            // Count songs before deletion
-            let songCountBefore = app.staticTexts.matching(textContainsPredicate("songs available")).firstMatch
-            let beforeText = elementText(songCountBefore)
-            guard let beforeCount = availableSongCount(from: beforeText) else {
-                XCTFail("Expected a numeric downloaded-song count before deletion, got '\(beforeText)'")
-                return
-            }
-            
-            // Tap a HITTABLE Delete button with a plain tap (same
-            // clipped-frame mechanism as Play above: round-2 artifact
-            // shows the AX-first Delete at y275.5 vs viewport y383-505,
-            // click synthesized at (327.25, 295.05) into the header).
-            guard let visibleDeleteButton = hittableFooterButton(label: "Delete") else {
-                XCTFail("Expected a hittable Delete button in the downloaded-songs grid")
-                return
-            }
-            let deleteButtonID = visibleDeleteButton.identifier
-            guard !deleteButtonID.isEmpty else {
-                XCTFail("Expected the visible Delete button to expose its per-song accessibility identifier")
-                return
-            }
-            visibleDeleteButton.tap()
-            
-            // Verify deletion progress indicator appears
-            let deletingText = app.staticTexts["Deleting..."]
-            if deletingText.waitForExistence(timeout: 2) {
-                // Wait for deletion to complete
-                XCTAssertTrue(deletingText.waitForNonExistence(timeout: 10))
-            }
-            
-            // Wait for the song count text to drop by exactly one.
-            // `waitForExistence` alone is insufficient because the count element already
-            // exists before deletion — it returns immediately without waiting for the
-            // count value to update.
-            let songCountAfter = app.staticTexts.matching(textContainsPredicate("songs available")).firstMatch
-            let expectedCount = beforeCount - 1
 
-            let exactCountPredicate = NSPredicate { _, _ in
-                guard songCountAfter.exists else { return false }
-                return self.availableSongCount(from: self.elementText(songCountAfter)) == expectedCount
+        // Count songs before deletion
+        let songCountBefore = app.staticTexts.matching(textContainsPredicate("songs available")).firstMatch
+        let beforeText = elementText(songCountBefore)
+        guard let beforeCount = availableSongCount(from: beforeText) else {
+            XCTFail("Expected a numeric downloaded-song count before deletion, got '\(beforeText)'")
+            return
+        }
+
+        // Tap a HITTABLE Delete button with a plain tap (same
+        // clipped-frame mechanism as Play above: round-2 artifact
+        // shows the AX-first Delete at y275.5 vs viewport y383-505,
+        // click synthesized at (327.25, 295.05) into the header).
+        guard let visibleDeleteButton = hittableFooterButton(label: "Delete") else {
+            XCTFail("Expected a hittable Delete button in the downloaded-songs grid")
+            return
+        }
+        let deleteButtonID = visibleDeleteButton.identifier
+        guard !deleteButtonID.isEmpty else {
+            XCTFail("Expected the visible Delete button to expose its per-song accessibility identifier")
+            return
+        }
+        visibleDeleteButton.tap()
+
+        // Verify deletion progress indicator appears
+        let deletingText = app.staticTexts["Deleting..."]
+        if deletingText.waitForExistence(timeout: 2) {
+            // Wait for deletion to complete
+            XCTAssertTrue(deletingText.waitForNonExistence(timeout: 10))
+        }
+
+        // Wait for the song count text to drop by exactly one.
+        // `waitForExistence` alone is insufficient because the count element already
+        // exists before deletion — it returns immediately without waiting for the
+        // count value to update.
+        let songCountAfter = app.staticTexts.matching(textContainsPredicate("songs available")).firstMatch
+        let expectedCount = beforeCount - 1
+
+        let exactCountPredicate = NSPredicate { _, _ in
+            guard songCountAfter.exists else { return false }
+            return self.availableSongCount(from: self.elementText(songCountAfter)) == expectedCount
+        }
+        let exactCountExpectation = expectation(
+            for: exactCountPredicate,
+            evaluatedWith: songCountAfter,
+            handler: nil
+        )
+        var result = XCTWaiter.wait(for: [exactCountExpectation], timeout: 10)
+        if result != .completed {
+            // The tap may not have landed on the loaded runner. Retry
+            // only when the original song's Delete control is still
+            // present and enabled: if the first tap landed, removal or
+            // the deleting state makes that control unavailable, so a
+            // neighboring fixture cannot be deleted by mistake.
+            if let retryDeleteButton = hittableFooterButton(label: "Delete", identifier: deleteButtonID),
+               retryDeleteButton.isEnabled {
+                retryDeleteButton.tap()
             }
-            let exactCountExpectation = expectation(
+            let retryExpectation = expectation(
                 for: exactCountPredicate,
                 evaluatedWith: songCountAfter,
                 handler: nil
             )
-            var result = XCTWaiter.wait(for: [exactCountExpectation], timeout: 10)
-            if result != .completed {
-                // The tap may not have landed on the loaded runner. Retry
-                // only when the original song's Delete control is still
-                // present and enabled: if the first tap landed, removal or
-                // the deleting state makes that control unavailable, so a
-                // neighboring fixture cannot be deleted by mistake.
-                if let retryDeleteButton = hittableFooterButton(label: "Delete", identifier: deleteButtonID),
-                   retryDeleteButton.isEnabled {
-                    retryDeleteButton.tap()
-                }
-                let retryExpectation = expectation(
-                    for: exactCountPredicate,
-                    evaluatedWith: songCountAfter,
-                    handler: nil
-                )
-                result = XCTWaiter.wait(for: [retryExpectation], timeout: 30)
-            }
-            XCTAssertTrue(
-                result == .completed,
-                "Song count should decrease by exactly one after deletion"
-            )
-
-            XCTAssertTrue(songCountAfter.exists, "Song count element should still exist after deletion")
-            let afterText = elementText(songCountAfter)
-            XCTAssertEqual(
-                availableSongCount(from: afterText) ?? -1,
-                expectedCount,
-                "Exactly one song should disappear after deletion"
-            )
+            result = XCTWaiter.wait(for: [retryExpectation], timeout: 30)
         }
+        XCTAssertTrue(
+            result == .completed,
+            "Song count should decrease by exactly one after deletion"
+        )
+
+        XCTAssertTrue(songCountAfter.exists, "Song count element should still exist after deletion")
+        let afterText = elementText(songCountAfter)
+        XCTAssertEqual(
+            availableSongCount(from: afterText) ?? -1,
+            expectedCount,
+            "Exactly one song should disappear after deletion"
+        )
     }
 
     @MainActor
