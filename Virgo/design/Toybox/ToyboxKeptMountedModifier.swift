@@ -15,7 +15,7 @@ struct ToyboxKeptMountedModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(macOS)
-        KeptMountedPlatformHost(content: content, isHidden: isHidden)
+        KeptMountedPlatformHost(content: content.disabled(isHidden), isHidden: isHidden)
         #else
         content
             .opacity(isHidden ? 0 : 1)

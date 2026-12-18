@@ -420,6 +420,13 @@ struct InputSettingsDestinationActiveTests {
         #expect(consumed == nil)
         #expect(settings.getKeyBinding(for: .kick) == "x")
         #expect(!keyCaptureState.isCapturingKey && keyCaptureState.selectedDrumType == nil)
+
+        // Once capture is cancelled (e.g. a dock switch before overlay
+        // disappearance removes the monitor), ordinary keys pass through.
+        let afterCancelEvent = keyEvent(characters: "z", keyCode: 6, modifiers: [])
+        let afterCancel = view.handleKeyMonitorEvent(afterCancelEvent)
+        #expect(afterCancel === afterCancelEvent, "post-cancel key must pass through unchanged")
+        #expect(settings.getKeyBinding(for: .kick) == "x", "post-cancel key must not rebind")
     }
 
     /// Mounted proof via the spy seam: with capture preset, the overlay

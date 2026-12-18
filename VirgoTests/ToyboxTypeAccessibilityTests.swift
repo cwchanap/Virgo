@@ -86,6 +86,27 @@ struct ToyboxTypeAccessibilityTests {
         )
     }
 
+    @MainActor
+    @Test("dock icon row grows with Dynamic Type instead of clipping its scaled symbols")
+    func dockIconRowGrowsWithDynamicType() throws {
+        func renderedHeight(for dynamicTypeSize: DynamicTypeSize) throws -> Int {
+            let renderer = ImageRenderer(
+                content: ToyboxDock(selection: .songs, onSelect: { _ in })
+                    .frame(width: 320)
+                    .environment(\.dynamicTypeSize, dynamicTypeSize)
+            )
+            renderer.scale = 1
+            return try #require(renderer.cgImage, "dock probe must render").height
+        }
+
+        let standard = try renderedHeight(for: .large)
+        let scaled = try renderedHeight(for: .accessibility3)
+        #expect(
+            scaled > standard,
+            "dock icon row must grow with Dynamic Type (standard \(standard)px, scaled \(scaled)px)"
+        )
+    }
+
     /// HPA-1014 hero wordmark: at accessibility sizes the 156pt text must
     /// grow the slab past its 200pt minimum height (the sticker uses
     /// minHeight, and `.toyboxSlab` sizes to content) instead of being
@@ -307,10 +328,10 @@ struct ToyboxTypeAccessibilityTests {
         let tagline = sublayers[taglineIndex].frame
         // Pill: the 300pt-minimum background layer (>=290 wide, >=80 tall)
         // below the tagline; its shadow sibling shares the size — the
-        // resting pill sits lower (larger minY) than its offset shadow.
+        // offset shadow sits lower (larger minY) than the resting pill.
         guard let pill = sublayers
             .filter({ $0.frame.width >= 290 && $0.frame.height >= 80 && $0.frame.minY > tagline.minY })
-            .max(by: { $0.frame.minY < $1.frame.minY })?.frame else { return nil }
+            .min(by: { $0.frame.minY < $1.frame.minY })?.frame else { return nil }
         return LayerFrames(
             eyebrow: sublayers[eyebrowIndex].frame,
             hero: hero,
