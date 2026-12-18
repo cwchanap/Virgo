@@ -373,6 +373,7 @@ struct InputSettingsView: View {
     @State var keyMonitor: Any?
 
     func startKeyEventMonitoring() {
+        stopKeyEventMonitoring()
         keyMonitor = keyEventMonitor.installLocalMonitor { event in
             guard let event = event as? NSEvent else { return nil }
             if let passthrough = handleKeyMonitorEvent(event) {
@@ -386,6 +387,7 @@ struct InputSettingsView: View {
     /// Cmd-1…4 belong to the shell, never to a key binding); any other key
     /// is consumed as the attempted binding.
     func handleKeyMonitorEvent(_ event: NSEvent) -> NSEvent? {
+        guard isCapturingKey else { return event }
         if event.modifierFlags.contains(.command) {
             return event
         }

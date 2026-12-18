@@ -77,6 +77,8 @@ class BaseSwiftDataRelationshipLoader<Model: PersistentModel, Data>: ObservableO
         // must capture the local task: re-reading loadingTask could await
         // a replacement task installed by a concurrent load).
         let task = Task {
+            guard !Task.isCancelled else { return }
+
             isLoading = true
 
             // Perform the data loading operation

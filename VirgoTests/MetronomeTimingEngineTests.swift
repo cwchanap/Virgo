@@ -116,8 +116,9 @@ struct MetronomeTimingEngineTests {
         }
 
         // Timer secures ~0.2s from now, visual pulse ~0.7s from now.
+        let firstStartTime = CFAbsoluteTimeGetCurrent() + 0.70
         timingEngine.startAtTime(
-            startTime: CFAbsoluteTimeGetCurrent() + 0.70,
+            startTime: firstStartTime,
             schedule: schedule,
             speed: 1,
             elapsedTime: 0
@@ -126,7 +127,7 @@ struct MetronomeTimingEngineTests {
         // Let the timer's main-actor task queue the delayed visual pulse.
         try await Task.sleep(nanoseconds: 50_000_000)
 
-        let replacementStart = CFAbsoluteTimeGetCurrent() + 0.20
+        let replacementStart = firstStartTime + 0.20
         timingEngine.startAtTime(
             startTime: replacementStart,
             schedule: schedule,

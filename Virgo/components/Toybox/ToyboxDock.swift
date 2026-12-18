@@ -54,7 +54,10 @@ struct ToyboxDock: View {
             ForEach(AppDestination.allCases) { destination in
                 dockButton(destination, theme: theme) {
                     symbol(destination)
-                        .frame(width: ToyboxMetrics.dockIconButtonWidth, height: ToyboxMetrics.dockButtonHeight)
+                        .frame(
+                            minWidth: ToyboxMetrics.dockIconButtonWidth,
+                            minHeight: ToyboxMetrics.dockButtonHeight
+                        )
                 }
             }
         }

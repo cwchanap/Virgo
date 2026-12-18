@@ -51,6 +51,7 @@ struct ToyboxAppShellTests {
         #expect(state.appearCounts[.songs] == 1)
         #expect(state.appearCounts[.metronome] == nil, "Metronome must not be built before first visit")
         #expect(state.activeByDestination[.songs] == true)
+        #expect(state.enabledByDestination[.songs] == true)
 
         Self.mutateSongsChildState(on: session)
         Self.pressDock(on: session, .songs, context: "reselect Songs")
@@ -64,6 +65,8 @@ struct ToyboxAppShellTests {
         #expect(state.appearCounts[.metronome] == 1)
         #expect(state.activeByDestination[.songs] == false, "hidden slot must report inactive")
         #expect(state.activeByDestination[.metronome] == true)
+        #expect(state.enabledByDestination[.songs] == false, "hidden slot must report disabled")
+        #expect(state.enabledByDestination[.metronome] == true)
 
         Self.pressDock(on: session, .scores, context: "Metronome→Scores")
         #expect(state.appearCounts[.scores] == 1)
@@ -72,6 +75,8 @@ struct ToyboxAppShellTests {
 
         Self.pressDock(on: session, .songs, context: "Settings→Songs")
         Self.assertSongsChildStateRetained(on: session, state: state, context: "after Settings→Songs")
+        #expect(state.enabledByDestination[.songs] == true)
+        #expect(state.enabledByDestination[.settings] == false, "hidden slot must report disabled")
         for destination in AppDestination.allCases {
             #expect(
                 state.appearCounts[destination] == 1,
@@ -424,6 +429,7 @@ struct ToyboxAppShellTests {
 private final class ShellStandInState {
     var appearCounts: [AppDestination: Int] = [:]
     var activeByDestination: [AppDestination: Bool] = [:]
+    var enabledByDestination: [AppDestination: Bool] = [:]
     var songsDraft = "empty"
     var songsPathCount = 0
     var songsFieldFocused = false
@@ -445,6 +451,7 @@ private struct ShellStandInView: View {
     var metronomeOversized: Bool = false
 
     @Environment(\.isDestinationActive) private var isDestinationActive
+    @Environment(\.isEnabled) private var isEnabled
     @State private var draft = "empty"
     @State private var path: [String] = []
     @FocusState private var songsFieldFocused: Bool
@@ -464,6 +471,9 @@ private struct ShellStandInView: View {
         .onAppear { state.appearCounts[destination, default: 0] += 1 }
         .onChange(of: isDestinationActive, initial: true) { _, active in
             state.activeByDestination[destination] = active
+        }
+        .onChange(of: isEnabled, initial: true) { _, enabled in
+            state.enabledByDestination[destination] = enabled
         }
         .onChange(of: draft) { _, newDraft in
             state.songsDraft = newDraft
