@@ -36,57 +36,49 @@ final class GameplayBGMFailureUITests: XCTestCase {
 
         try openGameplay(in: app)
 
-        guard let presentedAlert = waitForPresentedBGMAlert(timeout: 10) else {
-            XCTFail("Expected a presented BGM failure element. Snapshot: \(app.debugDescription)")
-            return
-        }
+        let alertBar = app.descendants(matching: .any)["gameplayBGMAlertBar"].firstMatch
+        XCTAssertTrue(
+            alertBar.waitForExistence(timeout: 10),
+            "Expected the inline BGM failure alert bar. Snapshot: \(app.debugDescription)"
+        )
+        XCTAssertFalse(
+            app.alerts.firstMatch.exists,
+            "BGM failure must be shown inline, not as a system alert"
+        )
 
         assertAccessibleText(
-            containing: "Background Music Unavailable",
-            in: presentedAlert,
-            failureMessage: "The BGM failure alert title should be visible"
+            containing: "Background music unavailable.",
+            in: alertBar,
+            failureMessage: "The BGM failure alert bar title should be visible"
         )
         assertAccessibleText(
             containing: "UI test injected failure",
-            in: presentedAlert,
-            failureMessage: "The injected BGM failure should be visible in the alert"
+            in: alertBar,
+            failureMessage: "The injected BGM failure should be visible in the alert bar"
         )
         assertAccessibleText(
             containing: "Playing with the metronome only.",
-            in: presentedAlert,
-            failureMessage: "The metronome-only fallback should be visible in the alert"
+            in: alertBar,
+            failureMessage: "The metronome-only fallback should be visible in the alert bar"
         )
 
-        let okButton = presentedAlert.buttons["OK"]
-        XCTAssertTrue(okButton.waitForExistence(timeout: 5), "The BGM failure alert should expose an OK button")
-        okButton.tap()
-
-        // Verify dismissal via the OK button and sentinel text rather than the
-        // container itself. The window fallback in `waitForPresentedBGMAlert`
-        // uses `containing`, which can match the persistent gameplay window when
-        // the alert is presented beneath its accessibility tree on macOS;
-        // requiring that container to cease existing would wait for the gameplay
-        // window to disappear and fail on the very path the fallback supports.
-        // The OK button and sentinel text are scoped to the alert and reliably
-        // disappear once it dismisses, regardless of which container candidate
-        // was returned.
-        XCTAssertTrue(
-            okButton.waitForNonExistence(timeout: 5),
-            "The BGM failure alert OK button should disappear after tapping OK"
-        )
-        let sentinelText = presentedAlert
-            .descendants(matching: .any)
-            .matching(bgmFailureSentinelPredicate())
+        let dismissButton = alertBar.buttons
+            .matching(NSPredicate(format: "label == %@", "Dismiss"))
             .firstMatch
         XCTAssertTrue(
-            sentinelText.waitForNonExistence(timeout: 5),
-            "The BGM failure sentinel text should disappear after dismissing the alert"
+            dismissButton.waitForExistence(timeout: 5),
+            "The BGM failure alert bar should expose a Dismiss button"
+        )
+        dismissButton.tap()
+        XCTAssertTrue(
+            alertBar.waitForNonExistence(timeout: 5),
+            "The BGM failure alert bar should disappear after tapping Dismiss"
         )
 
         try verifyFailurePathThroughResults()
     }
 
-    /// After the BGM-failure alert: gameplay stays mounted in exactly one
+    /// After the BGM-failure alert bar: gameplay stays mounted in exactly one
     /// window with NO shell/dock (counted directly, never inferred from a
     /// missing system tab bar), playback reaches session results through
     /// the existing completion path, shortcuts stay inert throughout, and
@@ -97,17 +89,17 @@ final class GameplayBGMFailureUITests: XCTestCase {
         XCTAssertEqual(
             gameplayWindows.count,
             1,
-            "Gameplay should be mounted in exactly one Virgo window on macOS after dismissing the BGM failure alert"
+            "Gameplay should be mounted in exactly one Virgo window on macOS after dismissing the BGM alert bar"
         )
         let gameplayRoot = gameplayWindows.firstMatch.descendants(matching: .any)["gameplayRoot"]
         XCTAssertTrue(
             gameplayRoot.waitForExistence(timeout: 5),
-            "Gameplay should remain mounted after dismissing the BGM failure alert"
+            "Gameplay should remain mounted after dismissing the BGM alert bar"
         )
         #else
         XCTAssertTrue(
             app.descendants(matching: .any)["gameplayRoot"].waitForExistence(timeout: 5),
-            "Gameplay should remain mounted after dismissing the BGM failure alert"
+            "Gameplay should remain mounted after dismissing the BGM alert bar"
         )
         #endif
         requireNoShellOrDock(in: app, timeout: 5)
@@ -148,46 +140,9 @@ final class GameplayBGMFailureUITests: XCTestCase {
         _ = try requireDock(in: app, timeout: 5)
     }
 
-    private func waitForPresentedBGMAlert(timeout: TimeInterval) -> XCUIElement? {
-        // Filter each container query by the BGM failure sentinel before
-        // selecting firstMatch. An unfiltered `firstMatch` only ever inspects
-        // the first presentation of each type, so it would miss the BGM alert
-        // when an unrelated sheet/dialog is presented first; and a generic
-        // firstMatch query can retarget to a different presentation after the
-        // BGM alert dismisses, making waitForNonExistence fail. The
-        // sentinel-filtered query finds the correct presentation regardless of
-        // ordering and stays semantically tied to the BGM failure across
-        // dismissal.
-        let sentinelPredicate = bgmFailureSentinelPredicate()
-        let candidates = [
-            app.alerts.containing(sentinelPredicate).firstMatch,
-            app.sheets.containing(sentinelPredicate).firstMatch,
-            app.dialogs.containing(sentinelPredicate).firstMatch,
-            app.windows.containing(sentinelPredicate).firstMatch
-        ]
-        let candidateTimeout = timeout / Double(candidates.count)
-
-        for candidate in candidates where candidate.waitForExistence(timeout: candidateTimeout) {
-            return candidate
-        }
-        return nil
-    }
-
-    /// The BGM failure sentinel predicate — matches any element whose label or
-    /// value contains the UI-test-injected failure string. Shared by the
-    /// presentation lookup and the dismissal verification so both stay tied to
-    /// the same sentinel.
-    private func bgmFailureSentinelPredicate() -> NSPredicate {
-        NSPredicate(
-            format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@",
-            "UI test injected failure",
-            "UI test injected failure"
-        )
-    }
-
     private func assertAccessibleText(
         containing substring: String,
-        in presentedAlert: XCUIElement,
+        in container: XCUIElement,
         failureMessage: String
     ) {
         let predicate = NSPredicate(
@@ -195,10 +150,10 @@ final class GameplayBGMFailureUITests: XCTestCase {
             substring,
             substring
         )
-        // Search strictly beneath the validated presentation. An app-wide
-        // fallback could find the sentinel in a different presentation and
-        // produce a false positive when an unrelated sheet is also present.
-        let scopedText = presentedAlert.descendants(matching: .any).matching(predicate).firstMatch
+        // Search strictly beneath the validated alert bar. An app-wide
+        // fallback could find matching text elsewhere and produce a false
+        // positive when another sheet or element is also present.
+        let scopedText = container.descendants(matching: .any).matching(predicate).firstMatch
         XCTAssertTrue(scopedText.waitForExistence(timeout: 5), failureMessage)
     }
 }

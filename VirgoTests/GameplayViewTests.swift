@@ -57,11 +57,11 @@ struct GameplayViewTests {
         SwiftUITestUtilities.assertView(
             view.environmentObject(practiceSettings),
             containsStrings: [
-                "Practice unavailable",
+                "This chart can't be shown",
                 "Unsupported chart timing: The chart time signature is not supported.",
-                "Back"
+                "Back to songs"
             ],
-            excludesStrings: ["Loading..."]
+            excludesStrings: ["Getting the chart ready…"]
         )
         view.dismissFatalPractice()
         #expect(dismissCount == 1)
@@ -115,11 +115,11 @@ struct GameplayViewTests {
         SwiftUITestUtilities.assertView(
             view.environmentObject(PracticeSettingsService(userDefaults: userDefaults)),
             containsStrings: [
-                "Practice unavailable",
+                "This chart can't be shown",
                 "Unsupported chart timing: The chart contains too many rhythm units.",
-                "Back"
+                "Back to songs"
             ],
-            excludesStrings: ["Loading..."]
+            excludesStrings: ["Getting the chart ready…"]
         )
         viewModel.cleanup()
     }
@@ -501,10 +501,10 @@ private extension GameplayViewTests {
             )
             let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
 
-            #expect(texts.contains("Practice unavailable"))
+            #expect(texts.contains("This chart can't be shown"))
             #expect(texts.contains("Unsupported timing"))
-            // Without onDismiss, the "Back" button should not be rendered.
-            #expect(!texts.contains("Back"))
+            // Without onDismiss, the "Back to songs" button should not be rendered.
+            #expect(!texts.contains("Back to songs"))
         }
     }
 
@@ -532,7 +532,7 @@ private extension GameplayViewTests {
             // Before the .task completes, the loading state should be visible.
             #if os(macOS)
             let textsBefore = SwiftUITestUtilities.renderedTexts(from: mounted.hostingView)
-            #expect(textsBefore.contains("Loading..."))
+            #expect(textsBefore.contains("Getting the chart ready…"))
             #endif
 
             // Allow the .task-driven async preparation (loadChartData →
@@ -549,11 +549,11 @@ private extension GameplayViewTests {
                 mounted.hostingView.layoutSubtreeIfNeeded()
                 mounted.hostingView.displayIfNeeded()
                 if !SwiftUITestUtilities.renderedTexts(from: mounted.hostingView)
-                    .contains("Loading...") { break }
+                    .contains("Getting the chart ready…") { break }
                 try await Task.sleep(for: .milliseconds(20))
             }
             let textsAfter = SwiftUITestUtilities.renderedTexts(from: mounted.hostingView)
-            #expect(!textsAfter.contains("Loading..."),
+            #expect(!textsAfter.contains("Getting the chart ready…"),
                     "Loading state should be replaced after .task prepares gameplay")
             #endif
         }
@@ -561,27 +561,35 @@ private extension GameplayViewTests {
 
     // MARK: - Consolidated from GameplayRenderCoverageTests
 
-    @Test("GameplayView hides gameplay chrome until the view model is prepared")
+    @Test("GameplayView keeps chrome mounted with loading card and disabled controls until prepared")
     func gameplayViewHidesChromeUntilViewModelPrepared() async throws {
         try await TestSetup.withTestSetup {
             let vm = GameplayViewModelTestSupport.makeViewModel()
             defer { vm.cleanup() }
-
             #expect(!vm.isGameplayPrepared, "Fixture must not call setupGameplay()")
-
             let view = GameplayView(chart: vm.chart, metronome: vm.metronome, initialViewModel: vm)
                 .environmentObject(vm.practiceSettings)
-            let mountedView = SwiftUITestUtilities.assertViewWithEnvironment(
-                view,
-                size: CGSize(width: 1280, height: 900)
-            )
-            let texts = SwiftUITestUtilities.renderedTexts(from: mountedView.root)
-            let identifiers = SwiftUITestUtilities.renderedIdentifiers(from: mountedView.root)
-
-            #expect(texts.contains("Loading..."))
-            #expect(!texts.contains("Unknown Song"))
-            #expect(!identifiers.contains("gameplayHeaderPlayPauseButton"))
-            #expect(!identifiers.contains("gameplayMainPlayPauseButton"))
+            #if os(macOS)
+            let frames = hostedAccessibilityFramesAndWindow(
+                of: view,
+                viewport: CGSize(width: 1_280, height: 900)
+            ).frames
+            let identifiers = frames.map(\.identifier)
+            for id in ["gameplayRoot", "gameplayBackButton", "gameplaySheetCard", "gameplayLoadingCard",
+                       "gameplayMainRestartButton", "gameplayMainPlayPauseButton", "gameplaySkipToEndButton"] {
+                #expect(identifiers.contains(id), "missing \(id); got \(identifiers)")
+            }
+            assertNoHeaderTransportControls(in: identifiers)
+            #expect(frames.map(\.label).contains("Getting the chart ready…"))
+            let disabledLabels = [
+                "Speed 50 percent", "Speed 75 percent", "Speed 100 percent", "Speed 125 percent",
+                "Fine speed, 25 to 150 percent", "Click off"
+            ]
+            for label in disabledLabels {
+                #expect(frames.contains { $0.label == label && $0.isEnabled == false }, "'\(label)' disabled")
+            }
+            #expect(frames.first { $0.identifier == "gameplayMainPlayPauseButton" }?.isEnabled == false)
+            #endif
         }
     }
 

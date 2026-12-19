@@ -81,6 +81,7 @@ extension GameplayViewModel {
         playbackTimer?.invalidate()
         isShowingMIDIDeviceAlert = false
         midiDeviceAlertMessage = ""
+        midiAlertOffersResume = false
 
         // Check if we're resuming from a pause or starting fresh
         // Use pausedElapsedTime as primary indicator for resume (works for both BGM and metronome-only sessions)
@@ -167,6 +168,7 @@ extension GameplayViewModel {
             pausePlayback()
             midiDeviceAlertMessage =
                 "Your selected MIDI device disconnected. Reconnect it, then resume when ready."
+            midiAlertOffersResume = true
         } else {
             midiDeviceAlertMessage = "Reconnect or reselect your MIDI device before starting."
         }
@@ -379,6 +381,7 @@ extension GameplayViewModel {
         inputManager.stopListening()
         metronomeSubscription?.cancel()
         metronomeSubscription = nil
+        midiAlertOffersResume = false
         isGameplayPrepared = false
     }
 }

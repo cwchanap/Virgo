@@ -515,6 +515,8 @@ struct HostedAccessibilityElementFrameInfo {
     let identifier: String
     let label: String
     let frame: CGRect
+    /// `isAccessibilityEnabled` — the macOS readback of the `.disabled` state.
+    let isEnabled: Bool?
 }
 
 private let accessibilityFrameSelector = NSSelectorFromString("accessibilityFrame")
@@ -550,7 +552,8 @@ private func walkElementFrames(roots: [Any]) -> [HostedAccessibilityElementFrame
                 HostedAccessibilityElementFrameInfo(
                     identifier: identifier,
                     label: label,
-                    frame: frame
+                    frame: frame,
+                    isEnabled: performAXBool(object, NSSelectorFromString("isAccessibilityEnabled"))
                 )
             )
         }

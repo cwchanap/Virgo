@@ -174,6 +174,7 @@ struct ToyboxEmptyStateCard: View {
     private let systemImage: String?
     private let actionLabel: String?
     private let actionStyle: ToyboxEmptyStateActionStyle
+    private let actionAccessibilityIdentifier: String?
     private let onAction: (() -> Void)?
 
     init(
@@ -182,6 +183,7 @@ struct ToyboxEmptyStateCard: View {
         systemImage: String? = nil,
         actionLabel: String? = nil,
         actionStyle: ToyboxEmptyStateActionStyle = .primary,
+        actionAccessibilityIdentifier: String? = nil,
         onAction: (() -> Void)? = nil
     ) {
         self.title = title
@@ -189,6 +191,7 @@ struct ToyboxEmptyStateCard: View {
         self.systemImage = systemImage
         self.actionLabel = actionLabel
         self.actionStyle = actionStyle
+        self.actionAccessibilityIdentifier = actionAccessibilityIdentifier
         self.onAction = onAction
     }
 
@@ -227,11 +230,26 @@ struct ToyboxEmptyStateCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let actionLabel, let onAction {
                     switch actionStyle {
-                    case .primary: ToyboxInkPillButton(actionLabel, action: onAction)
-                    case .outline: ToyboxOutlineButton(actionLabel, action: onAction)
+                    case .primary:
+                        ToyboxInkPillButton(actionLabel, action: onAction)
+                            .toyboxAccessibilityIdentifier(actionAccessibilityIdentifier)
+                    case .outline:
+                        ToyboxOutlineButton(actionLabel, action: onAction)
+                            .toyboxAccessibilityIdentifier(actionAccessibilityIdentifier)
                     }
                 }
             }
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func toyboxAccessibilityIdentifier(_ identifier: String?) -> some View {
+        if let identifier {
+            accessibilityIdentifier(identifier)
+        } else {
+            self
         }
     }
 }

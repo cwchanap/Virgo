@@ -190,8 +190,7 @@ extension GameplayView {
                 }
             }
         } else {
-            Palette.stage
-                .overlay(Text("Loading...").foregroundColor(Palette.chalk))
+            GameplayLoadingCard()
         }
     }
 
@@ -213,35 +212,21 @@ extension GameplayView {
     }
 
     func rhythmFatalSheet(message: String, onDismiss: (() -> Void)? = nil) -> some View {
-        Palette.stage
-            .overlay {
-                VStack(spacing: 12) {
-                    VStack(spacing: 12) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 34, weight: .semibold))
-                            .foregroundColor(Palette.vermillion)
-                        Text("Practice unavailable")
-                            .font(.headline)
-                            .foregroundColor(Palette.chalk)
-                        Text(message)
-                            .font(.subheadline)
-                            .foregroundColor(Palette.chalkMuted)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: 420)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("rhythmFatalPracticeMessage")
-
-                    if let onDismiss {
-                        Button("Back", action: onDismiss)
-                            .buttonStyle(.borderedProminent)
-                            .accessibilityIdentifier("rhythmFatalBackButton")
-                            .accessibilityHint("Return to the song library")
-                    }
-                }
-                .padding(24)
-                .accessibilityElement(children: .contain)
-            }
+        ToyboxEmptyStateCard(
+            title: "This chart can't be shown",
+            message: message,
+            systemImage: "exclamationmark.triangle",
+            actionLabel: onDismiss == nil ? nil : "Back to songs",
+            actionStyle: .primary,
+            actionAccessibilityIdentifier: onDismiss == nil ? nil : "rhythmFatalBackButton",
+            onAction: onDismiss
+        )
+        .frame(maxWidth: 520)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("rhythmFatalPracticeMessage")
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .toyboxSurface()
     }
 
     func shouldAutoScrollSheet(viewModel: GameplayViewModel, isPlaying: Bool) -> Bool {

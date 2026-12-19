@@ -71,14 +71,7 @@ final class GameplayViewUITests: XCTestCase {
 
         try openGameplay(in: app)
         requireSingleGameplayWindow(in: app)
-        XCTAssertTrue(
-            waitForFirstExisting([
-                app.buttons["gameplayMainPlayPauseButton"],
-                app.buttons["gameplayHeaderPlayPauseButton"],
-                app.buttons["gameplayPlayPauseButton"]
-            ], timeout: 3) != nil,
-            "Gameplay controls should be present after chart selection"
-        )
+        _ = try requireGameplayPlayPauseControl(in: app, timeout: 3)
 
         // START playback, then prove absence DURING active playback.
         _ = try startGameplayPlayback(in: app)

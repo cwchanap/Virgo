@@ -355,6 +355,54 @@ struct ToyboxFeedbackAndConfirmationTests {
 }
 
 #if os(macOS)
+/// Empty-state action identifier coverage lives in its own suite so the
+/// feedback suite stays under the type-body lint limit.
+@Suite("Toybox empty state card")
+@MainActor
+struct ToyboxEmptyStateCardTests {
+    @Test("empty-state card action identifier is applied only when set")
+    func emptyStateActionIdentifierIsOptional() {
+        let view = VStack(alignment: .leading, spacing: 16) {
+            ToyboxEmptyStateCard(
+                title: "Primary card",
+                message: "Primary action card.",
+                systemImage: "music.note",
+                actionLabel: "Primary action",
+                actionStyle: .primary,
+                actionAccessibilityIdentifier: "primaryEmptyAction",
+                onAction: {}
+            )
+            ToyboxEmptyStateCard(
+                title: "Outline card",
+                message: "Outline action card.",
+                actionLabel: "Outline action",
+                actionStyle: .outline,
+                actionAccessibilityIdentifier: "outlineEmptyAction",
+                onAction: {}
+            )
+            ToyboxEmptyStateCard(
+                title: "Default card",
+                message: "Default action card.",
+                actionLabel: "Default action",
+                onAction: {}
+            )
+        }
+        .padding(20)
+        .frame(width: 720, height: 480, alignment: .topLeading)
+        .toyboxSurface()
+
+        let frames = hostedAccessibilityFramesAndWindow(
+            of: view,
+            viewport: CGSize(width: 720, height: 480)
+        ).frames
+        #expect(frames.contains { $0.identifier == "primaryEmptyAction" && $0.label == "Primary action" })
+        #expect(frames.contains { $0.identifier == "outlineEmptyAction" && $0.label == "Outline action" })
+        let defaultAction = frames.first { $0.label == "Default action" }
+        #expect(defaultAction != nil)
+        #expect(defaultAction?.identifier.isEmpty == true)
+    }
+}
+
 /// `.card` chip coverage lives in its own suite so the feedback suite stays
 /// under the type-body lint limit. The header tempo chip uses `.card`.
 @Suite("Toybox card chip")
