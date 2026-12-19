@@ -9,34 +9,30 @@ import SwiftUI
 
 extension GameplayView {
     var controlsView: some View {
-        Group {
-            if let viewModel = viewModel {
-                let isPlayingBinding = Binding(
-                    get: { self.viewModel?.isPlaying ?? false },
-                    set: { self.viewModel?.isPlaying = $0 }
-                )
-                let playbackProgressBinding = Binding(
-                    get: { self.viewModel?.playbackProgress ?? 0.0 },
-                    set: { self.viewModel?.playbackProgress = $0 }
-                )
-                GameplayControlsView(
-                    track: viewModel.track ?? DrumTrack(chart: viewModel.chart),
-                    isPlaying: isPlayingBinding,
-                    playbackProgress: playbackProgressBinding,
-                    metronome: viewModel.metronome,
-                    practiceSettings: viewModel.practiceSettings,
-                    cachedTrackDuration: viewModel.cachedTrackDuration,
-                    onPlayPause: { viewModel.togglePlayback() },
-                    onRestart: { viewModel.restartPlayback() },
-                    onSkipToEnd: { viewModel.skipToEnd() },
-                    onSpeedChange: { viewModel.updateSpeed($0) }
-                )
-                .background(Palette.stage)
-            } else {
-                // Placeholder when viewModel is not yet initialized
-                Palette.stage
-                    .frame(height: 100)
-            }
-        }
+        let isPlayingBinding = Binding(
+            get: { self.viewModel?.isPlaying ?? false },
+            set: { self.viewModel?.isPlaying = $0 }
+        )
+        let playbackProgressBinding = Binding(
+            get: { self.viewModel?.playbackProgress ?? 0.0 },
+            set: { self.viewModel?.playbackProgress = $0 }
+        )
+        // Before the view model exists the bar still renders (disabled) with
+        // constant bindings, the fallback track and the environment settings.
+        let track = viewModel?.track ?? viewModel.map { DrumTrack(chart: $0.chart) } ?? cachedFallbackTrack
+        return GameplayControlsView(
+            track: track,
+            isPlaying: isPlayingBinding,
+            playbackProgress: playbackProgressBinding,
+            metronome: viewModel?.metronome ?? metronome,
+            practiceSettings: viewModel?.practiceSettings ?? practiceSettings,
+            cachedTrackDuration: viewModel?.cachedTrackDuration ?? 0,
+            onPlayPause: { self.viewModel?.togglePlayback() },
+            onRestart: { self.viewModel?.restartPlayback() },
+            onSkipToEnd: { self.viewModel?.skipToEnd() },
+            onSpeedChange: { self.viewModel?.updateSpeed($0) }
+        )
+        .disabled(!isGameplayReady)
+        .padding(.bottom, 26)
     }
 }

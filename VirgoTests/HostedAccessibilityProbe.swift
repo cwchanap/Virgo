@@ -426,6 +426,8 @@ struct HostedAccessibilityNodeInfo {
     let label: String
     let role: String?
     let value: String?
+    /// `isAccessibilitySelected` — the macOS readback of the `.isSelected` trait.
+    let isSelected: Bool?
 }
 
 /// Mounts the content and finds the first element labeled `targetLabel`,
@@ -485,7 +487,12 @@ private func labeledNodeInfo(
             return HostedAccessibilityNodeInfo(
                 label: label ?? "",
                 role: performAXString(object, NSSelectorFromString("accessibilityRole")),
+                // Custom SwiftUI elements (e.g. ToyboxSlider) expose their
+                // `.accessibilityValue` string as `accessibilityValueDescription`
+                // on macOS rather than through `accessibilityValue`.
                 value: performAXValueString(object)
+                    ?? performAXString(object, NSSelectorFromString("accessibilityValueDescription")),
+                isSelected: performAXBool(object, NSSelectorFromString("isAccessibilitySelected"))
             )
         }
         var children = performAXList(object, NSSelectorFromString("accessibilityChildren")) ?? []
@@ -619,6 +626,16 @@ private func performAXValueString(_ object: NSObject) -> String? {
     if let string = raw as? String { return string }
     if let number = raw as? NSNumber { return number.stringValue }
     return nil
+}
+
+/// Reads a Bool-returning accessibility member (e.g. `isAccessibilitySelected`,
+/// the `.isSelected` trait readback) through IMP dispatch — `NSObject.perform`
+/// cannot transport a Bool return by value.
+private func performAXBool(_ object: NSObject, _ selector: Selector) -> Bool? {
+    guard object.responds(to: selector) else { return nil }
+    typealias BoolIMP = @convention(c) (NSObject, Selector) -> Bool
+    let imp = object.method(for: selector)
+    return unsafeBitCast(imp, to: BoolIMP.self)(object, selector)
 }
 
 /// Sets `AXEnhancedUserInterface` on this process's application element —

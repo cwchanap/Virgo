@@ -13,7 +13,7 @@ import Combine
 struct GameplayView: View {
     // MARK: - Dependencies
     /// Shared practice settings service - single source of truth injected via environment
-    @EnvironmentObject private var practiceSettings: PracticeSettingsService
+    @EnvironmentObject var practiceSettings: PracticeSettingsService
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
@@ -28,7 +28,7 @@ struct GameplayView: View {
     /// Consolidated state management - initialized lazily with environment dependencies
     @State var viewModel: GameplayViewModel?
     /// Cached fallback track to avoid constructing a new DrumTrack on every render
-    @State private var cachedFallbackTrack: DrumTrack
+    @State var cachedFallbackTrack: DrumTrack
     @StateObject private var practiceStateLoader: ChartPracticeStateLoader
 
     var practiceState: ChartPracticeState {
@@ -55,7 +55,7 @@ struct GameplayView: View {
         ))
     }
 
-    private var isGameplayReady: Bool {
+    var isGameplayReady: Bool {
         viewModel?.isGameplayPrepared == true
     }
 

@@ -20,185 +20,221 @@ struct GameplayControlsView: View {
     let onSkipToEnd: () -> Void
     let onSpeedChange: (Double) -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var theme: ToyboxTheme { ToyboxTheme.resolve(colorScheme) }
+
     var body: some View {
-        let adjustedDuration = cachedTrackDuration
-        VStack(spacing: 16) {
-            // Progress Bar
-            VStack(spacing: 8) {
-                HStack {
-                    Text(formatTime(playbackProgress, durationSeconds: adjustedDuration))
-                        .font(.caption)
-                        .foregroundColor(Palette.chalkMuted)
-
-                    Spacer()
-
-                    Text(formatDuration(adjustedDuration))
-                        .font(.caption)
-                        .foregroundColor(Palette.chalkMuted)
-                }
-
-                ProgressView(value: playbackProgress, total: 1.0)
-                    .progressViewStyle(LinearProgressViewStyle(tint: Palette.vermillion))
-                    .frame(height: 4)
-            }
-            .padding(.horizontal)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Playback progress")
-            .accessibilityValue(
-                "\(formatTime(playbackProgress, durationSeconds: adjustedDuration))" +
-                " of \(formatDuration(adjustedDuration))"
-            )
-
-            // Speed Control Section
-            speedControlSection
-                .padding(.horizontal)
-
-            // Main Controls
-            HStack(spacing: 24) {
-                Button(action: onRestart) {
-                    Image(systemName: "backward.end.fill")
-                        .font(.title)
-                        .foregroundColor(Palette.chalk)
-                }
-                .accessibilityLabel("Restart")
-                .accessibilityIdentifier("gameplayMainRestartButton")
-                .accessibilityHint("Restarts the track from the beginning")
-
-                Button(action: onPlayPause) {
-                    Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 64))
-                        .foregroundColor(Palette.vermillion)
-                }
-                .accessibilityLabel(isPlaying ? "Pause" : "Play")
-                .accessibilityIdentifier("gameplayMainPlayPauseButton")
-                .accessibilityHint(isPlaying ? "Pauses playback" : "Starts playback")
-
-                Button(action: onSkipToEnd) {
-                    Image(systemName: "forward.end.fill")
-                        .font(.title)
-                        .foregroundColor(Palette.chalk)
-                }
-                .accessibilityLabel("Skip to end")
-                .accessibilityIdentifier("gameplaySkipToEndButton")
-                .accessibilityHint("Jumps to the end of the track")
-            }
-
-            // Metronome Controls (simplified for now)
-            HStack {
-                Button("♩") {
-                    // Toggle metronome
-                    let effectiveBPM = practiceSettings.effectiveBPM(baseBPM: track.bpm)
-                    metronome.toggle(bpm: effectiveBPM, timeSignature: track.timeSignature)
-                }
-                .foregroundColor(metronome.isEnabled ? Palette.vermillion : Palette.chalk)
-                .font(.title2)
-                .accessibilityLabel("Metronome")
-                .accessibilityValue(metronome.isEnabled ? "On" : "Off")
-                .accessibilityHint("Toggles the metronome click track")
-            }
-            .padding(.horizontal)
+        ViewThatFits(in: .horizontal) {
+            regularBar
+            stackedBar
         }
-        .padding()
-        .background(
-            LinearGradient(
-                gradient: Gradient(colors: [Color.clear, Palette.stage]),
-                startPoint: .top,
-                endPoint: .bottom
-            )
+    }
+
+    // MARK: - Layouts
+
+    private var regularBar: some View {
+        HStack(spacing: 16) {
+            transportButtons
+            progressSection(spacing: 12)
+            speedSection
+            fineSpeedSection
+            clickToggle
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 16)
+        .frame(height: 88)
+        .toyboxSlab(
+            fill: theme.card,
+            outlineWidth: ToyboxMetrics.outlineWidth,
+            cornerRadius: 44,
+            shadowOffset: ToyboxMetrics.cardShadow
         )
-        // Note: Metronome BPM sync on speed change is handled by
-        // GameplayViewModel.applySpeedChange() — no .onChange needed here.
     }
 
-    // MARK: - Speed Control Section
-
-    private var speedControlSection: some View {
-        VStack(spacing: 10) {
-            // Header row with label and current speed display
-            HStack {
-                Text("Speed")
-                    .font(.subheadline)
-                    .foregroundColor(Palette.chalkMuted)
-                Spacer()
-                Text(practiceSettings.formattedSpeed)
-                    .font(.plexMono(15, weight: .semibold))
-                    .foregroundColor(Palette.vermillion)
-                Text("(\(practiceSettings.formattedEffectiveBPM(baseBPM: track.bpm)))")
-                    .font(.plexMono(12))
-                    .foregroundColor(Palette.chalkMuted)
+    private var stackedBar: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                transportButtons
+                progressSection(spacing: 6)
             }
-
-            // Preset buttons row
             HStack(spacing: 8) {
-                ForEach(PracticeSettingsService.speedPresets, id: \.self) { preset in
-                    Button(
-                        action: {
-                            onSpeedChange(preset)
-                        },
-                        label: {
-                            Text("\(Int(preset * 100))%")
-                                .font(.caption)
-                                .fontWeight(isSpeedSelected(preset) ? .bold : .regular)
-                                .foregroundColor(isSpeedSelected(preset) ? Palette.chalk : Palette.chalkMuted)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(isSpeedSelected(preset) ? Palette.vermillion : Palette.stageRaised)
-                                )
-                        }
-                    )
-                    .accessibilityLabel("Speed \(Int(preset * 100)) percent")
-                    .accessibilityAddTraits(isSpeedSelected(preset) ? .isSelected : [])
-                }
+                speedValue
+                presetControl
             }
-
-            // Slider for fine-grained control
-            HStack(spacing: 8) {
-                Text("25%")
-                    .font(.caption2)
-                    .foregroundColor(Palette.chalkMuted)
-                    .frame(width: 30)
-
-                Slider(
-                    value: Binding(
-                        get: { practiceSettings.speedMultiplier },
-                        set: { newValue in
-                            // Snap to 5% increments
-                            let snapped = (newValue / PracticeSettingsService.speedIncrement).rounded()
-                                * PracticeSettingsService.speedIncrement
-                            // Delegate to ViewModel which has its own trailing-edge debounce
-                            onSpeedChange(snapped)
-                        }
-                    ),
-                    in: PracticeSettingsService.minSpeed...PracticeSettingsService.maxSpeed
-                )
-                .tint(Palette.vermillion)
-                .accessibilityLabel("Speed adjustment slider")
-                .accessibilityValue("\(Int(practiceSettings.speedMultiplier * 100)) percent")
-
-                Text("150%")
-                    .font(.caption2)
-                    .foregroundColor(Palette.chalkMuted)
-                    .frame(width: 35)
+            HStack(spacing: 12) {
+                fineSpeedSection
+                clickToggle
             }
         }
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Speed control")
+        .padding(.horizontal, 8)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .toyboxSlab(
+            fill: theme.card,
+            outlineWidth: ToyboxMetrics.outlineWidth,
+            cornerRadius: 28,
+            shadowOffset: ToyboxMetrics.cardShadow
+        )
     }
 
-    private func isSpeedSelected(_ preset: Double) -> Bool {
-        abs(practiceSettings.speedMultiplier - preset) < 0.01
+    // MARK: - Transport
+
+    private var transportButtons: some View {
+        HStack(spacing: 10) {
+            ToyboxRoundIconButton(
+                systemImage: "backward.end.fill",
+                accessibilityLabel: "Restart",
+                diameter: 52,
+                action: onRestart
+            )
+            .accessibilityIdentifier("gameplayMainRestartButton")
+            .accessibilityHint("Restarts the track from the beginning")
+
+            ToyboxRoundIconButton(
+                systemImage: isPlaying ? "pause.fill" : "play.fill",
+                accessibilityLabel: isPlaying ? "Pause" : "Play",
+                diameter: 64,
+                prominent: true,
+                action: onPlayPause
+            )
+            .accessibilityIdentifier("gameplayMainPlayPauseButton")
+            .accessibilityHint(isPlaying ? "Pauses playback" : "Starts playback")
+
+            ToyboxRoundIconButton(
+                systemImage: "forward.end.fill",
+                accessibilityLabel: "Skip to end",
+                diameter: 52,
+                action: onSkipToEnd
+            )
+            .accessibilityIdentifier("gameplaySkipToEndButton")
+            .accessibilityHint("Jumps to the end of the track")
+        }
+    }
+
+    private func progressSection(spacing: CGFloat) -> some View {
+        let elapsed = formatTime(playbackProgress, durationSeconds: cachedTrackDuration)
+        let total = formatDuration(cachedTrackDuration)
+        return HStack(spacing: spacing) {
+            Text(elapsed)
+                .font(ToyboxType.rubik(16, weight: .extraBold).monospacedDigit())
+                .foregroundStyle(theme.ink)
+                .lineLimit(1)
+
+            ToyboxProgressBar(value: playbackProgress, label: "Song progress")
+
+            Text(total)
+                .font(ToyboxType.rubik(16, weight: .extraBold).monospacedDigit())
+                .foregroundStyle(theme.mutedText)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Playback progress")
+        .accessibilityValue("\(elapsed) of \(total)")
+    }
+
+    // MARK: - Speed
+
+    private var speedSection: some View {
+        HStack(spacing: 8) {
+            speedValue
+            presetControl
+        }
+    }
+
+    private var speedValue: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Speed")
+                .toyboxUppercaseLabel(ToyboxType.statLabel, tracking: ToyboxType.statLabelTracking)
+                .foregroundStyle(theme.mutedText)
+            Text(practiceSettings.formattedSpeed)
+                .font(ToyboxType.rubik(17, weight: .black).monospacedDigit())
+                .foregroundStyle(theme.ink)
+        }
+        .frame(minWidth: 50, alignment: .leading)
+    }
+
+    private var presetControl: some View {
+        ToyboxSegmentedControl(
+            selection: presetSelection,
+            options: presetOptions
+        )
+    }
+
+    private var presetOptions: [ToyboxSegmentOption<Int>] {
+        PracticeSettingsService.speedPresets.map { preset in
+            let percent = Int((preset * 100).rounded())
+            return ToyboxSegmentOption(value: percent, label: "\(percent)")
+        }
+    }
+
+    /// Integer percent so a slider value that matches no preset selects none.
+    private var presetSelection: Binding<Int> {
+        Binding(
+            get: { Int((practiceSettings.speedMultiplier * 100).rounded()) },
+            set: { percent in
+                onSpeedChange(Double(percent) / 100)
+            }
+        )
+    }
+
+    private var fineSpeedSection: some View {
+        HStack(spacing: 8) {
+            Text("25")
+                .font(ToyboxType.rubik(12, weight: .bold))
+                .foregroundStyle(theme.mutedText)
+
+            ToyboxSlider(
+                value: speedSliderBinding,
+                range: 0.25...1.5,
+                step: 0.05,
+                label: "Fine speed, 25 to 150 percent",
+                valueText: { "\(Int(($0 * 100).rounded()))%" }
+            )
+            .frame(width: 96)
+
+            Text("150")
+                .font(ToyboxType.rubik(12, weight: .bold))
+                .foregroundStyle(theme.mutedText)
+        }
+    }
+
+    private var speedSliderBinding: Binding<Double> {
+        Binding(
+            get: { practiceSettings.speedMultiplier },
+            set: { newValue in
+                // ToyboxSlider already steps to 5% increments alongside the
+                // view model's trailing-edge debounce.
+                onSpeedChange(newValue)
+            }
+        )
+    }
+
+    // MARK: - Click
+
+    private var clickToggle: some View {
+        ToyboxToggle(
+            onLabel: "Click on",
+            offLabel: "Click off",
+            systemImage: "metronome",
+            isOn: clickBinding
+        )
+    }
+
+    private var clickBinding: Binding<Bool> {
+        Binding(
+            get: { metronome.isEnabled },
+            set: { _ in
+                let effectiveBPM = practiceSettings.effectiveBPM(baseBPM: track.bpm)
+                metronome.toggle(bpm: effectiveBPM, timeSignature: track.timeSignature)
+            }
+        )
     }
 
     // MARK: - Time Formatting
 
     private func formatTime(_ progress: Double, durationSeconds: Double) -> String {
-        let currentSeconds = Int(progress * durationSeconds)
-        let minutes = currentSeconds / 60
-        let seconds = currentSeconds % 60
-        return String(format: "%d:%02d", minutes, seconds)
+        formatDuration(progress * durationSeconds)
     }
 
     private func formatDuration(_ durationSeconds: Double) -> String {
@@ -207,7 +243,6 @@ struct GameplayControlsView: View {
         let seconds = totalSeconds % 60
         return String(format: "%d:%02d", minutes, seconds)
     }
-
 }
 
 #Preview {
@@ -223,5 +258,6 @@ struct GameplayControlsView: View {
         onSkipToEnd: {},
         onSpeedChange: { _ in }
     )
-    .background(Palette.stage)
+    .padding(28)
+    .toyboxSurface()
 }
