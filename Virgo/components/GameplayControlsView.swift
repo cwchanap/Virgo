@@ -59,7 +59,7 @@ struct GameplayControlsView: View {
                 transportButtons
                 progressSection(spacing: 6)
             }
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 speedValue
                 presetControl
             }
@@ -68,7 +68,7 @@ struct GameplayControlsView: View {
                 clickToggle
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .toyboxSlab(
@@ -151,8 +151,13 @@ struct GameplayControlsView: View {
             Text(practiceSettings.formattedSpeed)
                 .font(ToyboxType.rubik(17, weight: .black).monospacedDigit())
                 .foregroundStyle(theme.ink)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(practiceSettings.formattedSpeed)
+                .accessibilityIdentifier("gameplaySpeedValue")
         }
-        .frame(minWidth: 44, alignment: .leading)
+        .frame(minWidth: 50, alignment: .leading)
     }
 
     private var presetControl: some View {
