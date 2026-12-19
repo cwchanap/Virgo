@@ -136,6 +136,10 @@ enum GameplayJudgmentPopGeometry {
     static let horizontalGap: CGFloat = 17
     /// Clearance kept between the pill and any notation ink it could cover.
     static let inkGap: CGFloat = 4
+    /// Vertical headroom a row needs above its topmost ink for the above-ink
+    /// pill; row scroll anchors pull up by this much so auto-scroll never
+    /// clips the pill at the viewport top.
+    static let rowAnchorHeadroom: CGFloat = height + inkGap
 
     struct PlacementInput {
         let pillSize: CGSize
