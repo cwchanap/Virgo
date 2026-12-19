@@ -21,15 +21,23 @@ enum GameplayRowAnchorGeometry {
     /// independently positioned targets, not stacked extents — a `VStack`
     /// cannot encode a decreasing top with a non-negative extent. Rows
     /// always carry furniture bounds, so every engraved row resolves a
-    /// top.
+    /// top. The top also reserves `GameplayJudgmentPopGeometry.rowAnchorHeadroom`
+    /// above the row's ink so the above-ink judgment pill stays fully visible
+    /// when `scrollTo("row_i", anchor: .top)` pins the row to the viewport top.
     static func anchorTops(for engraving: EngravedNotation) -> [CGFloat] {
         var inkTopByRow: [Int: CGFloat] = [:]
         for (row, minY) in inkTopCandidates(engraving) {
             inkTopByRow[row] = min(inkTopByRow[row] ?? .infinity, minY)
         }
+        let popHeadroom = GameplayJudgmentPopGeometry.rowAnchorHeadroom
         return engraving.rows.map { row in
             let bandTop = max(0, row.staffCenterY - engraving.style.rowHeight / 2)
-            return max(0, min(bandTop, inkTopByRow[row.index] ?? bandTop))
+            let inkTop = inkTopByRow[row.index] ?? bandTop
+            // Whole-point anchors avoid a fractional anchor sitting exactly on
+            // the scroll canvas's max offset (NSScrollView/raster hosts round
+            // the content height); flooring only ever pulls the anchor higher,
+            // keeping it at-or-above the row's ink and pill top.
+            return max(0, min(bandTop, inkTop - popHeadroom).rounded(.down))
         }
     }
 

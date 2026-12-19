@@ -629,6 +629,21 @@ func hostedAccessibilityFramesAndWindow<Content: View>(
     return (frames: frames, windowFrame: window.convertToScreen(windowBounds))
 }
 
+/// Reads AX frames from an already-mounted hosting view/window pair — used by
+/// tests that own the NSWindow (real scroll/clip probes) and need frames in
+/// the same screen coordinate space.
+@MainActor
+func hostedAccessibilityFrames(
+    in window: NSWindow,
+    hostingView: NSView
+) -> [HostedAccessibilityElementFrameInfo] {
+    let restoreEnhancedUI = setEnhancedUserInterface()
+    defer { restoreEnhancedUI() }
+    hostingView.layoutSubtreeIfNeeded()
+    hostingView.displayIfNeeded()
+    return walkElementFrames(roots: [hostingView, window])
+}
+
 /// `accessibilityValue` implementations return a String (SwiftUI nodes) or an
 /// NSNumber 0/1 (AppKit checkbox readback) — normalize both to text.
 private func performAXValueString(_ object: NSObject) -> String? {
