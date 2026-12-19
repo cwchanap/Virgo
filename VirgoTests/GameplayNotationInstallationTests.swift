@@ -124,7 +124,7 @@ struct GameplayNotationInstallationTests {
         }
 
         let staticInput = GameplayView(chart: chart, metronome: viewModel.metronome)
-            .staticNotationInput(viewModel: viewModel)
+            .staticNotationInput(viewModel: viewModel, colors: .dark)
         #expect(staticInput.generation == generation)
     }
 
@@ -154,11 +154,11 @@ struct GameplayNotationInstallationTests {
         defer { viewModel.cleanup() }
 
         let gameplayView = GameplayView(chart: chart, metronome: viewModel.metronome)
-        let installedInput = gameplayView.staticNotationInput(viewModel: viewModel)
+        let installedInput = gameplayView.staticNotationInput(viewModel: viewModel, colors: .dark)
 
         viewModel.isPlaying = true
         viewModel.updateContinuousVisualsForTesting(elapsedTime: 0.25)
-        let playbackInput = gameplayView.staticNotationInput(viewModel: viewModel)
+        let playbackInput = gameplayView.staticNotationInput(viewModel: viewModel, colors: .dark)
 
         #expect(playbackInput == installedInput)
         #expect(playbackInput.generation == installedInput.generation)
@@ -166,7 +166,7 @@ struct GameplayNotationInstallationTests {
                 == installedInput.engraving?.noteHeads.map(\.noteID))
 
         viewModel.clearNotationInstallation()
-        let replacementInput = gameplayView.staticNotationInput(viewModel: viewModel)
+        let replacementInput = gameplayView.staticNotationInput(viewModel: viewModel, colors: .dark)
         #expect(replacementInput.generation != installedInput.generation)
     }
 

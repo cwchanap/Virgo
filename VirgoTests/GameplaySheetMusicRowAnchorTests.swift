@@ -39,7 +39,7 @@ struct GameplaySheetMusicRowAnchorTests {
             vm.installPreparedNotation(.ready(engraved, presentation))
 
             let gameplayView = GameplayView(chart: vm.chart, metronome: vm.metronome)
-            let tops = gameplayView.staticNotationInput(viewModel: vm).rowAnchorTops
+            let tops = gameplayView.staticNotationInput(viewModel: vm, colors: .dark).rowAnchorTops
             let rowZeroTop = try #require(tops.first)
 
             #expect(
@@ -47,7 +47,7 @@ struct GameplaySheetMusicRowAnchorTests {
                 "row_0's anchor top must not sit below the sheet's topmost ink — scrollTo(.top) would clip it"
             )
 
-            let anchorColumn = gameplayView.rowAnchorColumn(viewModel: vm)
+            let anchorColumn = gameplayView.rowAnchorColumn(viewModel: vm, colors: .dark)
             SwiftUITestUtilities.assertViewWithEnvironment(
                 anchorColumn,
                 size: CGSize(width: 1280, height: 900)
@@ -86,7 +86,7 @@ struct GameplaySheetMusicRowAnchorTests {
             vm.installPreparedNotation(.ready(engraved, presentation))
 
             let view = GameplayView(chart: vm.chart, metronome: vm.metronome)
-            let tops = view.staticNotationInput(viewModel: vm).rowAnchorTops
+            let tops = view.staticNotationInput(viewModel: vm, colors: .dark).rowAnchorTops
             try #require(tops.count == engraved.rows.count)
 
             for (top, row) in zip(tops, engraved.rows) {
@@ -115,7 +115,7 @@ struct GameplaySheetMusicRowAnchorTests {
             )
 
             SwiftUITestUtilities.assertViewWithEnvironment(
-                view.rowAnchorColumn(viewModel: vm),
+                view.rowAnchorColumn(viewModel: vm, colors: .dark),
                 size: CGSize(width: 1280, height: 900)
             )
         }
@@ -255,7 +255,7 @@ struct GameplaySheetMusicRowAnchorTests {
 
             let gameplayView = GameplayView(chart: vm.chart, metronome: vm.metronome)
 
-            let anchorColumn = gameplayView.rowAnchorColumn(viewModel: vm)
+            let anchorColumn = gameplayView.rowAnchorColumn(viewModel: vm, colors: .dark)
             SwiftUITestUtilities.assertViewWithEnvironment(
                 anchorColumn,
                 size: CGSize(width: 1280, height: 900)
@@ -297,7 +297,7 @@ struct GameplaySheetMusicRowAnchorTests {
             let input = GameplayView(
                 chart: vm.chart,
                 metronome: vm.metronome
-            ).staticNotationInput(viewModel: vm)
+            ).staticNotationInput(viewModel: vm, colors: .dark)
             try #require(!input.usesEngravedNotation, "cleared install must use the legacy path")
             try #require(input.rowCount > 0, "fixture must produce legacy rows")
 
