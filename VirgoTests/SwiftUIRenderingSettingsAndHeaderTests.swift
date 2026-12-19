@@ -351,7 +351,8 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             )
             .toyboxSurface()
 
-            let compactSize = CGSize(width: 390, height: 320)
+            // 390pt split view minus the root's 28pt horizontal margins.
+            let compactSize = CGSize(width: compactHeaderContentWidth, height: 320)
             let mountedView = SwiftUITestUtilities.assertViewWithEnvironment(header, size: compactSize)
             let texts = SwiftUITestUtilities.renderedTexts(from: mountedView.root)
 
