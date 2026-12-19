@@ -146,7 +146,7 @@ struct GameplayView: View {
             } else {
                 Group {
                     if isGameplayReady {
-                        VStack(spacing: 0) {
+                        VStack(spacing: 16) {
                             // Header with track info and controls
                             GameplayHeaderView(
                                 track: viewModel?.track ?? cachedFallbackTrack,
@@ -165,6 +165,8 @@ struct GameplayView: View {
                             // Bottom controls
                             controlsView
                         }
+                        .padding(.top, 20)
+                        .padding(.horizontal, GameplaySheetMetrics.horizontalMargin)
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("gameplayRoot")
                     } else {
@@ -254,7 +256,6 @@ struct GameplayView: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("gameplaySheetCard")
-        .padding(.horizontal, GameplaySheetMetrics.horizontalMargin)
     }
 }
 
