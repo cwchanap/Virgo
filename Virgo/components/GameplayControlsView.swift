@@ -152,7 +152,7 @@ struct GameplayControlsView: View {
                 .font(ToyboxType.rubik(17, weight: .black).monospacedDigit())
                 .foregroundStyle(theme.ink)
         }
-        .frame(minWidth: 50, alignment: .leading)
+        .frame(minWidth: 44, alignment: .leading)
     }
 
     private var presetControl: some View {
@@ -161,6 +161,9 @@ struct GameplayControlsView: View {
             options: presetOptions,
             accessibilityLabel: "Speed presets"
         )
+        // Keep the four preset labels on one horizontal line; the progress
+        // bar is the flexible child that yields width in the regular bar.
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var presetOptions: [ToyboxSegmentOption<Int>] {

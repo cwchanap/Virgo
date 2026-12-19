@@ -76,6 +76,7 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
             Text(option.label)
                 .font(labelFont)
                 .foregroundStyle(isSelected ? theme.selectedText : theme.ink)
+                .lineLimit(1)
                 .padding(.horizontal, 18)
                 .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.segmentHeight)
                 .background {
