@@ -210,7 +210,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
         }
     }
 
-    @Test("GameplayHeaderView renders score and transport controls")
+    @Test("GameplayHeaderView renders chart metadata, chips and tiles")
     func testGameplayHeaderViewRendering() async throws {
         try await TestSetup.withTestSetup {
             let chart = Chart(difficulty: .hard, level: 70)
@@ -223,19 +223,48 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
                 charts: [chart]
             )
             chart.song = song
-            let track = DrumTrack(chart: chart)
+            let practiceSettings = GameplayViewModelTestSupport.makeSettings()
 
             let view = GameplayHeaderView(
-                track: track,
-                isPlaying: .constant(true),
+                track: DrumTrack(chart: chart),
                 viewModel: nil,
-                onDismiss: {},
-                onPlayPause: {},
-                onRestart: {}
+                practiceSettings: practiceSettings,
+                onDismiss: {}
             )
-            .background(Color.black)
+            .toyboxSurface()
 
-            SwiftUITestUtilities.assertViewWithEnvironment(view, size: CGSize(width: 1280, height: 120))
+            let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
+                view,
+                size: CGSize(width: 1280, height: 120)
+            )
+            let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
+            for string in [
+                "Header Song", "Header Artist", "Hard 70", "160 BPM",
+                "SCORE", "ACCURACY", "TIMING", "0"
+            ] {
+                #expect(texts.contains(string), "Expected header texts to include '\(string)', got \(texts)")
+            }
+            #expect(!texts.contains("QLTY"))
+
+            let identifiers = SwiftUITestUtilities.renderedIdentifiers(from: mounted.root)
+            assertNoHeaderTransportControls(in: identifiers)
+
+#if os(macOS)
+            let frames = hostedAccessibilityFramesAndWindow(
+                of: view,
+                viewport: CGSize(width: 1280, height: 120)
+            ).frames
+            let labels = frames.map(\.label)
+            #expect(labels.contains("Hard 70"))
+            #expect(labels.contains("160 BPM"))
+            #expect(labels.contains("Score, 0"))
+            #expect(labels.contains("Accuracy, 0%"))
+            #expect(labels.contains("Timing, 0%"))
+            #expect(labels.contains("0× Combo"))
+            let hostedIdentifiers = frames.map(\.identifier)
+            #expect(hostedIdentifiers.contains("gameplayBackButton"))
+            assertNoHeaderTransportControls(in: hostedIdentifiers)
+#endif
         }
     }
 
@@ -243,6 +272,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
     func testGameplayHeaderViewRendersScoreSnapshotStats() async throws {
         try await TestSetup.withTestSetup {
             let vm = await GameplayViewModelTestSupport.makePreparedViewModel()
+            defer { vm.cleanup() }
             vm.isPlaying = true
             let note = try #require(vm.cachedNotes.first)
             let result = NoteMatchResult(
@@ -258,20 +288,40 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             let track = try #require(vm.track)
             let view = GameplayHeaderView(
                 track: track,
-                isPlaying: .constant(true),
                 viewModel: vm,
-                onDismiss: {},
-                onPlayPause: {},
-                onRestart: {}
+                practiceSettings: vm.practiceSettings,
+                onDismiss: {}
             )
-            .background(Color.black)
+            .toyboxSurface()
 
-            SwiftUITestUtilities.assertView(
+            let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 view,
-                containsStrings: ["SCORE", "ACC", "QLTY", "100%", "1x"],
                 size: CGSize(width: 1280, height: 130)
             )
-            vm.cleanup()
+            let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
+            for string in ["SCORE", "ACCURACY", "TIMING", "100%", "1×", "COMBO", "Medium 50", "120 BPM"] {
+                #expect(texts.contains(string), "Expected header texts to include '\(string)', got \(texts)")
+            }
+            #expect(!texts.contains("QLTY"))
+
+            let identifiers = SwiftUITestUtilities.renderedIdentifiers(from: mounted.root)
+            assertNoHeaderTransportControls(in: identifiers)
+
+#if os(macOS)
+            let frames = hostedAccessibilityFramesAndWindow(
+                of: view,
+                viewport: CGSize(width: 1280, height: 140)
+            ).frames
+            let labels = frames.map(\.label)
+            #expect(labels.contains("Medium 50"))
+            #expect(labels.contains("120 BPM"))
+            #expect(labels.contains("Score, 100"))
+            #expect(labels.contains("Accuracy, 100%"))
+            #expect(labels.contains("Timing, 100%"))
+            #expect(labels.contains("1× Combo"))
+            let hostedIdentifiers = frames.map(\.identifier)
+            assertNoHeaderTransportControls(in: hostedIdentifiers)
+#endif
         }
     }
 
@@ -279,6 +329,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
     func testGameplayHeaderViewUsesCompactScoreLayoutAtPortraitWidth() async throws {
         try await TestSetup.withTestSetup {
             let vm = await GameplayViewModelTestSupport.makePreparedViewModel()
+            defer { vm.cleanup() }
             vm.isPlaying = true
             let note = try #require(vm.cachedNotes.first)
             let result = NoteMatchResult(
@@ -292,30 +343,32 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             vm.recordHit(result: result)
 
             let track = try #require(vm.track)
-            let view = GameplayHeaderView(
+            let header = GameplayHeaderView(
                 track: track,
-                isPlaying: .constant(true),
                 viewModel: vm,
-                onDismiss: {},
-                onPlayPause: {},
-                onRestart: {}
+                practiceSettings: vm.practiceSettings,
+                onDismiss: {}
             )
-            .background(Color.black)
+            .toyboxSurface()
 
-            let mountedView = SwiftUITestUtilities.assertViewWithEnvironment(
-                view,
-                size: CGSize(width: 390, height: 160)
-            )
+            let compactSize = CGSize(width: 390, height: 320)
+            let mountedView = SwiftUITestUtilities.assertViewWithEnvironment(header, size: compactSize)
             let texts = SwiftUITestUtilities.renderedTexts(from: mountedView.root)
 
-            for string in ["SCORE", "ACC", "QLTY", "100%", "1x"] {
+            for string in ["SCORE", "ACCURACY", "TIMING", "100%", "1×", "COMBO", "Medium 50", "120 BPM"] {
                 #expect(
                     texts.contains(string),
                     "Expected compact header texts to include '\(string)', got \(texts)"
                 )
             }
+            #expect(!texts.contains("QLTY"))
 
-            vm.cleanup()
+            let identifiers = SwiftUITestUtilities.renderedIdentifiers(from: mountedView.root)
+            assertNoHeaderTransportControls(in: identifiers)
+
+#if os(macOS)
+            try assertCompactHeaderFrames(vm: vm, header: header)
+#endif
         }
     }
 
