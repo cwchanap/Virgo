@@ -241,6 +241,9 @@ struct GameplaySheetMusicSmokeTests {
             let idle = try rasterizeSmokeSheet(gameplayView, colors: colors, scheme: scheme, size: size)
             viewModel.isPlaying = true
             viewModel.updateContinuousVisualsForTesting(elapsedTime: target.targetSecondsAtOneX)
+            // Earlier row-0 notes auto-miss on this tick; clear the judgment pop
+            // so this probe isolates the wash and playhead mark.
+            viewModel.clearJudgment()
             let playing = try rasterizeSmokeSheet(gameplayView, colors: colors, scheme: scheme, size: size)
             try assertPlayheadProbe(
                 idle: idle,

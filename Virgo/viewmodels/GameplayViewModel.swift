@@ -55,6 +55,7 @@ struct GameplayRhythmRuntime {
 /// and provides a clean separation between UI and business logic.
 @Observable
 @MainActor
+// swiftlint:disable:next type_body_length
 final class GameplayViewModel {
     // MARK: - Dependencies
     let chart: Chart
@@ -227,6 +228,10 @@ final class GameplayViewModel {
     /// Row index of the staff currently containing the playhead. Drives auto-scroll
     /// of the sheet music ScrollView so the active row stays visible during playback.
     var currentRow: Int = 0
+    /// Judgment batching: staged hits/misses publish on the next visual tick and expire after 0.8 s.
+    @ObservationIgnored var pendingJudgment: TimingAccuracy?
+    private(set) var latestJudgment: TimingAccuracy?
+    @ObservationIgnored private var latestJudgmentShownAt: Double = 0
 
     // MARK: - BGM State
     /// Audio player for background music
@@ -397,6 +402,19 @@ final class GameplayViewModel {
         }
         return true
     }
+
+    /// Publishes the pending judgment at `elapsedTime` or clears the shown one when stale/rewound.
+    func publishPendingJudgment(elapsedTime: Double) {
+        if let pending = pendingJudgment {
+            latestJudgment = pending
+            latestJudgmentShownAt = elapsedTime
+            pendingJudgment = nil
+        } else if latestJudgment != nil,
+                  elapsedTime - latestJudgmentShownAt > 0.8 || elapsedTime < latestJudgmentShownAt {
+            latestJudgment = nil
+        }
+    }
+    func clearJudgment() { (pendingJudgment, latestJudgment, latestJudgmentShownAt) = (nil, nil, 0) }
 
     /// Clears the installed notation where there is nothing to engrave (no
     /// track, no timeline snapshot, fatal reset). Same generation contract as
