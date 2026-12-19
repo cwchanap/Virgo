@@ -127,41 +127,54 @@ struct GameplayView: View {
         let theme = ToyboxTheme.resolve(colorScheme)
         GeometryReader { geometry in
             if let fatalPracticeMessage {
-                rhythmFatalSheet(
-                    message: fatalPracticeMessage,
-                    onDismiss: dismissFatalPractice
-                )
-                .accessibilityIdentifier("gameplayRoot")
-            } else {
-                Group {
-                    if isGameplayReady {
-                        VStack(spacing: 16) {
-                            // Header with track info and score (transport lives in the bottom bar)
-                            GameplayHeaderView(
-                                track: viewModel?.track ?? cachedFallbackTrack,
-                                viewModel: viewModel,
-                                practiceSettings: practiceSettings,
-                                onDismiss: dismissGameplay
-                            )
-                            .background(Palette.stage)
-
-                            // Main sheet music area - now the primary scrollable content
-                            sheetCard(colors: colors, theme: theme)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                            // Bottom controls
-                            controlsView
-                        }
-                        .padding(.top, 20)
-                        .padding(.horizontal, GameplaySheetMetrics.horizontalMargin)
+                ZStack {
+                    rhythmFatalSheet(
+                        message: fatalPracticeMessage,
+                        onDismiss: dismissFatalPractice
+                    )
+                    // The full-screen root container is a sibling so the card's
+                    // own accessibility container is not flattened into it.
+                    Color.clear
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("gameplayRoot")
-                    } else {
-                        Palette.stage
-                            .overlay(Text("Loading...").foregroundColor(Palette.chalk))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
+                        .allowsHitTesting(false)
                 }
+            } else {
+                VStack(spacing: 16) {
+                    // Header with track info and score (transport lives in the bottom bar)
+                    GameplayHeaderView(
+                        track: viewModel?.track ?? cachedFallbackTrack,
+                        viewModel: viewModel,
+                        practiceSettings: practiceSettings,
+                        onDismiss: dismissGameplay
+                    )
+
+                    if let viewModel, viewModel.isShowingMIDIDeviceAlert {
+                        GameplayMIDIAlertBar(
+                            message: viewModel.midiDeviceAlertMessage,
+                            offersResume: viewModel.midiAlertOffersResume,
+                            onResume: { viewModel.togglePlayback() }
+                        )
+                    }
+
+                    if let viewModel, let bgmLoadingError = viewModel.bgmLoadingError {
+                        GameplayBGMAlertBar(
+                            errorMessage: bgmLoadingError,
+                            onDismiss: { viewModel.bgmLoadingError = nil }
+                        )
+                    }
+
+                    // Sheet card - mounted from the first frame; its content switches
+                    sheetCard(colors: colors, theme: theme)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    // Bottom controls
+                    controlsView
+                }
+                .padding(.top, 20)
+                .padding(.horizontal, GameplaySheetMetrics.horizontalMargin)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("gameplayRoot")
                 .task(id: chart.timingFingerprint) {
                     await practiceStateLoader.load(chart: chart)
                     guard practiceStateLoader.state.isPracticeEnabled else { return }
@@ -173,9 +186,7 @@ struct GameplayView: View {
         #if os(iOS)
         .toolbar(.hidden, for: .navigationBar)
         #endif
-        .surface(.ink)
-        .foregroundColor(Palette.chalk)
-        .colorScheme(.dark)
+        .toyboxSurface()
         .onDisappear {
             viewModel?.cleanup()
         }
@@ -200,25 +211,6 @@ struct GameplayView: View {
                 )
             }
         }
-        .alert("MIDI Device Required", isPresented: Binding(
-            get: { viewModel?.isShowingMIDIDeviceAlert ?? false },
-            set: { viewModel?.isShowingMIDIDeviceAlert = $0 }
-        )) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(viewModel?.midiDeviceAlertMessage ?? "")
-        }
-        .alert("Background Music Unavailable", isPresented: Binding(
-            get: { viewModel?.bgmLoadingError != nil },
-            set: { if !$0 { viewModel?.bgmLoadingError = nil } }
-        )) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            // `bgmLoadingError` is only non-nil when this alert presents, so the
-            // empty default never renders. Tells the user gameplay fell back to
-            // metronome-only instead of dropping the BGM failure silently.
-            Text((viewModel?.bgmLoadingError ?? "") + "\n\nPlaying with the metronome only.")
-        }
     }
 
     /// The outlined sheet card: the bare sheet content inset by the card
@@ -227,7 +219,11 @@ struct GameplayView: View {
     private func sheetCard(colors: GameplayNotationColors, theme: ToyboxTheme) -> some View {
         let shape = RoundedRectangle(cornerRadius: ToyboxMetrics.cardRadius, style: .circular)
         return GeometryReader { inner in
-            sheetMusicView(geometry: inner, colors: colors, cardColor: theme.card)
+            if isGameplayReady {
+                sheetMusicView(geometry: inner, colors: colors, cardColor: theme.card)
+            } else {
+                GameplayLoadingCard()
+            }
         }
         .padding(.top, GameplaySheetMetrics.cardTopPadding + ToyboxMetrics.outlineWidth)
         .padding(

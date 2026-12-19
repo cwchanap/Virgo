@@ -365,16 +365,23 @@ extension XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws -> XCUIElement {
-        let candidates = [
-            app.buttons["gameplayMainPlayPauseButton"],
-            app.buttons["gameplayHeaderPlayPauseButton"]
-        ]
+        // The control is mounted during loading (disabled), so existence alone
+        // is not enough — wait until the chart is ready and it can be pressed.
+        let button = app.buttons["gameplayMainPlayPauseButton"]
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if button.waitForExistence(timeout: 0.5), button.isEnabled, button.isHittable {
+                return button
+            }
+            if Date() >= deadline { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        } while true
 
-        if let element = waitForFirstExisting(candidates, timeout: timeout) {
-            return element
-        }
-
-        XCTFail("Expected gameplay Play or Pause control to exist", file: file, line: line)
+        XCTFail(
+            "Expected gameplay Play or Pause control to exist, be enabled and be hittable",
+            file: file,
+            line: line
+        )
         throw UITestFailure.elementNotFound("gameplay Play or Pause")
     }
 
@@ -387,7 +394,6 @@ extension XCTestCase {
     ) throws -> XCUIElement {
         let candidates = [
             app.buttons["gameplayMainRestartButton"],
-            app.buttons["gameplayHeaderRestartButton"],
             app.buttons.matching(NSPredicate(format: "label == %@", "Restart")).firstMatch
         ]
 

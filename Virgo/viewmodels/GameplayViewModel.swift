@@ -250,9 +250,9 @@ final class GameplayViewModel {
     var isShowingMIDIDeviceAlert = false
     /// User-facing message for MIDI source gating / disconnects
     var midiDeviceAlertMessage = ""
-    var shouldGateGameplayOnSelectedMIDISource: Bool { // internal for cross-file extension access
-        inputManager.requiresMIDISourceForGameplay
-    }
+    var midiAlertOffersResume = false // Resume after a paused disconnect; cleared on start/restart/cleanup
+    // internal for cross-file extension access
+    var shouldGateGameplayOnSelectedMIDISource: Bool { inputManager.requiresMIDISourceForGameplay }
 
     // MARK: - Scoring State
     /// All combo and scoring state

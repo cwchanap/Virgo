@@ -747,10 +747,10 @@ struct GameplayViewModelBGMTimelineTests {
 
     @Test("setupBGMPlayer leaves bgmLoadingError nil when a track has no BGM path")
     func testSetupBGMPlayerNoErrorWhenNoBGMPath() async throws {
-        // Guards the GameplayView "Background Music Unavailable" alert against
-        // false positives: a track that legitimately has no BGM (metronome-only)
-        // takes the early-return path and must NOT surface the alert, so
-        // `bgmLoadingError` must remain nil.
+        // Guards the GameplayView "Background music unavailable." alert bar
+        // against false positives: a track that legitimately has no BGM
+        // (metronome-only) takes the early-return path and must NOT surface the
+        // bar, so `bgmLoadingError` must remain nil.
         let vm = GameplayViewModelTestSupport.makeViewModel(noteCount: 2)
         await vm.loadChartData()
 

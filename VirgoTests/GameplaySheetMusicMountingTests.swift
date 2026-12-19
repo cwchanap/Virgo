@@ -142,7 +142,7 @@ struct GameplaySheetMusicMountingTests {
                 size: CGSize(width: 800, height: 600)
             )
             let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
-            #expect(texts.contains("Practice unavailable"))
+            #expect(texts.contains("This chart can't be shown"))
             #expect(texts.contains("Notation exploded"))
         }
     }

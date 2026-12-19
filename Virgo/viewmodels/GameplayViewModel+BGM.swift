@@ -25,6 +25,7 @@ extension GameplayViewModel {
         currentRow = 0
         lastScheduledPlaybackStartTime = nil
         lastScheduledPlaybackHostTime = nil
+        midiAlertOffersResume = false
         resetScoring()
     }
 
