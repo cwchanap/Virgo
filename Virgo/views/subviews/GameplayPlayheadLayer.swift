@@ -115,7 +115,9 @@ struct GameplayPlayheadLayer: View {
                         accuracy: judgment,
                         position: position,
                         band: band,
-                        contentWidth: width
+                        contentWidth: width,
+                        engraving: viewModel.cachedEngravedNotation,
+                        rowIndex: viewModel.currentRow
                     )
                 }
             }
@@ -123,23 +125,26 @@ struct GameplayPlayheadLayer: View {
     }
 }
 
-/// Judgment pop beside the playhead: a 28pt pill in the hit's candy fill with
-/// a `textOnCandy` label, 17pt right of the playhead at the band top, clamped
-/// inside the sheet's content width. Local to gameplay (`ToyboxJudgmentBadge`
-/// is the 44pt results-sized badge).
-private struct GameplayJudgmentPop: View {
+/// Placement geometry for the judgment pop. Horizontal placement stays 17pt
+/// right of the playhead clamped inside the content width. Vertically the
+/// board keeps the pill above the notation ink, so the pill prefers the space
+/// above the row's ink (clear of every notehead, beam, stem and staff rect
+/// whose x-range overlaps it), falls back below the row's ink when the sheet
+/// top leaves no room above, and always stays inside the sheet bounds.
+enum GameplayJudgmentPopGeometry {
     static let height: CGFloat = 28
-    static let cornerRadius: CGFloat = 14
     static let horizontalGap: CGFloat = 17
-    static let horizontalPadding: CGFloat = 12
-    /// 0.02em at 14pt, matching the board.
-    static let letterTracking: CGFloat = 0.28
+    /// Clearance kept between the pill and any notation ink it could cover.
+    static let inkGap: CGFloat = 4
 
-    @Environment(\.colorScheme) private var colorScheme
-    let accuracy: TimingAccuracy
-    let position: (x: Double, y: Double)
-    let band: CGRect?
-    let contentWidth: CGFloat
+    struct PlacementInput {
+        let playheadX: CGFloat
+        let pillSize: CGSize
+        let contentWidth: CGFloat
+        let fallbackStaffTop: CGFloat
+        let engraving: EngravedNotation?
+        let rowIndex: Int
+    }
 
     /// Leading edge: 17pt right of the playhead, clamped inside `contentWidth`.
     static func leadingX(
@@ -150,13 +155,129 @@ private struct GameplayJudgmentPop: View {
         max(0, min(playheadX + horizontalGap, contentWidth - pillWidth))
     }
 
+    /// Top edge in sheet coordinates. With no engraving the legacy fallback
+    /// sits just above the staff top. With an engraving, the pill clears the
+    /// ink whose horizontal span overlaps its own, preferring above; `topY`
+    /// is always clamped into `[0, contentHeight - height]`.
+    static func topY(_ input: PlacementInput) -> CGFloat {
+        let pillSize = input.pillSize
+        let playheadX = input.playheadX
+        let contentWidth = input.contentWidth
+        let fallbackStaffTop = input.fallbackStaffTop
+        let rowIndex = input.rowIndex
+        let pillHeight = max(pillSize.height, height)
+        guard let engraving = input.engraving else {
+            return max(0, fallbackStaffTop - pillHeight - inkGap)
+        }
+        let leading = leadingX(
+            playheadX: playheadX,
+            pillWidth: pillSize.width,
+            contentWidth: contentWidth
+        )
+        let overlapping = rowInkRects(in: engraving, rowIndex: rowIndex).filter {
+            $0.maxX > leading - inkGap && $0.minX < leading + pillSize.width + inkGap
+        }
+        let contentHeight = engraving.contentHeight
+        let maxTop = max(0, contentHeight - pillHeight)
+        guard !overlapping.isEmpty else {
+            return min(max(0, fallbackStaffTop - pillHeight - inkGap), maxTop)
+        }
+        let inkTop = overlapping.map(\.minY).min() ?? fallbackStaffTop
+        let inkBottom = overlapping.map(\.maxY).max() ?? fallbackStaffTop
+        let above = inkTop - inkGap - pillHeight
+        if above >= 0 && above <= maxTop {
+            return above
+        }
+        let below = inkBottom + inkGap
+        if below >= 0 && below <= maxTop {
+            return below
+        }
+        return firstClearTop(overlapping: overlapping, height: pillHeight, maxTop: maxTop)
+    }
+
+    /// Painted ink of `rowIndex`: furniture plus every primitive that can sit
+    /// above, below or across the staff. Stems/beams/flags/articulations
+    /// carry note IDs rather than a row index, so they resolve through the
+    /// note heads' row map.
+    static func rowInkRects(in engraving: EngravedNotation, rowIndex: Int) -> [CGRect] {
+        var rects: [CGRect] = []
+        if let row = engraving.row(at: rowIndex) {
+            rects.append(row.paintedBounds)
+        }
+        rects.append(contentsOf: engraving.noteHeads.filter { $0.rowIndex == rowIndex }.map(\.paintedBounds))
+        rects.append(contentsOf: engraving.rests.filter { $0.rowIndex == rowIndex }.map(\.paintedBounds))
+        rects.append(contentsOf: engraving.ledgerLines.filter { $0.rowIndex == rowIndex }.map(\.paintedBounds))
+        rects.append(contentsOf: engraving.rhythmDots.filter { $0.rowIndex == rowIndex }.map(\.paintedBounds))
+        rects.append(contentsOf: engraving.controls.filter { $0.rowIndex == rowIndex }.map(\.paintedBounds))
+        rects.append(contentsOf: engraving.tuplets.filter { $0.rowIndex == rowIndex }.map(\.paintedBounds))
+        let noteRows = Dictionary(
+            engraving.noteHeads.map { ($0.noteID, $0.rowIndex) },
+            uniquingKeysWith: { _, last in last }
+        )
+        func belongsToRow(_ noteIDs: [Int]) -> Bool {
+            noteIDs.contains { noteRows[$0] == rowIndex }
+        }
+        rects.append(contentsOf: engraving.stems.filter { belongsToRow($0.noteIDs) }.map(\.paintedBounds))
+        rects.append(contentsOf: engraving.beams.filter { belongsToRow($0.noteIDs) }.map(\.paintedBounds))
+        rects.append(contentsOf: engraving.flags.filter { noteRows[$0.noteID] == rowIndex }.map(\.paintedBounds))
+        rects.append(
+            contentsOf: engraving.articulations.filter { noteRows[$0.noteID] == rowIndex }.map(\.paintedBounds)
+        )
+        return rects.filter { !$0.isNull && !$0.isEmpty }
+    }
+
+    /// Last resort when neither above nor below the row's ink fits inside the
+    /// sheet: pick the first vertical gap tall enough, clamped to the sheet.
+    private static func firstClearTop(
+        overlapping: [CGRect],
+        height: CGFloat,
+        maxTop: CGFloat
+    ) -> CGFloat {
+        let blocked = overlapping
+            .map { ($0.minY - inkGap, $0.maxY + inkGap) }
+            .sorted { $0.0 < $1.0 }
+        var cursor: CGFloat = 0
+        for interval in blocked {
+            if interval.0 - cursor >= height {
+                return min(cursor, maxTop)
+            }
+            cursor = max(cursor, interval.1)
+        }
+        if maxTop - cursor >= height {
+            return cursor
+        }
+        return min(max(cursor, 0), maxTop)
+    }
+}
+
+/// Judgment pop beside the playhead: a 28pt pill in the hit's candy fill with
+/// a `textOnCandy` label, 17pt right of the playhead, vertically clear of the
+/// row's notation ink and clamped inside the sheet. Local to gameplay
+/// (`ToyboxJudgmentBadge` is the 44pt results-sized badge).
+private struct GameplayJudgmentPop: View {
+    static let height: CGFloat = GameplayJudgmentPopGeometry.height
+    static let cornerRadius: CGFloat = 14
+    static let horizontalPadding: CGFloat = 12
+    /// 0.02em at 14pt, matching the board.
+    static let letterTracking: CGFloat = 0.28
+
+    @Environment(\.colorScheme) private var colorScheme
+    let accuracy: TimingAccuracy
+    let position: (x: Double, y: Double)
+    let band: CGRect?
+    let contentWidth: CGFloat
+    let engraving: EngravedNotation?
+    let rowIndex: Int
+
     var body: some View {
         let theme = ToyboxTheme.resolve(colorScheme)
-        let bandTop = band?.minY ?? CGFloat(position.y) - GameplayLayout.staffHeight / 2
+        let fallbackStaffTop = band?.minY ?? CGFloat(position.y) - GameplayLayout.staffHeight / 2
         GameplayJudgmentPopPlacement(
             playheadX: CGFloat(position.x),
-            bandTop: bandTop,
-            contentWidth: contentWidth
+            fallbackStaffTop: fallbackStaffTop,
+            contentWidth: contentWidth,
+            engraving: engraving,
+            rowIndex: rowIndex
         ) {
             Text(accuracy.toyboxLabel)
                 .font(ToyboxType.rubik(14, weight: .black))
@@ -177,12 +298,14 @@ private struct GameplayJudgmentPop: View {
     }
 }
 
-/// Places the pill at the measured intrinsic width, using the same clamping
-/// rule as `GameplayJudgmentPop.leadingX`.
+/// Places the pill at its measured intrinsic size using
+/// `GameplayJudgmentPopGeometry`.
 private struct GameplayJudgmentPopPlacement: Layout {
     let playheadX: CGFloat
-    let bandTop: CGFloat
+    let fallbackStaffTop: CGFloat
     let contentWidth: CGFloat
+    let engraving: EngravedNotation?
+    let rowIndex: Int
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
@@ -196,13 +319,23 @@ private struct GameplayJudgmentPopPlacement: Layout {
     ) {
         guard let pill = subviews.first else { return }
         let pillSize = pill.sizeThatFits(.unspecified)
-        let x = GameplayJudgmentPop.leadingX(
+        let x = GameplayJudgmentPopGeometry.leadingX(
             playheadX: playheadX,
             pillWidth: pillSize.width,
             contentWidth: contentWidth
         )
+        let y = GameplayJudgmentPopGeometry.topY(
+            GameplayJudgmentPopGeometry.PlacementInput(
+                playheadX: playheadX,
+                pillSize: pillSize,
+                contentWidth: contentWidth,
+                fallbackStaffTop: fallbackStaffTop,
+                engraving: engraving,
+                rowIndex: rowIndex
+            )
+        )
         pill.place(
-            at: CGPoint(x: bounds.minX + x, y: bounds.minY + bandTop),
+            at: CGPoint(x: bounds.minX + x, y: bounds.minY + y),
             anchor: .topLeading,
             proposal: ProposedViewSize(pillSize)
         )

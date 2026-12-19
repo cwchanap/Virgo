@@ -43,7 +43,8 @@ struct GameplayControlsView: View {
         }
         .padding(.leading, 12)
         .padding(.trailing, 16)
-        .frame(height: 88)
+        .frame(minHeight: 88)
+        .fixedSize(horizontal: false, vertical: true)
         .toyboxSlab(
             fill: theme.card,
             outlineWidth: ToyboxMetrics.outlineWidth,

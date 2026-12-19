@@ -206,7 +206,7 @@ extension GameplayView {
             legacyContentHeight: viewModel.cachedLegacyContentHeight,
             timeSignature: viewModel.track?.timeSignature ?? .fourFour,
             hasRenderableContent: viewModel.cachedNotationHasRenderableContent,
-            generation: viewModel.notationLayoutGeneration,
+            generation: viewModel.installedNotationGeneration,
             colors: colors
         )
     }

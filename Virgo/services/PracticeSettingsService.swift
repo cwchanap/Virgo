@@ -102,9 +102,9 @@ final class PracticeSettingsService: ObservableObject {
         return baseBPM * speedMultiplier
     }
 
-    /// Formats the speed for display (e.g., "75%")
+    /// Formats the speed for display (e.g., "75%"), rounding like the slider/presets.
     var formattedSpeed: String {
-        return "\(Int(speedMultiplier * 100))%"
+        return "\(Int((speedMultiplier * 100).rounded()))%"
     }
 
     /// Formats effective BPM for display

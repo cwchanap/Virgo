@@ -55,7 +55,6 @@ struct GameplayRhythmRuntime {
 /// and provides a clean separation between UI and business logic.
 @Observable
 @MainActor
-// swiftlint:disable:next type_body_length
 final class GameplayViewModel {
     // MARK: - Dependencies
     let chart: Chart
@@ -108,7 +107,6 @@ final class GameplayViewModel {
     var isGameplayPrepared = false
     /// Flag indicating whether the chart's persisted speed was loaded (prevents saving before load)
     var hasLoadedPersistedSpeed = false // internal for cross-file extension access
-
     // MARK: - Track State
     /// Cached DrumTrack instance to avoid repeated object creation
     var track: DrumTrack?
@@ -172,7 +170,11 @@ final class GameplayViewModel {
     /// alongside it. The private storage keeps every replacement behind
     /// `installPreparedNotation(_:generation:)`.
     private var notationInstall: GameplayNotationInstall?
+    /// Worker/preparation generation, advanced before a worker result lands.
     private(set) var notationLayoutGeneration: UInt64 = 0
+    /// Generation actually installed; static sheet identity reads this so a
+    /// sheet rendered while a resize worker runs keeps the old engraving's identity.
+    private(set) var installedNotationGeneration: UInt64 = 0
     /// The installed package engraving. Nil when nothing notation-bearing is
     /// installed (cleared before preparation) or the preparation failed
     /// (`.failed`).
@@ -232,7 +234,6 @@ final class GameplayViewModel {
     @ObservationIgnored var pendingJudgment: TimingAccuracy?
     private(set) var latestJudgment: TimingAccuracy?
     @ObservationIgnored private var latestJudgmentShownAt: Double = 0
-
     // MARK: - BGM State
     /// Audio player for background music
     var bgmPlayer: AVAudioPlayer?
@@ -240,7 +241,6 @@ final class GameplayViewModel {
     var bgmLoadingError: String?
     /// BGM start offset in seconds (for sync with first note)
     var bgmOffsetSeconds: Double = 0.0
-
     // MARK: - Input State
     /// Input manager for MIDI/keyboard handling
     var inputManager = InputManager()
@@ -299,7 +299,6 @@ final class GameplayViewModel {
     var lastScannedTimePosition: Double = 0.0 // internal for cross-file extension access
     /// High-water mark for timeline missed-note scans (effective song seconds).
     var lastScannedRhythmTargetSeconds: Double = -.infinity // internal for cross-file extension access
-
     // MARK: - Completion Scheduling
     /// Whether playback completion has been scheduled (prevents double-scheduling during grace period)
     var completionScheduled = false // internal for cross-file extension access
@@ -310,14 +309,12 @@ final class GameplayViewModel {
     /// Injected scheduler used to defer the playback-completion action by the
     /// late-tolerance grace window. Tests inject an immediate scheduler.
     let completionScheduler: GameplayCompletionScheduler // internal for cross-file extension access
-
     // MARK: - Score Persistence
     let scorePersistence: ScorePersistenceService
 
     /// True only while the current run has been at 1.0x speed for its entire
     /// duration. Gates all-time best eligibility.
     var sessionAtFullSpeed: Bool = true
-
     // MARK: - Haptic Generators (iOS only)
     #if os(iOS)
     // `internal` (not `private`) so the cross-file extensions in
@@ -328,7 +325,6 @@ final class GameplayViewModel {
     let hitHapticGenerator = UIImpactFeedbackGenerator(style: .light)
     let comboBreakHapticGenerator = UINotificationFeedbackGenerator()
     #endif
-
     // MARK: - Subscriptions
     /// Metronome beat subscription for visual sync
     var metronomeSubscription: AnyCancellable?
@@ -369,103 +365,6 @@ final class GameplayViewModel {
         )
     }
     #endif
-
-    /// Installs one notation preparation result through the single generation
-    /// used to identify the current static notation projection (HPA-166 Task
-    /// 7). Worker results pass their already-allocated generation so applying
-    /// one does not create a second identity. Engraving, presentation, and
-    /// failure state always change together — a stale generation installs
-    /// nothing and leaves all three untouched.
-    @discardableResult
-    func installPreparedNotation(
-        _ prepared: GameplayNotationPreparedState,
-        generation: UInt64? = nil
-    ) -> Bool {
-        if let generation {
-            guard generation == notationLayoutGeneration else { return false }
-        } else {
-            notationLayoutGeneration &+= 1
-        }
-        switch prepared {
-        case let .ready(engraving, presentation):
-            notationInstall = GameplayNotationInstall(
-                engraving: engraving,
-                presentation: presentation
-            )
-            notationPreparationFailure = nil
-            cachedNotationHasRenderableContent = true
-        case let .failed(failure):
-            notationInstall = nil
-            notationPreparationFailure = failure
-            cachedNotationHasRenderableContent = false
-            teardownForFailedNotationPreparation()
-        }
-        return true
-    }
-
-    /// Publishes the pending judgment at `elapsedTime` or clears the shown one when stale/rewound.
-    func publishPendingJudgment(elapsedTime: Double) {
-        if let pending = pendingJudgment {
-            latestJudgment = pending
-            latestJudgmentShownAt = elapsedTime
-            pendingJudgment = nil
-        } else if latestJudgment != nil,
-                  elapsedTime - latestJudgmentShownAt > 0.8 || elapsedTime < latestJudgmentShownAt {
-            latestJudgment = nil
-        }
-    }
-    func clearJudgment() { (pendingJudgment, latestJudgment, latestJudgmentShownAt) = (nil, nil, 0) }
-
-    /// Clears the installed notation where there is nothing to engrave (no
-    /// track, no timeline snapshot, fatal reset). Same generation contract as
-    /// `installPreparedNotation`.
-    @discardableResult
-    func clearNotationInstallation(generation: UInt64? = nil) -> Bool {
-        if let generation {
-            guard generation == notationLayoutGeneration else { return false }
-        } else {
-            notationLayoutGeneration &+= 1
-        }
-        notationInstall = nil
-        notationPreparationFailure = nil
-        cachedNotationHasRenderableContent = false
-        return true
-    }
-
-    /// Invalidates any in-flight timeline preparation and allocates the next
-    /// identity on the same counter used by the static notation child.
-    @discardableResult
-    func beginNotationPreparation() -> UInt64 {
-        notationPreparationWorkerTask?.cancel()
-        notationPreparationWorkerTask = nil
-        notationLayoutGeneration &+= 1
-        return notationLayoutGeneration
-    }
-
-    /// The `.failed` arm of `installPreparedNotation`: a settled failure
-    /// replaces the sheet with the practice-unavailable surface, so the
-    /// playback resources setup already configured (BGM player, metronome
-    /// configuration, input delegate) release the same way the fatal-timing
-    /// reset tears them down. A failure can land mid-playback (a resize
-    /// rebuild on a chart that stops engraving), so this also stops the
-    /// playback machinery itself — isPlaying, the visual tick timer, and
-    /// any pending grace-period completion — otherwise the completion task
-    /// fires on a dead session, records an all-miss score, and opens the
-    /// results sheet over the failure surface.
-    private func teardownForFailedNotationPreparation() {
-        isPlaying = false
-        playbackTimer?.invalidate()
-        playbackTimer = nil
-        completionTask?.cancel()
-        completionTask = nil
-        completionScheduled = false
-        playbackStartTime = nil
-        purpleBarPosition = nil
-        metronome.stop()
-        bgmPlayer?.stop()
-        bgmPlayer = nil
-        inputManager.stopListening()
-    }
 
     /// Production default: a background-queue `DispatchSourceTimer` whose handler
     /// hops to the main actor to finalize playback. Scheduling the timer off the
@@ -596,5 +495,106 @@ final class GameplayViewModel {
                 }
             }
     }
+}
+/// Same-file extension: keeps `private(set)` setters visible and trims the type body.
+extension GameplayViewModel {
+    /// Publishes the pending judgment at `elapsedTime` or clears the shown one when stale/rewound.
+    func publishPendingJudgment(elapsedTime: Double) {
+        if let pending = pendingJudgment {
+            latestJudgment = pending
+            latestJudgmentShownAt = elapsedTime
+            pendingJudgment = nil
+        } else if latestJudgment != nil,
+                  elapsedTime - latestJudgmentShownAt > 0.8 || elapsedTime < latestJudgmentShownAt {
+            latestJudgment = nil
+        }
+    }
 
+    func clearJudgment() { (pendingJudgment, latestJudgment, latestJudgmentShownAt) = (nil, nil, 0) }
+
+    /// Installs one notation preparation result through the single generation
+    /// used to identify the current static notation projection (HPA-166 Task
+    /// 7). Worker results pass their already-allocated generation so applying
+    /// one does not create a second identity. Engraving, presentation, and
+    /// failure state always change together — a stale generation installs
+    /// nothing and leaves all three untouched.
+    @discardableResult
+    func installPreparedNotation(
+        _ prepared: GameplayNotationPreparedState,
+        generation: UInt64? = nil
+    ) -> Bool {
+        if let generation {
+            guard generation == notationLayoutGeneration else { return false }
+        } else {
+            notationLayoutGeneration &+= 1
+        }
+        installedNotationGeneration = notationLayoutGeneration
+        switch prepared {
+        case let .ready(engraving, presentation):
+            notationInstall = GameplayNotationInstall(
+                engraving: engraving,
+                presentation: presentation
+            )
+            notationPreparationFailure = nil
+            cachedNotationHasRenderableContent = true
+        case let .failed(failure):
+            notationInstall = nil
+            notationPreparationFailure = failure
+            cachedNotationHasRenderableContent = false
+            teardownForFailedNotationPreparation()
+        }
+        return true
+    }
+
+    /// Clears the installed notation where there is nothing to engrave (no
+    /// track, no timeline snapshot, fatal reset). Same generation contract as
+    /// `installPreparedNotation`.
+    @discardableResult
+    func clearNotationInstallation(generation: UInt64? = nil) -> Bool {
+        if let generation {
+            guard generation == notationLayoutGeneration else { return false }
+        } else {
+            notationLayoutGeneration &+= 1
+        }
+        installedNotationGeneration = notationLayoutGeneration
+        notationInstall = nil
+        notationPreparationFailure = nil
+        cachedNotationHasRenderableContent = false
+        return true
+    }
+
+    /// Invalidates any in-flight timeline preparation and allocates the next
+    /// identity on the same counter used by the static notation child.
+    @discardableResult
+    func beginNotationPreparation() -> UInt64 {
+        notationPreparationWorkerTask?.cancel()
+        notationPreparationWorkerTask = nil
+        notationLayoutGeneration &+= 1
+        return notationLayoutGeneration
+    }
+
+    /// The `.failed` arm of `installPreparedNotation`: a settled failure
+    /// replaces the sheet with the practice-unavailable surface, so the
+    /// playback resources setup already configured (BGM player, metronome
+    /// configuration, input delegate) release the same way the fatal-timing
+    /// reset tears them down. A failure can land mid-playback (a resize
+    /// rebuild on a chart that stops engraving), so this also stops the
+    /// playback machinery itself — isPlaying, the visual tick timer, and
+    /// any pending grace-period completion — otherwise the completion task
+    /// fires on a dead session, records an all-miss score, and opens the
+    /// results sheet over the failure surface.
+    private func teardownForFailedNotationPreparation() {
+        isPlaying = false
+        playbackTimer?.invalidate()
+        playbackTimer = nil
+        completionTask?.cancel()
+        completionTask = nil
+        completionScheduled = false
+        playbackStartTime = nil
+        purpleBarPosition = nil
+        metronome.stop()
+        bgmPlayer?.stop()
+        bgmPlayer = nil
+        inputManager.stopListening()
+    }
 }

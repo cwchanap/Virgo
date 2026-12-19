@@ -381,6 +381,8 @@ extension GameplayViewModel {
         inputManager.stopListening()
         metronomeSubscription?.cancel()
         metronomeSubscription = nil
+        isShowingMIDIDeviceAlert = false
+        midiDeviceAlertMessage = ""
         midiAlertOffersResume = false
         isGameplayPrepared = false
     }
