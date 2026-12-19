@@ -60,6 +60,57 @@ struct GameplaySheetMetricsTests {
         }
     }
 
+    @Test("judgment pop geometry clears row ink and stays inside sheet bounds")
+    func judgmentPopGeometryClearsInkAndStaysInBounds() throws {
+        let rendered = try DrumTabFixtureHarness.render(
+            DrumTabFixtureCatalog.mixedEighthSixteenth
+        )
+        let engraving = rendered.engraved
+        let head = try #require(
+            engraving.noteHeads.min { $0.position.x < $1.position.x }
+        )
+        let pillSize = CGSize(width: 76, height: 28)
+        let top = GameplayJudgmentPopGeometry.topY(
+            GameplayJudgmentPopGeometry.PlacementInput(
+                playheadX: head.position.x,
+                pillSize: pillSize,
+                contentWidth: engraving.contentWidth,
+                fallbackStaffTop: 92,
+                engraving: engraving,
+                rowIndex: head.rowIndex
+            )
+        )
+        let leading = GameplayJudgmentPopGeometry.leadingX(
+            playheadX: head.position.x,
+            pillWidth: pillSize.width,
+            contentWidth: engraving.contentWidth
+        )
+        let pill = CGRect(x: leading, y: top, width: pillSize.width, height: pillSize.height)
+        #expect(pill.minY >= -0.001)
+        #expect(pill.maxY <= engraving.contentHeight + 0.001)
+        let ink = GameplayJudgmentPopGeometry.rowInkRects(in: engraving, rowIndex: head.rowIndex)
+        #expect(!ink.isEmpty)
+        for rect in ink {
+            #expect(!rect.intersects(pill), "pill \(pill) intersects row ink \(rect)")
+        }
+
+        let legacyTop = GameplayJudgmentPopGeometry.topY(
+            GameplayJudgmentPopGeometry.PlacementInput(
+                playheadX: 100,
+                pillSize: pillSize,
+                contentWidth: 900,
+                fallbackStaffTop: 110,
+                engraving: nil,
+                rowIndex: 0
+            )
+        )
+        #expect(legacyTop == 110 - 28 - GameplayJudgmentPopGeometry.inkGap)
+        #expect(
+            GameplayJudgmentPopGeometry.leadingX(playheadX: 880, pillWidth: 76, contentWidth: 900)
+                == 824
+        )
+    }
+
     private func assertMissingBandCases(
         engraving: EngravedNotation,
         measuresByIndex: [Int: EngravedMeasure]

@@ -513,14 +513,14 @@ struct GameplayMIDIDisconnectTests {
         #expect(viewModel.midiAlertOffersResume == false)
     }
 
-    @Test("restart after a disconnect clears the Resume offer")
+    @Test("restart after a disconnect clears the alert, message and Resume offer")
     func testRestartAfterDisconnectClearsResumeOffer() async throws {
         let (settingsManager, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(
             suiteName: "GameplayMIDIDisconnectTests.testRestartAfterDisconnectClearsResumeOffer"
         )
         defer { userDefaults.removePersistentDomain(forName: suiteName) }
 
-        let (viewModel, _) = await makeGatedViewModel(
+        let (viewModel, provider) = await makeGatedViewModel(
             settingsManager: settingsManager,
             selectedSourceAvailable: true
         )
@@ -528,12 +528,24 @@ struct GameplayMIDIDisconnectTests {
 
         viewModel.startPlayback()
         viewModel.handleSelectedMIDISourceDisconnect()
+        #expect(viewModel.isShowingMIDIDeviceAlert == true)
         #expect(viewModel.midiAlertOffersResume == true)
 
         viewModel.restartPlayback()
 
         #expect(viewModel.isPlaying == false)
+        #expect(viewModel.isShowingMIDIDeviceAlert == false)
+        #expect(viewModel.midiDeviceAlertMessage.isEmpty)
         #expect(viewModel.midiAlertOffersResume == false)
+
+        // Still unavailable: the next Play hits the start gate and shows
+        // fresh-start guidance without a stale Resume offer.
+        setCoreMIDISourceAvailable(false, provider: provider)
+        viewModel.togglePlayback()
+        #expect(viewModel.isPlaying == false)
+        #expect(viewModel.isShowingMIDIDeviceAlert == true)
+        #expect(viewModel.midiAlertOffersResume == false)
+        #expect(viewModel.midiDeviceAlertMessage == "Reconnect or select your MIDI device before starting.")
     }
 
     @Test("a fresh blocked start shows the alert without offering Resume")
@@ -570,9 +582,12 @@ struct GameplayMIDIDisconnectTests {
         viewModel.startPlayback()
         viewModel.handleSelectedMIDISourceDisconnect()
         #expect(viewModel.midiAlertOffersResume == true)
+        #expect(viewModel.isShowingMIDIDeviceAlert == true)
 
         viewModel.cleanup()
 
         #expect(viewModel.midiAlertOffersResume == false)
+        #expect(viewModel.isShowingMIDIDeviceAlert == false)
+        #expect(viewModel.midiDeviceAlertMessage.isEmpty)
     }
 }

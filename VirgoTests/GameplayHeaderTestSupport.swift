@@ -118,18 +118,20 @@ func assertHeaderFramesContained(
         }
         let frame = element.frame
         #expect(
-            frame.minX >= windowFrame.minX - 1 && frame.maxX <= windowFrame.maxX + 1
+            frame.width > 0 && frame.height > 0
+                && frame.minX >= windowFrame.minX - 1 && frame.maxX <= windowFrame.maxX + 1
                 && frame.minY >= windowFrame.minY - 1 && frame.maxY <= windowFrame.maxY + 1,
-            "\(context): '\(label)' frame \(frame) escapes viewport \(windowFrame)"
+            "\(context): '\(label)' frame \(frame) escapes viewport \(windowFrame) or is empty"
         )
     }
     guard checkEveryFrame else { return }
     for element in result.frames {
         let frame = element.frame
         #expect(
-            frame.minX >= windowFrame.minX - 1 && frame.maxX <= windowFrame.maxX + 1
+            frame.width > 0 && frame.height > 0
+                && frame.minX >= windowFrame.minX - 1 && frame.maxX <= windowFrame.maxX + 1
                 && frame.minY >= windowFrame.minY - 1 && frame.maxY <= windowFrame.maxY + 1,
-            "\(context): '\(element.label)' frame \(frame) escapes viewport \(windowFrame)"
+            "\(context): '\(element.label)' frame \(frame) escapes viewport \(windowFrame) or is empty"
         )
     }
 }

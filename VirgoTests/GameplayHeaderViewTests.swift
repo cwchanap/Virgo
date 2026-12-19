@@ -19,6 +19,58 @@ struct GameplayHeaderViewTests {
         #expect(GameplayHeaderView.tempoText(baseBPM: 140, speed: 1.25) == "175 BPM at 125%")
     }
 
+    @Test("tempoText multiplies fractional BPM before rounding and survives out-of-range values")
+    func tempoTextHandlesFractionalAndOutOfRangeBPM() {
+        #expect(GameplayHeaderView.tempoText(baseBPM: 140.4, speed: 1.0) == "140 BPM")
+        #expect(GameplayHeaderView.tempoText(baseBPM: 140.4, speed: 1.5) == "211 BPM at 150%")
+        #expect(GameplayHeaderView.tempoText(baseBPM: 140.4, speed: 0.75) == "105 BPM at 75%")
+
+        for bpm in [1e20, Double.greatestFiniteMagnitude] {
+            let full = GameplayHeaderView.tempoText(baseBPM: bpm, speed: 1.0)
+            let scaled = GameplayHeaderView.tempoText(baseBPM: bpm, speed: 1.5)
+            #expect(full.hasSuffix(" BPM"))
+            #expect(scaled.hasSuffix(" BPM at 150%"))
+        }
+        #expect(!GameplayHeaderView.tempoText(baseBPM: .infinity, speed: 1.0).isEmpty)
+        #expect(!GameplayHeaderView.tempoText(baseBPM: .nan, speed: 1.5).isEmpty)
+    }
+
+    @Test("header renders fractional and out-of-range chart BPM without trapping")
+    func headerRendersOutOfRangeChartBPM() async throws {
+        try await TestSetup.withTestSetup {
+            for bpm in [140.4, 1e20, Double.greatestFiniteMagnitude] {
+                let chart = Chart(difficulty: .medium, level: 50)
+                let song = Song(
+                    title: "Tempo Song",
+                    artist: "Tempo Artist",
+                    bpm: bpm,
+                    duration: "2:00",
+                    genre: "Render Test",
+                    charts: [chart]
+                )
+                chart.song = song
+                let header = GameplayHeaderView(
+                    track: DrumTrack(chart: chart),
+                    viewModel: nil,
+                    practiceSettings: GameplayViewModelTestSupport.makeSettings(),
+                    onDismiss: {}
+                )
+                #if os(macOS)
+                let frames = hostedAccessibilityFramesAndWindow(
+                    of: header,
+                    viewport: CGSize(width: 1_280, height: 120)
+                ).frames
+                let labels = frames.map(\.label)
+                let expected = GameplayHeaderView.tempoText(baseBPM: bpm, speed: 1.0)
+                #expect(labels.contains(expected), "missing tempo label '\(expected)'; got \(labels)")
+                #expect(labels.contains("\(GameplayHeaderView.roundedTempoText(bpm)) BPM"))
+                #else
+                _ = header
+                #endif
+            }
+        }
+    }
+
     @Test("combo break requires a miss; zero combo with no misses is active")
     func comboBreakDerivation() {
         #expect(!GameplayHeaderView.isComboBroken(combo: 0, missCount: 0))

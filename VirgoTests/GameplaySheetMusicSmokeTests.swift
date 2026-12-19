@@ -742,6 +742,16 @@ private extension GameplaySheetMusicSmokeTests {
                 == totalChanged,
             "pixels changed outside the measure wash and playhead mark — misplaced"
         )
+        let washOnlyChanged = changedPixels(
+            in: washRect,
+            excluding: markRect,
+            between: idle,
+            and: playing
+        )
+        #expect(
+            washOnlyChanged > 0,
+            "no changed pixels inside the wash outside the mark footprint — wash missing"
+        )
         try assertMarkColumnIsOpaqueInk(
             playing,
             position: position,
@@ -770,6 +780,40 @@ private extension GameplaySheetMusicSmokeTests {
             height: dotRadius * 2
         )
         return lineRect.union(dotRect).insetBy(dx: -2, dy: -2)
+    }
+
+    /// Changed pixels inside `rect` but outside `excluded`, using the same
+    /// pixel-rounding convention as `changedPixels(inUnionOf:between:and:)`.
+    func changedPixels(
+        in rect: CGRect,
+        excluding excluded: CGRect,
+        between lhs: RasterBitmap,
+        and rhs: RasterBitmap
+    ) -> Int {
+        guard lhs.width == rhs.width, lhs.height == rhs.height else { return 0 }
+        let xRange = max(0, Int(rect.minX.rounded(.down)))..<min(lhs.width, Int(rect.maxX.rounded(.up)))
+        let yRange = max(0, Int(rect.minY.rounded(.down)))..<min(lhs.height, Int(rect.maxY.rounded(.up)))
+        let excludedMinX = max(0, Int(excluded.minX.rounded(.down)))
+        let excludedMaxX = min(lhs.width, Int(excluded.maxX.rounded(.up)))
+        let excludedMinY = max(0, Int(excluded.minY.rounded(.down)))
+        let excludedMaxY = min(lhs.height, Int(excluded.maxY.rounded(.up)))
+        var count = 0
+        for y in yRange {
+            for x in xRange {
+                if (excludedMinX..<excludedMaxX).contains(x)
+                    && (excludedMinY..<excludedMaxY).contains(y) {
+                    continue
+                }
+                let index = y * lhs.width + x
+                let first = lhs.pixel(at: index)
+                let second = rhs.pixel(at: index)
+                if first.red != second.red || first.green != second.green
+                    || first.blue != second.blue || first.alpha != second.alpha {
+                    count += 1
+                }
+            }
+        }
+        return count
     }
 
     /// Changed pixels inside the union of `rects` (overlaps counted once),

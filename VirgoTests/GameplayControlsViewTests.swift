@@ -206,6 +206,14 @@ struct GameplayControlsViewTests {
         #expect(node.value == "0:45 of 3:00")
     }
 
+    @Test("Speed value rounds near-step speeds like the slider and presets")
+    func speedValueRoundsNearStepSpeeds() {
+        let view = makeControls(speed: 1.15 - 0.0005)
+        let mounted = SwiftUITestUtilities.assertViewWithEnvironment(view, size: Self.regularViewport)
+        let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
+        #expect(texts.contains("115%"), "expected rounded speed value; got \(texts)")
+    }
+
     // MARK: - Layout
 
     @Test("regular width lays out the 88pt single row")

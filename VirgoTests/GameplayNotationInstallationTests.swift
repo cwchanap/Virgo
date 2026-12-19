@@ -170,6 +170,81 @@ struct GameplayNotationInstallationTests {
         #expect(replacementInput.generation != installedInput.generation)
     }
 
+    @Test("static notation input keeps the installed identity until the replacement install lands")
+    func staticNotationIdentityTracksInstalledGeneration() async throws {
+        let chart = GameplayViewModelTestHarness.createTestChart(noteCount: 8)
+        let viewModel = GameplayViewModel(
+            chart: chart,
+            metronome: GameplayViewModelTestHarness.createTestMetronome()
+        )
+        await viewModel.loadChartData()
+        defer { viewModel.cleanup() }
+
+        let first = try makePreparedTimelineState(for: viewModel)
+        let firstGeneration = viewModel.beginNotationPreparation()
+        #expect(viewModel.applyPreparedNotation(first, generation: firstGeneration))
+        let gameplayView = GameplayView(chart: chart, metronome: viewModel.metronome)
+        let installed = gameplayView.staticNotationInput(viewModel: viewModel, colors: .dark)
+        #expect(installed.generation == firstGeneration)
+        #expect(installed.engraving != nil)
+
+        let nextGeneration = viewModel.beginNotationPreparation()
+        let duringWorker = gameplayView.staticNotationInput(viewModel: viewModel, colors: .dark)
+        #expect(duringWorker.generation == installed.generation)
+        #expect(duringWorker == installed)
+        #expect(duringWorker.engraving != nil)
+
+        let replacement = try makePreparedTimelineState(for: viewModel)
+        #expect(viewModel.applyPreparedNotation(replacement, generation: nextGeneration))
+        let after = gameplayView.staticNotationInput(viewModel: viewModel, colors: .dark)
+        #expect(after != duringWorker)
+        #expect(after.generation == nextGeneration)
+        #expect(after.generation != duringWorker.generation)
+        #expect(after.colors == duringWorker.colors)
+        #expect(after.engraving != nil)
+    }
+
+    @Test("asynchronous resize rebuild keeps installed identity until its worker installs")
+    func asyncResizeKeepsInstalledIdentityUntilWorkerInstalls() async throws {
+        let rendered = try DrumTabFixtureHarness.render(
+            DrumTabFixtureCatalog.multiRowStableWidths
+        )
+        let viewModel = GameplayViewModel(
+            chart: rendered.chart,
+            metronome: GameplayViewModelTestHarness.createTestMetronome()
+        )
+        await viewModel.loadChartData()
+        await viewModel.setupGameplay(loadPersistedSpeed: false)
+        defer { viewModel.cleanup() }
+
+        let gameplayView = GameplayView(chart: rendered.chart, metronome: viewModel.metronome)
+        let before = gameplayView.staticNotationInput(viewModel: viewModel, colors: .light)
+        let beforeEngraving = try #require(before.engraving)
+
+        viewModel.cachedLayoutRowWidth = 1_200
+        viewModel.rebuildNotationAfterResize()
+        let during = gameplayView.staticNotationInput(viewModel: viewModel, colors: .light)
+        #expect(during.generation == before.generation)
+        #expect(during.engraving == beforeEngraving)
+
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        var after = during
+        while ContinuousClock.now < deadline {
+            await Task.yield()
+            let current = gameplayView.staticNotationInput(viewModel: viewModel, colors: .light)
+            if current.generation != before.generation {
+                after = current
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(after.generation != during.generation)
+        #expect(after != during)
+        #expect(after.colors == during.colors)
+        #expect(after.engraving != nil)
+        #expect(after.engraving != beforeEngraving)
+    }
+
     // MARK: - Failed installation semantics (HPA-166 review)
 
     @Test("current failed preparation clears the install and settles readiness")

@@ -58,7 +58,7 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
   - `func clearJudgment()`: clears all three.
 - [ ] `+Computations`: set `pendingJudgment = result.timingAccuracy` in `recordHit` after the duplicate guard, and `pendingJudgment = .miss` in both `scanForMissedNotes` loops when a miss is processed. `resetScoring()` calls `clearJudgment()`.
 - [ ] `+VisualUpdates`: call `publishPendingJudgment(elapsedTime:)` at the **end** of `updateContinuousVisuals(elapsedTime:track:)`, after whichever branch ran (both call `scanForMissedNotes` internally). Restructure the early `return` in the timeline branch so the call always runs.
-- [ ] Add the pop to the playhead leaf: a 28pt pill with `toyboxColor`, `toyboxLabel` and `textOnCandy`, 17pt right of the playhead at the band top, clamped inside `contentWidth`, id `gameplayJudgment`.
+- [ ] Add the pop to the playhead leaf: a 28pt pill with `toyboxColor`, `toyboxLabel` and `textOnCandy`, 17pt right of the playhead, vertically clear of the row's ink (above it when there is room, otherwise below it; see the spec's design correction) and clamped inside the sheet bounds, id `gameplayJudgment`.
 - [ ] New `GameplayJudgmentBatchingTests`, driven by `GameplayViewModelTestSupport` and `updateContinuousVisualsForTesting`:
   - (a) `recordHit` leaves `latestJudgment` nil until a tick.
   - (b) One tick publishes the most recent of several pending hits.
@@ -201,7 +201,7 @@ The visual parity checks run live on one platform (iPad simulator) through **Xco
    - `screenshot` shows a pale grape wash on the current measure, an ink playhead line with a top dot inside that wash, and a tomato Miss pill beside the playhead.
    - Notation is positioned as before, with the playhead over the note columns.
 
-   Perfect, Great and Good pops are proven by the Step 7 hosted *Playing* case, not live.
+   The Step 7 hosted *Playing* case proves the Perfect pop in the full gameplay gallery; the hosted all-accuracy pop test (`GameplayJudgmentPopTests`) renders Perfect, Great, Good and Miss pops, not live.
 
 ### C. Live gameplay, Dark
 

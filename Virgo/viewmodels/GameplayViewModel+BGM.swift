@@ -25,6 +25,11 @@ extension GameplayViewModel {
         currentRow = 0
         lastScheduledPlaybackStartTime = nil
         lastScheduledPlaybackHostTime = nil
+        // A fresh run starts clean: clear the interrupted-run alert and its
+        // resume offer together so a restart can never leave stale disconnect
+        // copy visible without a Resume action.
+        isShowingMIDIDeviceAlert = false
+        midiDeviceAlertMessage = ""
         midiAlertOffersResume = false
         resetScoring()
     }

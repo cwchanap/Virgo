@@ -91,7 +91,7 @@ struct ToyboxDrumRing: View {
     /// Badge sticks out past the ring edge (mockup `right/bottom: -6px`).
     private static let badgeOffset: CGFloat = 6
 
-    private let bpm: Int
+    private let bpmText: String
     private let tint: ToyboxCandy
     private let size: ToyboxDrumRingSize
     private let preview: ToyboxPreviewAction?
@@ -101,7 +101,17 @@ struct ToyboxDrumRing: View {
 
     /// Plain ring — never interactive (no preview affordance).
     init(bpm: Int, tint: ToyboxCandy, size: ToyboxDrumRingSize = .regular) {
-        self.bpm = bpm
+        self.bpmText = String(bpm)
+        self.tint = tint
+        self.size = size
+        self.preview = nil
+        self.decorativeDiameter = nil
+    }
+
+    /// Plain ring with a caller-formatted BPM label — lets gameplay display
+    /// fractional/out-of-range chart tempos without trapping in an Int conversion.
+    init(bpmText: String, tint: ToyboxCandy, size: ToyboxDrumRingSize = .regular) {
+        self.bpmText = bpmText
         self.tint = tint
         self.size = size
         self.preview = nil
@@ -112,7 +122,7 @@ struct ToyboxDrumRing: View {
     /// wraps ring + badge (no nested controls). Compact rings cannot carry a
     /// preview because only this init accepts a `ToyboxPreviewAction`.
     init(bpm: Int, tint: ToyboxCandy, preview: ToyboxPreviewAction) {
-        self.bpm = bpm
+        self.bpmText = String(bpm)
         self.tint = tint
         self.size = .regular
         self.preview = preview
@@ -124,7 +134,7 @@ struct ToyboxDrumRing: View {
     /// 4pt outlines and an 8pt hard shadow. Purely decorative — hidden from
     /// accessibility and excluded from hit testing.
     init(tint: ToyboxCandy, decorativeDiameter: CGFloat) {
-        self.bpm = 0
+        self.bpmText = ""
         self.tint = tint
         self.size = .regular
         self.preview = nil
@@ -165,7 +175,7 @@ struct ToyboxDrumRing: View {
                 .accessibilityLabel(preview.accessibilityLabel)
                 // The ring is hidden from accessibility, so the button value
                 // is the only place the BPM survives in every preview state.
-                .accessibilityValue("\(bpm) BPM")
+                .accessibilityValue("\(bpmText) BPM")
             }
             .overlay(alignment: .bottomTrailing) {
                 // No offset: the 90×90 layout box already ends where the
@@ -183,7 +193,7 @@ struct ToyboxDrumRing: View {
         } else {
             ring
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(bpm) BPM")
+                .accessibilityLabel("\(bpmText) BPM")
         }
     }
 
@@ -223,7 +233,7 @@ struct ToyboxDrumRing: View {
                 .fill(Color(hex: 0xFFFFFF))
                 .overlay(Circle().strokeBorder(theme.outline, lineWidth: ToyboxMetrics.outlineWidth))
                 .frame(width: inner, height: inner)
-            Text("\(bpm)")
+            Text(bpmText)
                 .font(bpmFont)
                 .monospacedDigit()
                 .foregroundStyle(theme.textOnCandy)

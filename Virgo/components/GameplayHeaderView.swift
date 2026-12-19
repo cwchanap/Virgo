@@ -9,6 +9,10 @@ import SwiftUI
 
 struct GameplayHeaderView: View {
     @Environment(\.colorScheme) private var colorScheme
+    /// Default reserve for the widest combo sticker variant ("99999× Combo
+    /// break"), so combo breaks and count growth never change header layout
+    /// decisions mid-run. Scales with Dynamic Type like the sticker itself.
+    @ScaledMetric(relativeTo: .largeTitle) private var comboStickerReservedWidth: CGFloat = 280
 
     let track: DrumTrack
     /// The view model is accepted here (instead of individual score values) so that
@@ -33,11 +37,23 @@ struct GameplayHeaderView: View {
     }
 
     /// Effective tempo label: `"140 BPM"` at full speed, `"105 BPM at 75%"` otherwise.
-    static func tempoText(baseBPM: Int, speed: Double) -> String {
-        guard abs(speed - 1.0) >= 0.0001 else { return "\(baseBPM) BPM" }
-        let effectiveBPM = Int((Double(baseBPM) * speed).rounded())
-        let percent = Int((speed * 100).rounded())
-        return "\(effectiveBPM) BPM at \(percent)%"
+    /// Rounds after multiplying the fractional chart BPM so display matches playback.
+    static func tempoText(baseBPM: Double, speed: Double) -> String {
+        guard speed.isFinite, abs(speed - 1.0) >= 0.0001 else {
+            return "\(roundedTempoText(baseBPM)) BPM"
+        }
+        let effectiveText = roundedTempoText(baseBPM * speed)
+        let percentText = roundedTempoText(speed * 100)
+        return "\(effectiveText) BPM at \(percentText)%"
+    }
+
+    /// Rounded display integer that never traps for non-finite or out-of-Int-range values.
+    static func roundedTempoText(_ value: Double) -> String {
+        let rounded = value.rounded()
+        if let integer = Int(exactly: rounded) {
+            return String(integer)
+        }
+        return String(format: "%.3g", locale: Locale(identifier: "en_US_POSIX"), rounded)
     }
 
     /// Combo break stays readable until the next good hit rebuilds the combo.
@@ -62,7 +78,7 @@ struct GameplayHeaderView: View {
     private var chart: Chart { track.chart }
     private var theme: ToyboxTheme { ToyboxTheme.resolve(colorScheme) }
     private var tint: ToyboxCandy { ToyboxSongTint.candy(for: chart.song?.serverSongId) }
-    private var baseBPM: Int { Int(chart.bpm.rounded()) }
+    private var baseBPMText: String { Self.roundedTempoText(chart.bpm) }
 
     // MARK: - Layouts
 
@@ -80,9 +96,10 @@ struct GameplayHeaderView: View {
             }
             Spacer(minLength: 8)
             scoreTiles(snapshot)
-            comboSticker(snapshot)
+            comboSticker(snapshot, alignment: .trailing)
         }
-        .frame(height: 64)
+        .frame(minHeight: 64)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func compactHeader(snapshot: LiveScoreSnapshot) -> some View {
@@ -102,11 +119,11 @@ struct GameplayHeaderView: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     scoreTiles(snapshot)
-                    comboSticker(snapshot)
+                    comboSticker(snapshot, alignment: .leading)
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     scoreTiles(snapshot)
-                    comboSticker(snapshot)
+                    comboSticker(snapshot, alignment: .leading)
                 }
             }
         }
@@ -125,7 +142,7 @@ struct GameplayHeaderView: View {
     }
 
     private var drumRing: some View {
-        ToyboxDrumRing(bpm: baseBPM, tint: tint, size: .compact)
+        ToyboxDrumRing(bpmText: baseBPMText, tint: tint, size: .compact)
     }
 
     private var titleBlock: some View {
@@ -160,7 +177,7 @@ struct GameplayHeaderView: View {
     }
 
     private var tempoChip: some View {
-        let text = Self.tempoText(baseBPM: baseBPM, speed: practiceSettings.speedMultiplier)
+        let text = Self.tempoText(baseBPM: chart.bpm, speed: practiceSettings.speedMultiplier)
         return ToyboxChip(text, style: .card)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text)
@@ -174,8 +191,10 @@ struct GameplayHeaderView: View {
         }
     }
 
-    private func comboSticker(_ snapshot: LiveScoreSnapshot) -> some View {
+    private func comboSticker(_ snapshot: LiveScoreSnapshot, alignment: Alignment) -> some View {
         let showMilestone = viewModel?.showMilestoneAnimation ?? false
+        // shortcut: a 5-digit count reserve covers realistic charts; a longer
+        // combo can still exceed the reserved frame, revisit if needed.
         return ToyboxSticker.combo(
             count: snapshot.currentCombo,
             isBroken: Self.isComboBroken(combo: snapshot.currentCombo, missCount: snapshot.missCount)
@@ -183,6 +202,8 @@ struct GameplayHeaderView: View {
         .scaleEffect(showMilestone ? 1.4 : 1.0)
         .animation(.spring(response: 0.3, dampingFraction: 0.5), value: showMilestone)
         .animation(.default, value: snapshot.currentCombo)
+        .fixedSize(horizontal: true, vertical: true)
+        .frame(width: comboStickerReservedWidth, alignment: alignment)
     }
 }
 

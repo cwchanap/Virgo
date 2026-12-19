@@ -577,9 +577,10 @@ private func assertFrameContained(
     context: String
 ) {
     let frame = element.frame
-    let contained = frame.minX >= window.minX - 1 && frame.maxX <= window.maxX + 1
+    let contained = frame.width > 0 && frame.height > 0
+        && frame.minX >= window.minX - 1 && frame.maxX <= window.maxX + 1
         && frame.minY >= window.minY - 1 && frame.maxY <= window.maxY + 1
-    #expect(contained, "\(context): frame \(frame) escapes window \(window)")
+    #expect(contained, "\(context): frame \(frame) escapes window \(window) or is empty")
 }
 
 private func frameDump(_ frames: [HostedAccessibilityElementFrameInfo]) -> String {

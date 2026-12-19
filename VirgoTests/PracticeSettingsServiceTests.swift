@@ -193,6 +193,10 @@ struct PracticeSettingsServiceTests {
 
         service.setSpeed(0.25)
         #expect(service.formattedSpeed == "25%")
+
+        // Round like the slider/presets instead of truncating a near-step value.
+        service.setSpeed(1.15 - 0.0005)
+        #expect(service.formattedSpeed == "115%")
     }
 
     @Test("formattedEffectiveBPM returns correct BPM string")
