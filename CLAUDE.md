@@ -276,10 +276,9 @@ Two color "worlds" (`SurfaceWorld.paper` / `.ink`) resolve into a semantic `Virg
 
 - Paper-world screens and **all** world-shared components (button styles, etc.) read
   `@Environment(\.theme)` so they adapt to whichever surface hosts them.
-- Fixed-world Ink screens (gameplay, session results) reference `Palette.*` directly — their world
-  never flips, and notation primitives render in tight `ForEach`/`Path` loops where skipping the
-  environment lookup matters. They still apply `.surface(.ink)` at the root so hosted shared
-  components resolve correctly.
+- Fixed-world Ink screens (session results) reference `Palette.*` directly — their world never
+  flips. They still apply `.surface(.ink)` at the root so hosted shared components resolve
+  correctly.
 
 Fonts are bundled `.ttf` files registered at runtime by `AppFonts.registerAll()` (called from
 `VirgoApp.init`), not via Info.plist — it falls back to scanning `Bundle.allBundles` so fonts also
@@ -298,7 +297,9 @@ effective scheme. `.toyboxSurface()` applies the resolved ground fill. Semantic 
 Dark), `shadow`, `selectedFill`/`selectedText` (inverted ink), `neutralChip`, `textOnCandy`
 (`#17131F` in both modes), `progress` (grape `#B79CFF`), `alert` (pink `#FF94CE`), six `ToyboxCandy`
 tints (`tomato`, `mint`, `sun`, `sky`, `pink`, `grape`), and exhaustive `TimingAccuracy.toyboxColor`
-(`perfect`=mint, `great`=sky, `good`=sun, `miss`=tomato).
+(`perfect`=mint, `great`=sky, `good`=sun, `miss`=tomato). Gameplay follows the Appearance setting:
+`GameplayView` resolves `GameplayNotationColors` once and passes them to the sheet as plain values
+that are part of `GameplayStaticNotationInput` equality.
 
 **Design rules (HPA-1012 roadmap; apply to every screen ticket):**
 - Selected state is always ink fill with white text (inverted in Dark).
