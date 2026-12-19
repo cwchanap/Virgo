@@ -126,11 +126,11 @@ struct GameplayPlayheadLayer: View {
 }
 
 /// Placement geometry for the judgment pop. Horizontal placement stays 17pt
-/// right of the playhead clamped inside the content width. Vertically the
-/// board keeps the pill above the notation ink, so the pill prefers the space
-/// above the row's ink (clear of every notehead, beam, stem and staff rect
-/// whose x-range overlaps it), falls back below the row's ink when the sheet
-/// top leaves no room above, and always stays inside the sheet bounds.
+/// right of the playhead clamped inside the content width. Vertical placement
+/// is row-wide: it uses the full current row's ink extents so the pill never
+/// jumps while the playhead crosses a beam or notehead, and stays clear of
+/// every ink rect on the row. It prefers above the row's ink, falls back
+/// below when the sheet top leaves no room above, and stays inside the sheet.
 enum GameplayJudgmentPopGeometry {
     static let height: CGFloat = 28
     static let horizontalGap: CGFloat = 17
@@ -138,9 +138,7 @@ enum GameplayJudgmentPopGeometry {
     static let inkGap: CGFloat = 4
 
     struct PlacementInput {
-        let playheadX: CGFloat
         let pillSize: CGSize
-        let contentWidth: CGFloat
         let fallbackStaffTop: CGFloat
         let engraving: EngravedNotation?
         let rowIndex: Int
@@ -156,34 +154,23 @@ enum GameplayJudgmentPopGeometry {
     }
 
     /// Top edge in sheet coordinates. With no engraving the legacy fallback
-    /// sits just above the staff top. With an engraving, the pill clears the
-    /// ink whose horizontal span overlaps its own, preferring above; `topY`
-    /// is always clamped into `[0, contentHeight - height]`.
+    /// sits just above the staff top. With an engraving, the row's full ink
+    /// extents decide the slot, so the result is stable across the row;
+    /// `topY` is always clamped into `[0, contentHeight - height]`.
     static func topY(_ input: PlacementInput) -> CGFloat {
-        let pillSize = input.pillSize
-        let playheadX = input.playheadX
-        let contentWidth = input.contentWidth
+        let pillHeight = max(input.pillSize.height, height)
         let fallbackStaffTop = input.fallbackStaffTop
-        let rowIndex = input.rowIndex
-        let pillHeight = max(pillSize.height, height)
         guard let engraving = input.engraving else {
             return max(0, fallbackStaffTop - pillHeight - inkGap)
         }
-        let leading = leadingX(
-            playheadX: playheadX,
-            pillWidth: pillSize.width,
-            contentWidth: contentWidth
-        )
-        let overlapping = rowInkRects(in: engraving, rowIndex: rowIndex).filter {
-            $0.maxX > leading - inkGap && $0.minX < leading + pillSize.width + inkGap
-        }
+        let rowInk = rowInkRects(in: engraving, rowIndex: input.rowIndex)
         let contentHeight = engraving.contentHeight
         let maxTop = max(0, contentHeight - pillHeight)
-        guard !overlapping.isEmpty else {
+        guard !rowInk.isEmpty else {
             return min(max(0, fallbackStaffTop - pillHeight - inkGap), maxTop)
         }
-        let inkTop = overlapping.map(\.minY).min() ?? fallbackStaffTop
-        let inkBottom = overlapping.map(\.maxY).max() ?? fallbackStaffTop
+        let inkTop = rowInk.map(\.minY).min() ?? fallbackStaffTop
+        let inkBottom = rowInk.map(\.maxY).max() ?? fallbackStaffTop
         let above = inkTop - inkGap - pillHeight
         if above >= 0 && above <= maxTop {
             return above
@@ -192,7 +179,7 @@ enum GameplayJudgmentPopGeometry {
         if below >= 0 && below <= maxTop {
             return below
         }
-        return firstClearTop(overlapping: overlapping, height: pillHeight, maxTop: maxTop)
+        return firstClearTop(overlapping: rowInk, height: pillHeight, maxTop: maxTop)
     }
 
     /// Painted ink of `rowIndex`: furniture plus every primitive that can sit
@@ -326,9 +313,7 @@ private struct GameplayJudgmentPopPlacement: Layout {
         )
         let y = GameplayJudgmentPopGeometry.topY(
             GameplayJudgmentPopGeometry.PlacementInput(
-                playheadX: playheadX,
                 pillSize: pillSize,
-                contentWidth: contentWidth,
                 fallbackStaffTop: fallbackStaffTop,
                 engraving: engraving,
                 rowIndex: rowIndex

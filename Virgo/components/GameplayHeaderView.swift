@@ -185,7 +185,12 @@ struct GameplayHeaderView: View {
 
     private func scoreTiles(_ snapshot: LiveScoreSnapshot) -> some View {
         HStack(spacing: 10) {
-            ToyboxStatTile(label: "Score", value: snapshot.score.formatted(), minWidth: 124)
+            ToyboxStatTile(
+                label: "Score",
+                value: snapshot.score.formatted(),
+                minWidth: 124,
+                reservedWidth: 124
+            )
             ToyboxStatTile(label: "Accuracy", value: snapshot.hitAccuracyPercentText, minWidth: 92)
             ToyboxStatTile(label: "Timing", value: snapshot.timingQualityPercentText, minWidth: 92)
         }
