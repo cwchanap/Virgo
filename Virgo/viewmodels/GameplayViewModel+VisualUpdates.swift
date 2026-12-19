@@ -63,9 +63,10 @@ extension GameplayViewModel {
     private func updateContinuousVisuals(elapsedTime: Double, track: DrumTrack) {
         if cachedRhythmRuntime.availability == .valid {
             updateTimelineContinuousVisuals(elapsedTime: elapsedTime, track: track)
-            return
+        } else {
+            updateLegacyContinuousVisuals(elapsedTime: elapsedTime, track: track)
         }
-        updateLegacyContinuousVisuals(elapsedTime: elapsedTime, track: track)
+        publishPendingJudgment(elapsedTime: elapsedTime)
     }
 
     private func updateTimelineContinuousVisuals(elapsedTime: Double, track: DrumTrack) {

@@ -380,6 +380,7 @@ extension GameplayViewModel {
             guard scoredNoteIDs.insert(noteID).inserted else { return }
         }
 
+        pendingJudgment = result.timingAccuracy
         let prevCombo = scoreEngine.combo
         scoreEngine.processHit(accuracy: result.timingAccuracy, timingError: result.timingError)
 
@@ -430,6 +431,7 @@ extension GameplayViewModel {
             if !scoredNoteIDs.contains(noteID) {
                 scoredNoteIDs.insert(noteID)
                 scoreEngine.processMissedNote()
+                pendingJudgment = .miss
             }
             legacyMissedNoteScanCursor += 1
         }
@@ -461,6 +463,7 @@ extension GameplayViewModel {
             if targetSeconds >= scanBoundary - 1e-9 { break }
             if scoredRhythmEventIDs.insert(target.eventID).inserted {
                 scoreEngine.processMissedNote()
+                pendingJudgment = .miss
             }
             rhythmMissedNoteScanCursor += 1
         }
@@ -482,6 +485,7 @@ extension GameplayViewModel {
     /// Resets all scoring state. Called by resetPlaybackState() on restart and completion.
     func resetScoring() {
         scoreEngine.reset()
+        clearJudgment()
         sessionScoreSnapshot = .empty
         sessionRecordResult = .recorded
         isShowingSessionResults = false

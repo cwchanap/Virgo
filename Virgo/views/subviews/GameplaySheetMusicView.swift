@@ -154,7 +154,7 @@ extension GameplayView {
                             GameplayMeasureWashLayer(viewModel: viewModel, colors: colors)
                             GameplayStaticNotationView(input: staticInput)
                                 .equatable()
-                            GameplayPlayheadLayer(viewModel: viewModel, colors: colors)
+                            GameplayPlayheadLayer(viewModel: viewModel, colors: colors, width: staticInput.contentWidth)
                         }
                         .frame(
                             width: staticInput.contentWidth,
