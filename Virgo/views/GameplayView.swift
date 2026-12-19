@@ -128,17 +128,18 @@ struct GameplayView: View {
         GeometryReader { geometry in
             if let fatalPracticeMessage {
                 ZStack {
+                    // SwiftUI merges a lone nested `.contain` group into its
+                    // parent; the hidden ground keeps the card container intact.
+                    ToyboxTheme.resolve(colorScheme).ground
+                        .ignoresSafeArea()
+                        .accessibilityHidden(true)
                     rhythmFatalSheet(
                         message: fatalPracticeMessage,
                         onDismiss: dismissFatalPractice
                     )
-                    // The full-screen root container is a sibling so the card's
-                    // own accessibility container is not flattened into it.
-                    Color.clear
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("gameplayRoot")
-                        .allowsHitTesting(false)
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("gameplayRoot")
             } else {
                 VStack(spacing: 16) {
                     // Header with track info and score (transport lives in the bottom bar)
