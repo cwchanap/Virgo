@@ -215,14 +215,17 @@ struct GameplayJudgmentPopScrollTests {
             fixture.viewModel.updateContinuousVisualsForTesting(
                 elapsedTime: fixture.target.targetSecondsAtOneX
             )
-            let settled = Self.pumpUntilScrollSettles(in: host)
+            let settled = Self.pumpUntilScrollSettles(
+                in: host,
+                expectedOffset: fixture.anchorTop
+            )
             #expect(
                 settled.stabilized,
-                "clip view never stabilized; last offset is \(settled.offset)"
+                "clip view never reached anchor \(fixture.anchorTop); last offset is \(settled.offset)"
             )
             #expect(
                 abs(settled.offset - fixture.anchorTop) < 1.0,
-                "scrollTo row_\(fixture.targetRow) rested at \(settled.offset); anchor is \(fixture.anchorTop)"
+                "scrollTo row_\(fixture.targetRow) rested at \(settled.offset), expected \(fixture.anchorTop)"
             )
             try assertPillVisible(fixture, host: host, settledOffset: settled.offset)
         }
@@ -233,19 +236,23 @@ struct GameplayJudgmentPopScrollTests {
     }
 
     private static func pumpUntilScrollSettles(
-        in host: WindowedSheetHost
+        in host: WindowedSheetHost,
+        expectedOffset: CGFloat
     ) -> (offset: CGFloat, stabilized: Bool) {
         var offset = host.scrollView.contentView.bounds.origin.y
-        var stableReads = 0
+        var matchingReads = 0
         let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while stableReads < 3, ContinuousClock.now < deadline {
+        while matchingReads < 3, ContinuousClock.now < deadline {
             pumpRunLoop(0.1)
             host.hostingView.layoutSubtreeIfNeeded()
-            let next = host.scrollView.contentView.bounds.origin.y
-            stableReads = abs(next - offset) < 0.1 ? stableReads + 1 : 0
-            offset = next
+            offset = host.scrollView.contentView.bounds.origin.y
+            if abs(offset - expectedOffset) < 1.0 {
+                matchingReads += 1
+            } else {
+                matchingReads = 0
+            }
         }
-        return (offset, stableReads == 3)
+        return (offset, matchingReads == 3)
     }
 
     private func hostWindowedSheet(_ gameplayView: GameplayView) throws -> WindowedSheetHost {
