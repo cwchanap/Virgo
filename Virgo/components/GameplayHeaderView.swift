@@ -133,7 +133,7 @@ struct GameplayHeaderView: View {
             titleText
             artistText
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(chart.title) by \(chart.artist)")
     }
 

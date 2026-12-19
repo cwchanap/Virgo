@@ -7,6 +7,10 @@ import SwiftUI
 import Testing
 @testable import Virgo
 
+/// The 390pt split view minus the production root's 28pt horizontal margins
+/// on each side: the width the header actually receives in compact gameplay.
+let compactHeaderContentWidth: CGFloat = 390 - 2 * GameplaySheetMetrics.horizontalMargin
+
 func assertNoHeaderTransportControls(in identifiers: [String]) {
     #expect(!identifiers.contains("gameplayHeaderPlayPauseButton"))
     #expect(!identifiers.contains("gameplayHeaderRestartButton"))
@@ -29,18 +33,18 @@ func assertCompactHeaderActiveFrames<Header: View>(
 ) {
     let active = hostedAccessibilityFramesAndWindow(
         of: header,
-        viewport: CGSize(width: 390, height: 320)
+        viewport: CGSize(width: compactHeaderContentWidth, height: 320)
     )
     let snapshot = vm.liveScoreSnapshot
     assertHeaderFramesContained(
         active,
         requiredLabels: [
-            "Go back", "Medium 50", "120 BPM",
+            "Go back", "Unknown Song by Unknown Artist", "Medium 50", "120 BPM",
             "Score, \(snapshot.score.formatted())",
             "Accuracy, \(snapshot.hitAccuracyPercentText)",
             "Timing, \(snapshot.timingQualityPercentText)"
         ],
-        context: "active combo at 390pt",
+        context: "active combo at 334pt content width (390pt split view)",
         checkEveryFrame: false
     )
     // The active sticker tilts -3°, so its rotated AX bounds overhang the
@@ -68,19 +72,19 @@ func assertCompactHeaderBreakFrames<Header: View>(
     ))
     let broken = hostedAccessibilityFramesAndWindow(
         of: header,
-        viewport: CGSize(width: 390, height: 360)
+        viewport: CGSize(width: compactHeaderContentWidth, height: 360)
     )
     let snapshot = vm.liveScoreSnapshot
     assertHeaderFramesContained(
         broken,
         requiredLabels: [
-            "Go back", "Medium 50", "120 BPM",
+            "Go back", "Unknown Song by Unknown Artist", "Medium 50", "120 BPM",
             "Score, \(snapshot.score.formatted())",
             "Accuracy, \(snapshot.hitAccuracyPercentText)",
             "Timing, \(snapshot.timingQualityPercentText)",
             "0× Combo break"
         ],
-        context: "combo break at 390pt"
+        context: "combo break at 334pt content width (390pt split view)"
     )
     let sticker = try #require(broken.frames.first { $0.label == "0× Combo break" }?.frame)
     let tileFrames = broken.frames.filter {
@@ -92,7 +96,7 @@ func assertCompactHeaderBreakFrames<Header: View>(
     for tile in tileFrames {
         #expect(
             sticker.maxY <= tile.frame.minY + 1,
-            "Combo break sticker must wrap below the tiles at 390pt; sticker \(sticker), tile \(tile.frame)"
+            "Combo break sticker must wrap below the tiles at 334pt; sticker \(sticker), tile \(tile.frame)"
         )
     }
     assertNoHeaderTransportControls(in: broken.frames.map(\.identifier))
