@@ -13,6 +13,23 @@
 import SwiftUI
 import DrumNotation
 
+/// Pure sheet-card dimensions shared by the root card and the row-width seed.
+enum GameplaySheetMetrics {
+    /// Root horizontal margin on each side of the sheet card.
+    static let horizontalMargin: CGFloat = 28
+    /// Card padding above the sheet content, before the outline inset.
+    static let cardTopPadding: CGFloat = 14
+    /// Card padding on each side of the sheet content, before the outline inset.
+    static let cardHorizontalPadding: CGFloat = 30
+
+    /// Row width available to the sheet content: the board's
+    /// `w − 2·28 − 2·(30 + 3)`; 1280 → 1158.
+    static func rowWidth(containerWidth: CGFloat) -> CGFloat {
+        containerWidth - 2 * horizontalMargin
+            - 2 * (cardHorizontalPadding + ToyboxMetrics.outlineWidth)
+    }
+}
+
 /// Immutable values needed to render the complete static notation sheet.
 ///
 /// The generation is the identity of this projection. The engraving and
@@ -117,7 +134,11 @@ struct GameplayStaticNotationInput: Equatable {
 
 extension GameplayView {
     @ViewBuilder
-    func sheetMusicView(geometry: GeometryProxy, colors: GameplayNotationColors) -> some View {
+    func sheetMusicView(
+        geometry: GeometryProxy,
+        colors: GameplayNotationColors,
+        cardColor: Color
+    ) -> some View {
         if let viewModel, let message = viewModel.practiceUnavailableMessage {
             rhythmFatalSheet(message: message)
         } else if let viewModel = viewModel, viewModel.isGameplayPrepared {
@@ -130,9 +151,10 @@ extension GameplayView {
                 ScrollViewReader { proxy in
                     ScrollView([.horizontal, .vertical], showsIndicators: false) {
                         ZStack(alignment: .topLeading) {
+                            GameplayMeasureWashLayer(viewModel: viewModel, colors: colors)
                             GameplayStaticNotationView(input: staticInput)
                                 .equatable()
-                            GameplayPlayheadBarView(position: viewModel.purpleBarPosition)
+                            GameplayPlayheadLayer(viewModel: viewModel, colors: colors)
                         }
                         .frame(
                             width: staticInput.contentWidth,
@@ -142,7 +164,7 @@ extension GameplayView {
                             alignment: .topLeading
                         )
                     }
-                    .background(Palette.stage)
+                    .background(cardColor)
                     .onChange(of: viewModel.currentRow) { _, newRow in
                         guard shouldAutoScrollSheet(
                             viewModel: viewModel,
@@ -452,21 +474,5 @@ private struct GameplayRowAnchorColumn: View {
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .allowsHitTesting(false)
-    }
-}
-
-private struct GameplayPlayheadBarView: View {
-    let position: (x: Double, y: Double)?
-
-    var body: some View {
-        Group {
-            if let position {
-                Rectangle()
-                    .frame(width: GameplayLayout.beatColumnWidth, height: GameplayLayout.staffHeight)
-                    .foregroundColor(Palette.vermillion.opacity(GameplayLayout.activeOpacity))
-                    .cornerRadius(GameplayLayout.beatColumnCornerRadius)
-                    .position(x: position.x, y: position.y)
-            }
-        }
     }
 }

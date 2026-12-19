@@ -159,24 +159,12 @@ struct GameplaySheetMusicSmokeTests {
                 initialViewModel: viewModel
             )
 
-            @MainActor func rasterizeProductionSheet() throws -> RasterBitmap {
-                try rasterizeHostedView(
-                    GeometryReader { proxy in
-                        gameplayView.sheetMusicView(
-                            geometry: proxy,
-                            colors: GameplayNotationColors.resolve(scheme)
-                        )
-                    },
-                    size: size,
-                    colorScheme: scheme
-                )
-            }
-
+            let colors = GameplayNotationColors.resolve(scheme)
             let pair = scenario.comparisonPair(in: engraving)
             viewModel.installPreparedNotation(.ready(pair.baseline, presentation))
-            let headful = try rasterizeProductionSheet()
+            let headful = try rasterizeSmokeSheet(gameplayView, colors: colors, scheme: scheme, size: size)
             viewModel.installPreparedNotation(.ready(pair.stripped, presentation))
-            let stripped = try rasterizeProductionSheet()
+            let stripped = try rasterizeSmokeSheet(gameplayView, colors: colors, scheme: scheme, size: size)
 
             #expect(
                 changedPixelCount(between: headful, and: stripped) > 0,
@@ -249,49 +237,16 @@ struct GameplaySheetMusicSmokeTests {
                 metronome: viewModel.metronome,
                 initialViewModel: viewModel
             )
-            @MainActor func rasterizeProductionSheet() throws -> RasterBitmap {
-                try rasterizeHostedView(
-                    GeometryReader { proxy in
-                        gameplayView.sheetMusicView(
-                            geometry: proxy,
-                            colors: GameplayNotationColors.resolve(scheme)
-                        )
-                    },
-                    size: size,
-                    colorScheme: scheme
-                )
-            }
-
-            let idle = try rasterizeProductionSheet()
+            let colors = GameplayNotationColors.resolve(scheme)
+            let idle = try rasterizeSmokeSheet(gameplayView, colors: colors, scheme: scheme, size: size)
             viewModel.isPlaying = true
             viewModel.updateContinuousVisualsForTesting(elapsedTime: target.targetSecondsAtOneX)
-            let position = try #require(viewModel.purpleBarPosition)
-            let playing = try rasterizeProductionSheet()
-
-            // A bar drawn in the wrong place would still change *some*
-            // pixels, so pin the change to the bar's rect: the bar is centered
-            // at the view-model position (`.position(x:y:)` sets the rect
-            // center), beat-column wide and staff-high. Every changed pixel
-            // must land inside that band (2pt pad for antialiasing).
-            let totalChanged = changedPixelCount(between: idle, and: playing)
-            #expect(
-                totalChanged > 0,
-                "playhead bar did not change the mounted sheet raster"
-            )
-            let barBand = CGRect(
-                x: position.x - GameplayLayout.beatColumnWidth / 2 - 2,
-                y: position.y - GameplayLayout.staffHeight / 2 - 2,
-                width: GameplayLayout.beatColumnWidth + 4,
-                height: GameplayLayout.staffHeight + 4
-            )
-            let changedInBand = changedPixels(in: barBand, between: idle, and: playing)
-            #expect(
-                changedInBand > 0,
-                "no ink changed inside the playhead bar's band"
-            )
-            #expect(
-                changedInBand == totalChanged,
-                "pixels changed outside the playhead bar's band — the bar is misplaced"
+            let playing = try rasterizeSmokeSheet(gameplayView, colors: colors, scheme: scheme, size: size)
+            try assertPlayheadProbe(
+                idle: idle,
+                playing: playing,
+                viewModel: viewModel,
+                scheme: scheme
             )
         }
     }
@@ -729,6 +684,159 @@ private extension MountedSmokeCase {
             return (baseline: withoutBars, stripped: withoutBars.stripped(.furniture))
         default:
             return (baseline: engraving, stripped: engraving.stripped(family))
+        }
+    }
+}
+
+private extension GameplaySheetMusicSmokeTests {
+    /// Rasterizes the production sheet entry point at `size` in `scheme`.
+    @MainActor
+    func rasterizeSmokeSheet(
+        _ gameplayView: GameplayView,
+        colors: GameplayNotationColors,
+        scheme: ColorScheme,
+        size: CGSize
+    ) throws -> RasterBitmap {
+        try rasterizeHostedView(
+            GeometryReader { proxy in
+                gameplayView.sheetMusicView(
+                    geometry: proxy,
+                    colors: colors,
+                    cardColor: ToyboxTheme.resolve(scheme).card
+                )
+            },
+            size: size,
+            colorScheme: scheme
+        )
+    }
+
+    /// Idle → playing adds the current measure's wash and the ink mark.
+    /// Every changed pixel must lie inside that union (2pt pad), and the
+    /// mark's center column inside the band must rasterize as opaque ink —
+    /// the translucent wash alone cannot produce that.
+    func assertPlayheadProbe(
+        idle: RasterBitmap,
+        playing: RasterBitmap,
+        viewModel: GameplayViewModel,
+        scheme: ColorScheme
+    ) throws {
+        let position = try #require(viewModel.purpleBarPosition)
+        let engraved = try #require(viewModel.cachedEngravedNotation)
+        let band = try #require(
+            GameplayPlayheadBand.rect(
+                engraving: engraved,
+                measuresByIndex: viewModel.cachedNotationMeasuresByIndex,
+                measureIndex: viewModel.currentMeasureIndex
+            ),
+            "the playhead must land on a measure with a band"
+        )
+        let washRect = band.insetBy(dx: -2, dy: -2)
+        let markRect = playheadMarkRect(position: position, band: band)
+        let totalChanged = changedPixelCount(between: idle, and: playing)
+        #expect(totalChanged > 0, "playhead did not change the mounted sheet raster")
+        #expect(
+            changedPixels(inUnionOf: [washRect, markRect], between: idle, and: playing)
+                == totalChanged,
+            "pixels changed outside the measure wash and playhead mark — misplaced"
+        )
+        try assertMarkColumnIsOpaqueInk(
+            playing,
+            position: position,
+            band: band,
+            expectedInk: expectedInk(for: scheme)
+        )
+    }
+
+    /// The playhead mark footprint: a round-capped line spanning the band
+    /// plus the dot at its top, padded 2pt for antialiasing.
+    func playheadMarkRect(position: (x: Double, y: Double), band: CGRect) -> CGRect {
+        let x = CGFloat(position.x)
+        let lineWidth = GameplayPlayheadMark.lineWidth
+        let dotRadius = GameplayPlayheadMark.dotRadius
+        let lineRect = CGRect(
+            x: x - lineWidth / 2,
+            y: band.minY - lineWidth / 2,
+            width: lineWidth,
+            height: band.height + lineWidth
+        )
+        let dotCenterY = band.minY + GameplayPlayheadMark.dotCenterOffsetY
+        let dotRect = CGRect(
+            x: x - dotRadius,
+            y: dotCenterY - dotRadius,
+            width: dotRadius * 2,
+            height: dotRadius * 2
+        )
+        return lineRect.union(dotRect).insetBy(dx: -2, dy: -2)
+    }
+
+    /// Changed pixels inside the union of `rects` (overlaps counted once),
+    /// using the same pixel-rounding convention as `changedPixels(in:)`.
+    func changedPixels(
+        inUnionOf rects: [CGRect],
+        between lhs: RasterBitmap,
+        and rhs: RasterBitmap
+    ) -> Int {
+        guard lhs.width == rhs.width, lhs.height == rhs.height else { return .max }
+        let pixelRects: [(x: Range<Int>, y: Range<Int>)] = rects.map { rect in
+            (
+                x: max(0, Int(rect.minX.rounded(.down)))..<min(lhs.width, Int(rect.maxX.rounded(.up))),
+                y: max(0, Int(rect.minY.rounded(.down)))..<min(lhs.height, Int(rect.maxY.rounded(.up)))
+            )
+        }
+        var count = 0
+        for y in 0..<lhs.height {
+            for x in 0..<lhs.width {
+                guard pixelRects.contains(where: { $0.x.contains(x) && $0.y.contains(y) }) else {
+                    continue
+                }
+                let index = y * lhs.width + x
+                let first = lhs.pixel(at: index)
+                let second = rhs.pixel(at: index)
+                if first.red != second.red || first.green != second.green
+                    || first.blue != second.blue || first.alpha != second.alpha {
+                    count += 1
+                }
+            }
+        }
+        return count
+    }
+
+    /// Expected opaque ink bytes for the scheme's `GameplayNotationColors.ink`.
+    func expectedInk(for scheme: ColorScheme) -> RasterPixel {
+        switch scheme {
+        case .dark: return RasterPixel(red: 0xF7, green: 0xF3, blue: 0xFF, alpha: 255)
+        default: return RasterPixel(red: 0x17, green: 0x13, blue: 0x1F, alpha: 255)
+        }
+    }
+
+    /// Every pixel on the mark's center column inside the band must be opaque
+    /// ink (within antialias tolerance).
+    func assertMarkColumnIsOpaqueInk(
+        _ bitmap: RasterBitmap,
+        position: (x: Double, y: Double),
+        band: CGRect,
+        expectedInk: RasterPixel
+    ) throws {
+        let tolerance = 8
+        let column = Int(position.x.rounded(.down))
+        let firstRow = Int(band.minY.rounded(.up)) + 2
+        let lastRow = Int(band.maxY.rounded(.down)) - 2
+        try #require(column >= 0 && column < bitmap.width)
+        try #require(firstRow >= 0 && lastRow < bitmap.height && firstRow <= lastRow)
+        for row in firstRow...lastRow {
+            let pixel = bitmap.pixel(at: row * bitmap.width + column)
+            let isOpaqueInk = pixel.alpha >= 250
+                && abs(Int(pixel.red) - Int(expectedInk.red)) <= tolerance
+                && abs(Int(pixel.green) - Int(expectedInk.green)) <= tolerance
+                && abs(Int(pixel.blue) - Int(expectedInk.blue)) <= tolerance
+            #expect(
+                isOpaqueInk,
+                """
+                mark pixel (\(column), \(row)) = rgba(\(pixel.red), \(pixel.green), \
+                \(pixel.blue), \(pixel.alpha)) is not opaque ink \
+                rgba(\(expectedInk.red), \(expectedInk.green), \(expectedInk.blue), 255)
+                """
+            )
         }
     }
 }

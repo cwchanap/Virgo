@@ -69,7 +69,6 @@ struct GameplaySheetMusicMountingTests {
                 metronome: viewModel.metronome,
                 initialViewModel: viewModel
             )
-            let colors = GameplayNotationColors.resolve(scheme)
             // The production mounting branch, exactly as `GameplayView.body`
             // invokes it — inside a GeometryReader for the proxy argument.
             // The rasters are captured before the install mutation because
@@ -79,7 +78,10 @@ struct GameplaySheetMusicMountingTests {
             @MainActor func rasterizeProductionSheet() throws -> RasterBitmap {
                 try rasterizeHostedView(
                     GeometryReader { proxy in
-                        gameplayView.sheetMusicView(geometry: proxy, colors: colors)
+                        gameplayView.sheetMusicView(
+                            geometry: proxy, colors: GameplayNotationColors.resolve(scheme),
+                            cardColor: ToyboxTheme.resolve(scheme).card
+                        )
                     },
                     size: size, colorScheme: scheme
                 )
@@ -131,7 +133,11 @@ struct GameplaySheetMusicMountingTests {
             )
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 GeometryReader { proxy in
-                    gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
+                    gameplayView.sheetMusicView(
+                        geometry: proxy,
+                        colors: .dark,
+                        cardColor: ToyboxTheme.dark.card
+                    )
                 },
                 size: CGSize(width: 800, height: 600)
             )
@@ -165,7 +171,11 @@ struct GameplaySheetMusicMountingTests {
             )
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 GeometryReader { proxy in
-                    gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
+                    gameplayView.sheetMusicView(
+                        geometry: proxy,
+                        colors: .dark,
+                        cardColor: ToyboxTheme.dark.card
+                    )
                 },
                 size: CGSize(width: 1_024, height: 768)
             )
@@ -243,7 +253,11 @@ struct GameplaySheetMusicMountingTests {
             #else
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 GeometryReader { proxy in
-                    gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
+                    gameplayView.sheetMusicView(
+                        geometry: proxy,
+                        colors: .dark,
+                        cardColor: ToyboxTheme.dark.card
+                    )
                 },
                 size: CGSize(width: 1_024, height: 768)
             )
@@ -298,7 +312,11 @@ struct GameplaySheetMusicMountingTests {
     private func hostWindowedSheet(_ gameplayView: GameplayView) throws -> WindowedSheetHost {
         let hostingView = NSHostingView(rootView: AnyView(
             GeometryReader { proxy in
-                gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
+                gameplayView.sheetMusicView(
+                    geometry: proxy,
+                    colors: .dark,
+                    cardColor: ToyboxTheme.dark.card
+                )
             }
         ))
         hostingView.frame = CGRect(origin: .zero, size: CGSize(width: 1_024, height: 768))
