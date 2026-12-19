@@ -114,5 +114,34 @@ struct GameplaySheetMetricsTests {
             #expect(viewModel.cachedLayoutRowWidth == 1158)
         }
     }
+
+    /// The card's accessibility frame is its inner sheet content: 61pt from
+    /// each window edge (28pt root padding + 33pt card padding) and 1158pt
+    /// wide at 1280 — the horizontal inset is applied once, at the root.
+    @Test("the root applies the board horizontal inset once around the sheet content")
+    func rootCardHorizontalInsetMatchesBoard() async throws {
+        try await TestSetup.withTestSetup {
+            let viewModel = await GameplayViewModelTestSupport.makePreparedViewModel()
+            defer { viewModel.cleanup() }
+            let view = GameplayView(
+                chart: viewModel.chart,
+                metronome: viewModel.metronome,
+                initialViewModel: viewModel
+            )
+            .environmentObject(viewModel.practiceSettings)
+
+            let result = hostedAccessibilityFramesAndWindow(
+                of: view,
+                viewport: CGSize(width: 1_280, height: 832)
+            )
+            let card = try #require(
+                result.frames.first { $0.identifier == "gameplaySheetCard" }?.frame,
+                "no gameplaySheetCard frame: \(result.frames.map(\.identifier))"
+            )
+            #expect(abs((card.minX - result.windowFrame.minX) - 61) <= 1)
+            #expect(abs((result.windowFrame.maxX - card.maxX) - 61) <= 1)
+            #expect(abs(card.width - 1_158) <= 2)
+        }
+    }
     #endif
 }
