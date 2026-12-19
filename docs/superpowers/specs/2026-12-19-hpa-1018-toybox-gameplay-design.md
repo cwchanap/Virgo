@@ -51,10 +51,10 @@ struct GameplayNotationColors: Equatable {
 
 | Region | Height | Notes |
 |---|---|---|
-| Header | 64 | Always present, including loading |
+| Header | 64 regular; intrinsic when compact | Always present, including loading |
 | Alert bars | 0 or 60+ each | MIDI bar, then BGM bar, only when active |
 | Sheet card | flexible | `toyboxSlab(fill: card, outline 3, radius 26, shadow 6)`, inner padding `14 + 3` top / `30 + 3` sides, content clipped to the card. The slab's `strokeBorder` draws inside the frame and takes no layout width, so the outline is added to the padding, as `ToyboxSegmentedControl` does. That makes the content box match the board's 1158pt. |
-| Transport bar | 88 | radius 44, shadow 6, 26 bottom margin; rendered disabled before the view model is ready |
+| Transport bar | 88 regular; intrinsic when stacked | radius 44 (28 when stacked), shadow 6, 26 bottom margin. Disabled until `isGameplayPrepared == true`, even when the view model already exists. |
 
 Header, card and transport are mounted from the first frame. Only the card's content switches between loading and notation, so the first notes cannot cause a jump.
 
@@ -66,7 +66,11 @@ enum GameplaySheetMetrics {
 }
 ```
 
-`prepareGameplay(initialRowWidth:)` seeds the view model with it before `setupGameplay()`. The existing `onAppear` / `onChange(of: geometry.size.width)` route through the same function. The "first layout knows its row width" rule is preserved. Because the padding above includes the outline, a `GeometryReader` inside the card measures the same 1158pt. The seed and the first layout therefore agree, and no debounced relayout follows opening a chart.
+`prepareGameplay(initialRowWidth:)` seeds the view model with it before `setupGameplay()`. The "first layout knows its row width" rule is preserved.
+
+**The card stays outside the shared scroll content.** `sheetMusicView(geometry:)` stays the bare scroll content in sheet coordinates. The root places it inside the card's padding behind its own `GeometryReader`, so the proxy it receives (and its existing `onAppear` / `onChange(of: geometry.size.width)` → `updateRowWidth`) is the actual inner width. Because that padding includes the outline, the inner width is the same 1158pt as the seed, so no relayout follows opening a chart.
+
+The raster and geometry probes keep hosting `sheetMusicView` directly at their pinned 1024pt. Their engraving rects, clipping masks and row width are therefore unchanged: no 33/17pt card offset and no re-engrave at 902pt. The inset is tested once at the root.
 
 ### Header (`Virgo/components/GameplayHeaderView.swift`, rewritten in place)
 
@@ -79,32 +83,49 @@ Inputs: `track`, `viewModel: GameplayViewModel?`, `practiceSettings` (observed f
 - Combo: `ToyboxSticker.combo(count:isBroken:)` with `isBroken = currentCombo == 0 && missCount > 0`. The sticker is always visible, so a combo break stays readable until the combo rebuilds. The existing milestone scale effect and `showComboBreakFeedback` haptic/timing stay as they are.
 - The tempo chip needs a white/dark-card fill, which `ToyboxChip` does not offer (`.neutral` is `#E4DBFB`). Add one case, `ToyboxChipStyle.card`, to the shared chip.
 - Tempo text is a pure static function `GameplayHeaderView.tempoText(baseBPM:speed:)`: `"140 BPM"` at 1.0×, `"105 BPM at 75%"` otherwise.
-- Keep the `ViewThatFits` regular/compact pair. Compact moves the tiles and sticker to a second row.
+- Keep the `ViewThatFits` regular/compact pair. Compact stacks rows with intrinsic height:
+  - back, ring, and title/artist;
+  - the difficulty and tempo chips;
+  - the tiles, with the sticker beside them if it fits (`ViewThatFits`) or on its own row below.
+
+  At the 390pt split-view width (334pt after margins), the three tiles take 328pt, so the sticker wraps. Combo break must stay visible there.
 - The header stays the only view that reads `liveScoreSnapshot`. `GameplayView.body` still never reads score state.
 
 ### Sheet card, wash, playhead, judgment pop
 
-Layer order inside the scroll content: **wash leaf → static notation (`.equatable()`) → playhead + pop leaf → row anchors**.
+Layer order inside the scroll content, which is the card's child and not the card itself: **wash leaf → static notation (`.equatable()`) → playhead + pop leaf → row anchors**.
 
 - A pure helper, `GameplayPlayheadBand.rect(engraving:measuresByIndex:measureIndex:) -> CGRect?`, returns the current measure's x-range (`xOffset`, `width`) and a vertical band of the measure's row `paintedBounds` padded 8pt. The legacy fallback (no engraving) gets `nil`.
 - **Observation boundary.** Both leaves take `viewModel` and read its playback state inside their own `body`. `sheetMusicView(geometry:)` reads none of `purpleBarPosition`, `currentMeasureIndex` or `latestJudgment`. Today it reads `purpleBarPosition` to build `GameplayPlayheadBarView(position:)`, which re-evaluates `GameplayView.body` on every playhead move. This change removes that too.
 - The **wash leaf** reads `viewModel.currentMeasureIndex` and the band. It draws `RoundedRectangle(cornerRadius: 16)` in `colors.measureWash`, only while the playhead is showing.
-- The **playhead leaf** reads `purpleBarPosition` (unchanged semantics; `DrumTabPlayheadAlignmentTests` still apply). It draws a 5pt round-capped `ink` line spanning the band (legacy fallback: `staffHeight`, as today) and a 9pt-radius dot on top. This replaces the vermillion beat column.
+- The **playhead leaf** reads `purpleBarPosition` (unchanged semantics; `DrumTabPlayheadAlignmentTests` still apply). It draws a value view, `GameplayPlayheadMark(position:band:colors:)`: a 5pt round-capped opaque `ink` line spanning the band (legacy fallback: `staffHeight`, as today) and a 9pt-radius dot on top. This replaces the vermillion beat column. Tests can tell the opaque mark apart from the translucent wash.
 - **Judgment pop**: a private view in the playhead file. A 28pt pill, radius 14, Rubik 900 14, `accuracy.toyboxColor` fill, `textOnCandy` text, label from `accuracy.toyboxLabel`, id `gameplayJudgment`. It sits 17pt right of the playhead at the band top, clamped inside the content width. It is local to gameplay because `ToyboxJudgmentBadge` is the 44pt results-sized badge.
 
 **View model (judgment batching).** In `GameplayViewModel` and `+Computations`:
 
 - `@ObservationIgnored var pendingJudgment: TimingAccuracy?` is written by `recordHit` (any accuracy) and by both miss scans when they process a miss. Writing it notifies nobody.
-- `private(set) var latestJudgment: TimingAccuracy?` (observed) and `@ObservationIgnored var latestJudgmentShownAt: Double`.
-- The shared `updateContinuousVisuals(elapsedTime:track:)` (30 Hz tick + metronome callback) moves pending → latest once per tick, **at the end** of the method. Both the timeline and legacy branches run `scanForMissedNotes` inside that call, so an auto-miss found on a tick is published on the same tick.
+- `private(set) var latestJudgment: TimingAccuracy?` (observed) and `@ObservationIgnored private var latestJudgmentShownAt: Double`.
+- A `private(set)` setter is not visible from the other extension files, so every mutation lives in `GameplayViewModel.swift`, following the `installPreparedNotation` pattern. That file adds `publishPendingJudgment(elapsedTime:)` (publish or expire) and `clearJudgment()`. `+VisualUpdates` and `+Computations` only call these methods and write the internal `pendingJudgment`.
+- The shared `updateContinuousVisuals(elapsedTime:track:)` (30 Hz tick + metronome callback) calls `publishPendingJudgment(elapsedTime:)` once per tick, **at the end** of the method. Both the timeline and legacy branches run `scanForMissedNotes` inside that call, so an auto-miss found on a tick is published on the same tick.
 - It clears `latestJudgment` when `elapsedTime - shownAt > 0.8` **or** `elapsedTime < shownAt`. Elapsed time can step backward, for example when a speed change rescales it, and the second condition stops a stale judgment from staying on screen.
-- `resetScoring()` clears all three.
+- `resetScoring()` calls `clearJudgment()`, which clears all three.
 
 Only the playhead leaf reads `latestJudgment`. A burst of hits costs at most one leaf invalidation per tick, and the sheet and `GameplayView.body` never observe hits.
 
 ### Transport bar (`Virgo/components/GameplayControlsView.swift`, rewritten in place)
 
-The signature is unchanged except that it now also works before the view model exists (bindings constant, `.disabled(true)`). This lets the bar render in the loading state.
+The signature is unchanged except that it now also works before the view model exists (bindings constant), so the bar renders in the loading state.
+
+The whole bar, including Click, presets and slider, is `.disabled(!isGameplayReady)` (`isGameplayPrepared == true`). `prepareGameplay` assigns `viewModel` *before* `loadChartData()` / `setupGameplay()`, so a non-nil view model does not mean the bar is ready.
+
+Width: `ViewThatFits(in: .horizontal)` over two layouts:
+- **Regular:** one 88pt row.
+- **Stacked:** three rows of intrinsic height, radius 28.
+  - transport buttons, then time and progress;
+  - Speed value, then presets;
+  - slider with its end values, then Click.
+
+At 334pt the buttons alone take 168pt and the presets at least 176pt, so the one-row bar cannot fit there.
 
 - `ToyboxRoundIconButton` Restart 52 / Play-Pause 64 prominent / Skip 52. Ids `gameplayMainRestartButton`, `gameplayMainPlayPauseButton` and `gameplaySkipToEndButton` are kept. Labels and hints are as today.
 - Elapsed (Rubik 800 16, monospaced digits) · `ToyboxProgressBar(value:label: "Song progress")` · total (muted). The combined "Playback progress" accessibility element is kept.
@@ -119,7 +140,7 @@ The signature is unchanged except that it now also works before the view model e
 |---|---|---|
 | Chart loading | `!isGameplayReady` | Header + disabled transport. The card shows "Getting the chart ready…" (Rubik 800 19) over a local static `GameplayLoadingBar`, id `gameplayLoadingCard`. The bar is 260 × 18 with a 2.5 outline and a grape segment at 22–60%. Its accessibility label is "Loading chart", with no value. `ToyboxProgressBar` stays determinate-only, because it would read out a fake percentage. "Loading..." text is gone. |
 | Notation could not be prepared | `fatalPracticeMessage != nil` | Full-screen ground with a centered `ToyboxEmptyStateCard(title: "This chart can't be shown", message: <reason>, systemImage: "exclamationmark.triangle", actionLabel: "Back to songs", .primary)`. Ids are kept: the card container (`.contain`) carries `rhythmFatalPracticeMessage`, and the action carries `rhythmFatalBackButton` through a new defaulted `ToyboxEmptyStateCard(actionAccessibilityIdentifier: String? = nil)`. Without `onDismiss` there is no action (current test contract). |
-| MIDI missing / lost | `isShowingMIDIDeviceAlert` + `midiDeviceAlertMessage` | `ToyboxAlertBar` above the card, id `gameplayMIDIAlertBar`. The title is "MIDI kit disconnected." when the run was paused by a disconnect, otherwise "MIDI device needed.". The message is today's string. A new `midiAlertOffersResume: Bool`, set only by `handleSelectedMIDISourceDisconnect()` when it paused playback, adds a **Resume** action that calls `togglePlayback()`. The existing gate re-shows the bar if the device is still missing. `startPlayback()` already clears the alert. |
+| MIDI missing / lost | `isShowingMIDIDeviceAlert` + `midiDeviceAlertMessage` | `ToyboxAlertBar` above the card, id `gameplayMIDIAlertBar`. The title is "MIDI kit disconnected." when the run was paused by a disconnect, otherwise "MIDI device needed.". The message is today's string. A new `midiAlertOffersResume: Bool` adds a **Resume** action that calls `togglePlayback()`. It is set only by `handleSelectedMIDISourceDisconnect()` when it paused playback, which marks an interrupted run. It **survives** a refused retry: the start gate re-shows the bar but does not touch the flag. It is cleared only on a successful start (where `startPlayback()` already clears the alert), on restart (`resetPlaybackState()`), and on cleanup. A fresh blocked start therefore never offers Resume, and an interrupted run keeps Resume until it actually resumes or restarts. |
 | Background music unavailable | `bgmLoadingError != nil` | `ToyboxAlertBar(title: "Background music unavailable.", message: "<error> Playing with the metronome only.", actionLabel: "Dismiss")`, id `gameplayBGMAlertBar`. Dismiss sets `bgmLoadingError = nil`. |
 
 ### File map
@@ -129,12 +150,12 @@ The signature is unchanged except that it now also works before the view model e
 | `Virgo/views/GameplayView.swift` | Toybox root, persistent layout, alert bars, loading card + private `GameplayLoadingBar`, fatal card, colors, row-width seed. Remove `.alert`s, forced dark, `Palette` use. `StaffLinesBackgroundView` takes a color. |
 | `Virgo/views/subviews/GameplaySheetMusicView.swift` | Card chrome, `GameplayStaticNotationInput.colors` + equality, colored fallback furniture, new layer order, `GameplaySheetMetrics`. |
 | `Virgo/views/subviews/GameplayPlayheadLayer.swift` (new) | `GameplayNotationColors`, `GameplayPlayheadBand`, wash leaf, playhead + judgment pop leaf. |
-| `Virgo/views/subviews/GameplayPlaybackControls.swift` | Pass through to the new bar; disabled bar before the view model exists. |
+| `Virgo/views/subviews/GameplayPlaybackControls.swift` | Pass through to the new bar; the bar is disabled until gameplay is prepared. |
 | `Virgo/components/GameplayHeaderView.swift` | Rewritten (see Header). |
 | `Virgo/components/GameplayControlsView.swift` | Rewritten (see Transport bar). |
 | `Virgo/views/GameplayNotationAnnotationViews.swift` | Feel/warning views take `ink`. |
 | `Virgo/components/Toybox/ToyboxFeedback.swift` | Add `ToyboxChipStyle.card` and the defaulted `ToyboxEmptyStateCard.actionAccessibilityIdentifier`. |
-| `Virgo/viewmodels/GameplayViewModel.swift`, `+Computations`, `+VisualUpdates`, `+Playback` | Judgment batching properties and publish/clear, `midiAlertOffersResume`. |
+| `Virgo/viewmodels/GameplayViewModel.swift`, `+Computations`, `+VisualUpdates`, `+Playback` | Judgment properties and their publish/clear methods (declaring file only), the call sites, and the `midiAlertOffersResume` lifecycle. |
 | `CLAUDE.md` | Gameplay leaves the fixed-world Ink rule, and notation colors are plain values. |
 
 ### Trade-offs
@@ -147,10 +168,12 @@ The signature is unchanged except that it now also works before the view model e
 ## Test impact
 
 - Goldens: unchanged. `VirgoTests/Goldens/` must have an empty diff.
-- Pixel-differential sheet suites (`GameplaySheetMusicMountingTests`, `GameplaySheetMusicSmokeTests`, `DrumTabRenderProbeTests`) are color-agnostic. Parameterize the mounting and smoke differentials over `[.light, .dark]` via `rasterizeHostedView(..., colorScheme:)`.
+- Pixel-differential sheet suites (`GameplaySheetMusicMountingTests`, `GameplaySheetMusicSmokeTests`, `DrumTabRenderProbeTests`) are color-agnostic, and still host `sheetMusicView` without the card, at 1024pt. Parameterize the mounting and smoke differentials over `[.light, .dark]` via `rasterizeHostedView(..., colorScheme:)`.
+- The smoke playhead probe now sees wash + mark. It requires every changed pixel to lie in `washRect ∪ markRect`, and the mark's center column inside the band to rasterize as opaque `ink`, which the translucent wash alone cannot produce.
 - `SwiftUIRenderingNotationTests` changes `GameplayView.notationAppearance` to `GameplayNotationColors.dark.drumNotationAppearance`.
 - `SwiftUIRenderingSettingsAndHeaderTests` header tests: "Timing" instead of "QLTY", no header transport ids, tempo chip text.
+- At 390pt, use `hostedAccessibilityFramesAndWindow` to check that every header and transport control, and Combo break, is inside the viewport and reachable.
 - `ComponentRefactoringTests` controls tests: new bar ids and labels.
 - `GameplayViewTests`: the "Loading..." assertion becomes "Getting the chart ready…" plus the `gameplayLoadingCard` id. The main play id is present but disabled, and there is no header id.
 - `rhythmFatalSheetRendersMessageOnlyWithoutOnDismiss` asserts "This chart can't be shown" instead of "Practice unavailable", and the absence of "Back to songs".
-- UI tests: `UITestHelpers` / `GameplayViewUITests` drop the `gameplayHeader*` candidates. `GameplayBGMFailureUITests` finds `gameplayBGMAlertBar` and taps Dismiss instead of the alert's OK.
+- UI tests: `UITestHelpers` / `GameplayViewUITests` drop the `gameplayHeader*` candidates. `requireGameplayPlayPauseControl` waits for the main Play button to be **enabled and hittable**, because the persistent chrome exists while loading. `GameplayBGMFailureUITests` finds `gameplayBGMAlertBar` and taps Dismiss instead of the alert's OK.
