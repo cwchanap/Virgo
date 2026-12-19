@@ -16,6 +16,7 @@ struct GameplayView: View {
     @EnvironmentObject private var practiceSettings: PracticeSettingsService
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.colorScheme) private var colorScheme
 
     let chart: Chart
     let metronome: MetronomeEngine
@@ -133,6 +134,7 @@ struct GameplayView: View {
     }
 
     var body: some View {
+        let colors = GameplayNotationColors.resolve(colorScheme)
         GeometryReader { geometry in
             if let fatalPracticeMessage {
                 rhythmFatalSheet(
@@ -156,7 +158,7 @@ struct GameplayView: View {
                             .background(Palette.stage)
 
                             // Main sheet music area - now the primary scrollable content
-                            sheetMusicView(geometry: geometry)
+                            sheetMusicView(geometry: geometry, colors: colors)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                             // Bottom controls
@@ -233,11 +235,17 @@ struct GameplayView: View {
 struct StaffLinesBackgroundView: View {
     let measurePositions: [GameplayLayout.MeasurePosition]
     let width: CGFloat
+    let colors: GameplayNotationColors
     private let rows: [Int]
 
-    init(measurePositions: [GameplayLayout.MeasurePosition], width: CGFloat = GameplayLayout.maxRowWidth) {
+    init(
+        measurePositions: [GameplayLayout.MeasurePosition],
+        width: CGFloat = GameplayLayout.maxRowWidth,
+        colors: GameplayNotationColors
+    ) {
         self.measurePositions = measurePositions
         self.width = width
+        self.colors = colors
         self.rows = Array(Set(measurePositions.map { $0.row })).sorted()
     }
 
@@ -248,8 +256,7 @@ struct StaffLinesBackgroundView: View {
                     ForEach(0..<GameplayLayout.staffLineCount, id: \.self) { lineIndex in
                         Rectangle()
                             .frame(width: width, height: 1)
-                            // chalkMuted.opacity(0.5), not Palette.gridline — gridline (#2A2419) is near-invisible on stage (#15120D).
-                            .foregroundColor(Palette.chalkMuted.opacity(0.5))
+                            .foregroundColor(colors.staffLines)
                             .position(
                                 x: width / 2,
                                 y: GameplayLayout.StaffLinePosition(rawValue: lineIndex)?.absoluteY(for: row) ?? 0

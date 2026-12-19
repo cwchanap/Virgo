@@ -141,7 +141,7 @@ extension GameplaySheetMusicGeometrySmokeTests {
                 HStack(alignment: .top, spacing: 0) {
                     Spacer().frame(width: sheetClipMargin)
                     GeometryReader { proxy in
-                        sheet.gameplayView.sheetMusicView(geometry: proxy)
+                        sheet.gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
                     }
                     .frame(width: sheetSize.width, height: sheetSize.height)
                     Spacer()
@@ -162,7 +162,7 @@ extension GameplaySheetMusicGeometrySmokeTests {
     ) -> CGFloat? {
         hostedScrollOffset(
             GeometryReader { proxy in
-                sheet.gameplayView.sheetMusicView(geometry: proxy)
+                sheet.gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
             },
             size: mountedViewport,
             scrollY: scrollY
@@ -366,7 +366,10 @@ extension GameplaySheetMusicGeometrySmokeTests {
             let lastRow = try #require(engraving.rows.last)
             try #require(engraving.rows.count > 1, "fixture must mount multiple rows")
 
-            let input = sheet.gameplayView.staticNotationInput(viewModel: sheet.viewModel)
+            let input = sheet.gameplayView.staticNotationInput(
+                viewModel: sheet.viewModel,
+                colors: .dark
+            )
             let lastAnchorTop = input.lastRowAnchorTop
             #expect(lastAnchorTop > 0)
             // The package sheet covers the anchor's full block; the mounted

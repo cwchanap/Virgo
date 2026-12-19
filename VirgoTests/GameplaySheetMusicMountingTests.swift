@@ -37,8 +37,11 @@ struct GameplaySheetMusicMountingTests {
     /// so the gate is a pixel-level differential, not an ink count: the only
     /// state change between the two rasters is the engraving's `noteHeads`,
     /// which only the mounted package head layer consumes.
-    @Test("sheetMusicView mounts the package note head layer")
-    func sheetMusicViewMountsNoteHeadLayer() async throws {
+    @Test(
+        "sheetMusicView mounts the package note head layer",
+        arguments: [ColorScheme.light, .dark]
+    )
+    func sheetMusicViewMountsNoteHeadLayer(_ scheme: ColorScheme) async throws {
         try await TestSetup.withTestSetup {
             let viewModel = GameplayViewModelTestSupport.makeViewModel(noteCount: 8)
             await viewModel.loadChartData()
@@ -66,6 +69,7 @@ struct GameplaySheetMusicMountingTests {
                 metronome: viewModel.metronome,
                 initialViewModel: viewModel
             )
+            let colors = GameplayNotationColors.resolve(scheme)
             // The production mounting branch, exactly as `GameplayView.body`
             // invokes it — inside a GeometryReader for the proxy argument.
             // The rasters are captured before the install mutation because
@@ -75,9 +79,9 @@ struct GameplaySheetMusicMountingTests {
             @MainActor func rasterizeProductionSheet() throws -> RasterBitmap {
                 try rasterizeHostedView(
                     GeometryReader { proxy in
-                        gameplayView.sheetMusicView(geometry: proxy)
+                        gameplayView.sheetMusicView(geometry: proxy, colors: colors)
                     },
-                    size: size
+                    size: size, colorScheme: scheme
                 )
             }
 
@@ -127,7 +131,7 @@ struct GameplaySheetMusicMountingTests {
             )
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 GeometryReader { proxy in
-                    gameplayView.sheetMusicView(geometry: proxy)
+                    gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
                 },
                 size: CGSize(width: 800, height: 600)
             )
@@ -161,7 +165,7 @@ struct GameplaySheetMusicMountingTests {
             )
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 GeometryReader { proxy in
-                    gameplayView.sheetMusicView(geometry: proxy)
+                    gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
                 },
                 size: CGSize(width: 1_024, height: 768)
             )
@@ -214,7 +218,7 @@ struct GameplaySheetMusicMountingTests {
             #if os(macOS)
             let host = try hostWindowedSheet(gameplayView)
             defer { host.window.orderOut(nil) }
-            let input = gameplayView.staticNotationInput(viewModel: viewModel)
+            let input = gameplayView.staticNotationInput(viewModel: viewModel, colors: .dark)
             let tops = input.rowAnchorTops
             try #require(tops.count > 1, "fixture must mount multiple rows")
             let targetRow = try #require(
@@ -239,7 +243,7 @@ struct GameplaySheetMusicMountingTests {
             #else
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 GeometryReader { proxy in
-                    gameplayView.sheetMusicView(geometry: proxy)
+                    gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
                 },
                 size: CGSize(width: 1_024, height: 768)
             )
@@ -294,7 +298,7 @@ struct GameplaySheetMusicMountingTests {
     private func hostWindowedSheet(_ gameplayView: GameplayView) throws -> WindowedSheetHost {
         let hostingView = NSHostingView(rootView: AnyView(
             GeometryReader { proxy in
-                gameplayView.sheetMusicView(geometry: proxy)
+                gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
             }
         ))
         hostingView.frame = CGRect(origin: .zero, size: CGSize(width: 1_024, height: 768))

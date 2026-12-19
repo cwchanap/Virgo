@@ -28,9 +28,12 @@ struct GameplayStaticNotationInput: Equatable {
     let timeSignature: TimeSignature
     let hasRenderableContent: Bool
     let generation: UInt64
+    /// Resolved sheet palette; compared with `generation` so a Light/Dark
+    /// switch repaints the `.equatable()` static sheet.
+    let colors: GameplayNotationColors
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.generation == rhs.generation
+        lhs.generation == rhs.generation && lhs.colors == rhs.colors
     }
 
     /// Engraved notation drives the sheet only when an install is present —
@@ -113,22 +116,12 @@ struct GameplayStaticNotationInput: Equatable {
 }
 
 extension GameplayView {
-    /// The package renderer's appearance for the fixed-ink gameplay world:
-    /// chalk ink everywhere, muted chalk at half opacity on the staff-line
-    /// tier — the same two ink tiers the legacy sheet painted.
-    static var notationAppearance: DrumNotationAppearance {
-        DrumNotationAppearance(
-            foreground: Palette.chalk,
-            staffLines: Palette.chalkMuted.opacity(0.5)
-        )
-    }
-
     @ViewBuilder
-    func sheetMusicView(geometry: GeometryProxy) -> some View {
+    func sheetMusicView(geometry: GeometryProxy, colors: GameplayNotationColors) -> some View {
         if let viewModel, let message = viewModel.practiceUnavailableMessage {
             rhythmFatalSheet(message: message)
         } else if let viewModel = viewModel, viewModel.isGameplayPrepared {
-            let staticInput = staticNotationInput(viewModel: viewModel)
+            let staticInput = staticNotationInput(viewModel: viewModel, colors: colors)
 
             // The inner reader reports the ScrollView's own viewport size —
             // `geometry` spans the header and controls too — so the scroll
@@ -180,7 +173,10 @@ extension GameplayView {
         }
     }
 
-    func staticNotationInput(viewModel: GameplayViewModel) -> GameplayStaticNotationInput {
+    func staticNotationInput(
+        viewModel: GameplayViewModel,
+        colors: GameplayNotationColors
+    ) -> GameplayStaticNotationInput {
         GameplayStaticNotationInput(
             engraving: viewModel.cachedEngravedNotation,
             presentation: viewModel.notationPresentation,
@@ -189,7 +185,8 @@ extension GameplayView {
             legacyContentHeight: viewModel.cachedLegacyContentHeight,
             timeSignature: viewModel.track?.timeSignature ?? .fourFour,
             hasRenderableContent: viewModel.cachedNotationHasRenderableContent,
-            generation: viewModel.notationLayoutGeneration
+            generation: viewModel.notationLayoutGeneration,
+            colors: colors
         )
     }
 
@@ -235,14 +232,22 @@ extension GameplayView {
     // These value-based wrappers remain useful to the raster and layout tests.
     // The mounted gameplay sheet uses `GameplayStaticNotationView` above, so
     // none of these wrappers are evaluated by the playback-observed container.
-    func staticSheetMusicContent(viewModel: GameplayViewModel) -> some View {
-        GameplayStaticNotationLayers(input: staticNotationInput(viewModel: viewModel))
+    func staticSheetMusicContent(
+        viewModel: GameplayViewModel,
+        colors: GameplayNotationColors
+    ) -> some View {
+        GameplayStaticNotationLayers(
+            input: staticNotationInput(viewModel: viewModel, colors: colors)
+        )
     }
 
     /// Row-anchor column probe over the installed input's package-derived
     /// anchor geometry.
-    func rowAnchorColumn(viewModel: GameplayViewModel) -> some View {
-        let input = staticNotationInput(viewModel: viewModel)
+    func rowAnchorColumn(
+        viewModel: GameplayViewModel,
+        colors: GameplayNotationColors
+    ) -> some View {
+        let input = staticNotationInput(viewModel: viewModel, colors: colors)
         return GameplayRowAnchorColumn(rowAnchorTops: input.rowAnchorTops)
     }
 
@@ -252,20 +257,32 @@ extension GameplayView {
         viewModel.cachedEngravedNotation?.rests ?? []
     }
 
-    func usesEngravedNotation(viewModel: GameplayViewModel) -> Bool {
-        staticNotationInput(viewModel: viewModel).usesEngravedNotation
+    func usesEngravedNotation(
+        viewModel: GameplayViewModel,
+        colors: GameplayNotationColors
+    ) -> Bool {
+        staticNotationInput(viewModel: viewModel, colors: colors).usesEngravedNotation
     }
 
-    func sheetMeasurePositions(viewModel: GameplayViewModel) -> [GameplayLayout.MeasurePosition] {
-        staticNotationInput(viewModel: viewModel).measurePositions
+    func sheetMeasurePositions(
+        viewModel: GameplayViewModel,
+        colors: GameplayNotationColors
+    ) -> [GameplayLayout.MeasurePosition] {
+        staticNotationInput(viewModel: viewModel, colors: colors).measurePositions
     }
 
-    func sheetContentHeight(viewModel: GameplayViewModel) -> CGFloat {
-        staticNotationInput(viewModel: viewModel).contentHeight
+    func sheetContentHeight(
+        viewModel: GameplayViewModel,
+        colors: GameplayNotationColors
+    ) -> CGFloat {
+        staticNotationInput(viewModel: viewModel, colors: colors).contentHeight
     }
 
-    func sheetContentWidth(viewModel: GameplayViewModel) -> CGFloat {
-        staticNotationInput(viewModel: viewModel).contentWidth
+    func sheetContentWidth(
+        viewModel: GameplayViewModel,
+        colors: GameplayNotationColors
+    ) -> CGFloat {
+        staticNotationInput(viewModel: viewModel, colors: colors).contentWidth
     }
 }
 
@@ -274,6 +291,7 @@ private struct GameplayStaticNotationView: View, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.input.generation == rhs.input.generation
+            && lhs.input.colors == rhs.input.colors
     }
 
     var body: some View {
@@ -292,13 +310,14 @@ private struct GameplayStaticNotationLayers: View {
                 // no gameplay clock.
                 DrumNotationView(
                     layout: engraving,
-                    appearance: GameplayView.notationAppearance,
+                    appearance: input.colors.drumNotationAppearance,
                     accessibilityLabels: input.presentation?.accessibilityLabels ?? [:]
                 )
                 // App-owned localized annotations layer above the package
                 // sheet at the same topLeading origin.
                 GameplayNotationAnnotationOverlay(
-                    annotations: input.presentation?.annotations ?? .empty
+                    annotations: input.presentation?.annotations ?? .empty,
+                    ink: input.colors.ink
                 )
             } else {
                 // No engraving is installed — no timeline snapshot, or the
@@ -306,15 +325,18 @@ private struct GameplayStaticNotationLayers: View {
                 // fallback (staff lines, bars, clef/meter) is unchanged.
                 StaffLinesBackgroundView(
                     measurePositions: input.legacyMeasurePositions,
-                    width: input.contentWidth
+                    width: input.contentWidth,
+                    colors: input.colors
                 )
                 GameplayBarLinesView(
                     measurePositions: input.legacyMeasurePositions,
-                    timeSignature: input.timeSignature
+                    timeSignature: input.timeSignature,
+                    colors: input.colors
                 )
                 GameplayClefsAndTimeSignaturesView(
                     measurePositions: input.legacyMeasurePositions,
-                    timeSignature: input.timeSignature
+                    timeSignature: input.timeSignature,
+                    colors: input.colors
                 )
             }
 
@@ -329,6 +351,7 @@ private struct GameplayStaticNotationLayers: View {
 private struct GameplayBarLinesView: View {
     let measurePositions: [GameplayLayout.MeasurePosition]
     let timeSignature: TimeSignature
+    let colors: GameplayNotationColors
 
     var body: some View {
         ZStack {
@@ -336,7 +359,7 @@ private struct GameplayBarLinesView: View {
                 let centerY = GameplayLayout.StaffLinePosition.line3.absoluteY(for: position.row)
                 Rectangle()
                     .frame(width: GameplayLayout.barLineWidth, height: GameplayLayout.staffHeight)
-                    .foregroundColor(Palette.chalk.opacity(0.8))
+                    .foregroundColor(colors.ink.opacity(0.8))
                     .position(x: position.xOffset, y: centerY)
             }
 
@@ -350,13 +373,13 @@ private struct GameplayBarLinesView: View {
                             width: GameplayLayout.doubleBarLineWidths.thin,
                             height: GameplayLayout.staffHeight
                         )
-                        .foregroundColor(Palette.chalk)
+                        .foregroundColor(colors.ink)
                     Rectangle()
                         .frame(
                             width: GameplayLayout.doubleBarLineWidths.thick,
                             height: GameplayLayout.staffHeight
                         )
-                        .foregroundColor(Palette.chalk)
+                        .foregroundColor(colors.ink)
                 }
                 .position(x: endX, y: centerY)
             }
@@ -368,6 +391,7 @@ private struct GameplayBarLinesView: View {
 private struct GameplayClefsAndTimeSignaturesView: View {
     let measurePositions: [GameplayLayout.MeasurePosition]
     let timeSignature: TimeSignature
+    let colors: GameplayNotationColors
 
     var body: some View {
         let rows = Set(measurePositions.map { $0.row })
@@ -376,7 +400,7 @@ private struct GameplayClefsAndTimeSignaturesView: View {
                 Group {
                     DrumClefSymbol()
                         .frame(width: GameplayLayout.clefWidth, height: GameplayLayout.staffHeight)
-                        .foregroundColor(Palette.chalk)
+                        .foregroundColor(colors.ink)
                         .position(
                             x: GameplayLayout.clefX,
                             y: GameplayLayout.StaffLinePosition.line3.absoluteY(for: row)
@@ -384,7 +408,7 @@ private struct GameplayClefsAndTimeSignaturesView: View {
 
                     TimeSignatureSymbol(timeSignature: timeSignature)
                         .frame(width: GameplayLayout.timeSignatureWidth, height: GameplayLayout.staffHeight)
-                        .foregroundColor(Palette.chalk)
+                        .foregroundColor(colors.ink)
                         .position(
                             x: GameplayLayout.timeSignatureX,
                             y: GameplayLayout.StaffLinePosition.line3.absoluteY(for: row)

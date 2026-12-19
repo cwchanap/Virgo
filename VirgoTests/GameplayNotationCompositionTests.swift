@@ -267,7 +267,7 @@ struct GameplayNotationCompositionTests {
 
             var didInvalidate = false
             withObservationTracking {
-                _ = view.staticSheetMusicContent(viewModel: vm)
+                _ = view.staticSheetMusicContent(viewModel: vm, colors: .dark)
             } onChange: {
                 didInvalidate = true
             }
@@ -297,7 +297,7 @@ struct GameplayNotationCompositionTests {
 
             var didInvalidate = false
             withObservationTracking {
-                _ = view.staticSheetMusicContent(viewModel: vm)
+                _ = view.staticSheetMusicContent(viewModel: vm, colors: .dark)
             } onChange: {
                 didInvalidate = true
             }

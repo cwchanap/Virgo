@@ -125,8 +125,14 @@ struct GameplaySheetMusicSmokeTests {
     /// beam ink, flags, dots, rests, control marks, bars, and row furniture
     /// (staff lines + clef + meter) across dense, sparse, control-bearing,
     /// and wrap-changed examples.
-    @Test("sheetMusicView paints each package primitive family", arguments: MountedSmokeCase.allCases)
-    func sheetMusicViewPaintsPrimitiveFamilies(_ scenario: MountedSmokeCase) async throws {
+    @Test(
+        "sheetMusicView paints each package primitive family",
+        arguments: MountedSmokeCase.allCases, [ColorScheme.light, .dark]
+    )
+    func sheetMusicViewPaintsPrimitiveFamilies(
+        _ scenario: MountedSmokeCase,
+        _ scheme: ColorScheme
+    ) async throws {
         try await TestSetup.withTestSetup {
             let rendered = try DrumTabFixtureHarness.render(scenario.fixture)
             let viewModel = GameplayViewModel(
@@ -156,9 +162,13 @@ struct GameplaySheetMusicSmokeTests {
             @MainActor func rasterizeProductionSheet() throws -> RasterBitmap {
                 try rasterizeHostedView(
                     GeometryReader { proxy in
-                        gameplayView.sheetMusicView(geometry: proxy)
+                        gameplayView.sheetMusicView(
+                            geometry: proxy,
+                            colors: GameplayNotationColors.resolve(scheme)
+                        )
                     },
-                    size: size
+                    size: size,
+                    colorScheme: scheme
                 )
             }
 
@@ -204,8 +214,11 @@ struct GameplaySheetMusicSmokeTests {
     /// The playhead bar mounts inside the sheet's `ScrollView` ZStack, so
     /// driving a note target must change the mounted raster — not just the
     /// view-model position the alignment tests assert.
-    @Test("sheetMusicView mounts the playhead bar")
-    func sheetMusicViewMountsPlayheadBar() async throws {
+    @Test(
+        "sheetMusicView mounts the playhead bar",
+        arguments: [ColorScheme.light, .dark]
+    )
+    func sheetMusicViewMountsPlayheadBar(_ scheme: ColorScheme) async throws {
         try await TestSetup.withTestSetup {
             let rendered = try DrumTabFixtureHarness.render(DrumTabFixtureCatalog.multiRowStableWidths)
             let viewModel = GameplayViewModel(
@@ -239,9 +252,13 @@ struct GameplaySheetMusicSmokeTests {
             @MainActor func rasterizeProductionSheet() throws -> RasterBitmap {
                 try rasterizeHostedView(
                     GeometryReader { proxy in
-                        gameplayView.sheetMusicView(geometry: proxy)
+                        gameplayView.sheetMusicView(
+                            geometry: proxy,
+                            colors: GameplayNotationColors.resolve(scheme)
+                        )
                     },
-                    size: size
+                    size: size,
+                    colorScheme: scheme
                 )
             }
 
@@ -305,7 +322,7 @@ struct GameplaySheetMusicSmokeTests {
             // Rendering the static layers with hasRenderableContent=false
             // exercises the legacy bar-line branch in GameplayBarLinesView.
             SwiftUITestUtilities.assertViewWithEnvironment(
-                view.staticSheetMusicContent(viewModel: viewModel),
+                view.staticSheetMusicContent(viewModel: viewModel, colors: .dark),
                 size: CGSize(width: 1280, height: 900)
             )
         }
@@ -325,7 +342,7 @@ struct GameplaySheetMusicSmokeTests {
             let vm = await GameplayViewModelTestSupport.makePreparedViewModel()
             defer { vm.cleanup() }
             let gameplayView = GameplayView(chart: vm.chart, metronome: vm.metronome, initialViewModel: vm)
-            let input = gameplayView.staticNotationInput(viewModel: vm)
+            let input = gameplayView.staticNotationInput(viewModel: vm, colors: .dark)
             #expect(input.hasRenderableContent)
             // The package sheet width is the engraving's declared content
             // extent (widest row's right edge or painted ink) — it is not
@@ -336,13 +353,13 @@ struct GameplaySheetMusicSmokeTests {
 
             #if os(macOS)
             let size = CGSize(width: 1_280, height: 900)
-            let positions = gameplayView.sheetMeasurePositions(viewModel: vm)
+            let positions = gameplayView.sheetMeasurePositions(viewModel: vm, colors: .dark)
             try #require(!positions.isEmpty, "fixture must produce measure positions for the probe")
 
             // The mounted static layers (engraved path: DrumNotationView)
             // must paint ink — an unmounted renderer rasterizes empty.
             let mountedInk = try rasterizeView(
-                gameplayView.staticSheetMusicContent(viewModel: vm),
+                gameplayView.staticSheetMusicContent(viewModel: vm, colors: .dark),
                 size: size
             ).count { $0.alpha > 20 }
             #expect(
@@ -354,7 +371,11 @@ struct GameplaySheetMusicSmokeTests {
             // lines — proves the width parameter is still wired.
             @MainActor func fallbackStaffLineInk(width: CGFloat) throws -> Int {
                 try rasterizeView(
-                    StaffLinesBackgroundView(measurePositions: positions, width: width),
+                    StaffLinesBackgroundView(
+                        measurePositions: positions,
+                        width: width,
+                        colors: .dark
+                    ),
                     size: size
                 ).count { $0.alpha > 20 }
             }
@@ -385,7 +406,7 @@ struct GameplaySheetMusicSmokeTests {
             let rows = Set(positions.map { $0.row })
             #expect(rows.count >= 2, "Fixture must produce at least 2 rows")
 
-            let view = StaffLinesBackgroundView(measurePositions: positions)
+            let view = StaffLinesBackgroundView(measurePositions: positions, colors: .dark)
             SwiftUITestUtilities.assertViewWithEnvironment(
                 view,
                 size: CGSize(width: 1280, height: 900)
@@ -483,7 +504,7 @@ struct GameplaySheetMusicSmokeTests {
         let engraved = try #require(viewModel.cachedEngravedNotation)
         #expect(engraved.style.formatting.availableRowWidth == expectedRowWidth)
 
-        let input = gameplayView.staticNotationInput(viewModel: viewModel)
+        let input = gameplayView.staticNotationInput(viewModel: viewModel, colors: .dark)
         #expect(input.usesEngravedNotation)
         #expect(input.rowCount == engraved.rows.count)
         #expect(input.contentWidth == engraved.contentWidth)
@@ -588,29 +609,32 @@ struct GameplaySheetMusicSmokeTests {
             await emptyViewModel.setupGameplay()
 
             let gameplayView = GameplayView(chart: emptyViewModel.chart, metronome: emptyViewModel.metronome)
-            #expect(gameplayView.usesEngravedNotation(viewModel: emptyViewModel))
+            #expect(gameplayView.usesEngravedNotation(viewModel: emptyViewModel, colors: .dark))
             #expect(emptyViewModel.cachedNotationHasRenderableContent)
             #expect(!emptyViewModel.cachedNotationHasPlayableContent)
             let emptyEngraving = try #require(emptyViewModel.cachedEngravedNotation)
             #expect(emptyEngraving.measureBars.count >= 1)
             #expect(
-                gameplayView.sheetMeasurePositions(viewModel: emptyViewModel).count
+                gameplayView.sheetMeasurePositions(viewModel: emptyViewModel, colors: .dark).count
                     == emptyEngraving.measures.count
             )
             #expect(
-                gameplayView.sheetContentWidth(viewModel: emptyViewModel)
+                gameplayView.sheetContentWidth(viewModel: emptyViewModel, colors: .dark)
                     == emptyEngraving.contentWidth
             )
             #expect(
-                gameplayView.sheetContentHeight(viewModel: emptyViewModel)
+                gameplayView.sheetContentHeight(viewModel: emptyViewModel, colors: .dark)
                     == emptyEngraving.contentHeight
             )
 
             emptyViewModel.clearNotationInstallation()
-            #expect(!gameplayView.usesEngravedNotation(viewModel: emptyViewModel))
-            #expect(gameplayView.sheetContentWidth(viewModel: emptyViewModel) == GameplayLayout.maxRowWidth)
+            #expect(!gameplayView.usesEngravedNotation(viewModel: emptyViewModel, colors: .dark))
             #expect(
-                gameplayView.sheetContentHeight(viewModel: emptyViewModel)
+                gameplayView.sheetContentWidth(viewModel: emptyViewModel, colors: .dark)
+                    == GameplayLayout.maxRowWidth
+            )
+            #expect(
+                gameplayView.sheetContentHeight(viewModel: emptyViewModel, colors: .dark)
                     == GameplayLayout.totalHeight(for: emptyViewModel.cachedMeasurePositions)
             )
 
@@ -630,10 +654,13 @@ struct GameplaySheetMusicSmokeTests {
             await denseViewModel.loadChartData()
             await denseViewModel.setupGameplay()
 
-            #expect(gameplayView.usesEngravedNotation(viewModel: denseViewModel))
-            #expect(gameplayView.sheetContentWidth(viewModel: denseViewModel) > GameplayLayout.maxRowWidth)
+            #expect(gameplayView.usesEngravedNotation(viewModel: denseViewModel, colors: .dark))
             #expect(
-                gameplayView.sheetContentHeight(viewModel: denseViewModel)
+                gameplayView.sheetContentWidth(viewModel: denseViewModel, colors: .dark)
+                    > GameplayLayout.maxRowWidth
+            )
+            #expect(
+                gameplayView.sheetContentHeight(viewModel: denseViewModel, colors: .dark)
                     == denseViewModel.cachedEngravedNotation?.contentHeight
             )
         }

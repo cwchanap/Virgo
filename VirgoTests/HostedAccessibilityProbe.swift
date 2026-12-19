@@ -66,7 +66,7 @@ func hostedAccessibilityLabels(
 ) -> HostedAccessibilityDump {
     hostedAccessibilityLabels(
         of: GeometryReader { proxy in
-            sheet.gameplayView.sheetMusicView(geometry: proxy)
+            sheet.gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
         }
         .frame(width: viewport.width, height: viewport.height),
         viewport: viewport

@@ -51,7 +51,7 @@ struct SwiftUIRenderingNotationTests {
             let gameplayView = GameplayView(chart: viewModel.chart, metronome: viewModel.metronome)
 
             SwiftUITestUtilities.assertViewWithEnvironment(
-                gameplayView.staticSheetMusicContent(viewModel: viewModel),
+                gameplayView.staticSheetMusicContent(viewModel: viewModel, colors: .dark),
                 size: CGSize(width: 1_024, height: 768)
             )
             // Every engraved rest is printed by construction: hidden
@@ -120,7 +120,7 @@ struct SwiftUIRenderingNotationTests {
             SwiftUITestUtilities.assertViewWithEnvironment(
                 DrumNotationView(
                     layout: engraved,
-                    appearance: GameplayView.notationAppearance,
+                    appearance: GameplayNotationColors.dark.drumNotationAppearance,
                     accessibilityLabels: presentation.accessibilityLabels
                 ),
                 size: CGSize(width: 1_024, height: 400)
@@ -169,7 +169,10 @@ struct SwiftUIRenderingNotationTests {
             viewModel.installPreparedNotation(.ready(engraved, presentation))
             let gameplayView = GameplayView(chart: viewModel.chart, metronome: viewModel.metronome)
 
-            #expect(gameplayView.sheetContentHeight(viewModel: viewModel) == engraved.contentHeight)
+            #expect(
+                gameplayView.sheetContentHeight(viewModel: viewModel, colors: .dark)
+                    == engraved.contentHeight
+            )
         }
     }
 
@@ -201,7 +204,10 @@ struct SwiftUIRenderingNotationTests {
             #expect(!viewModel.cachedNotationHasPlayableContent)
             #expect(viewModel.cachedNotationHasRenderableContent)
             #expect(paintedTopEdge >= 0)
-            #expect(gameplayView.sheetContentHeight(viewModel: viewModel) == engraved.contentHeight)
+            #expect(
+                gameplayView.sheetContentHeight(viewModel: viewModel, colors: .dark)
+                    == engraved.contentHeight
+            )
         }
     }
 
@@ -224,7 +230,7 @@ struct SwiftUIRenderingNotationTests {
             let yellowPixels = try countYellowPixels(
                 in: ZStack {
                     Color.black
-                    gameplayView.staticSheetMusicContent(viewModel: viewModel)
+                    gameplayView.staticSheetMusicContent(viewModel: viewModel, colors: .dark)
                 },
                 size: CGSize(width: 1_024, height: 400)
             )
@@ -252,18 +258,20 @@ struct SwiftUIRenderingNotationTests {
                 rowIndex: 0,
                 size: CGSize(width: 120, height: 16)
             )
+            let ink = GameplayNotationColors.dark.ink
             let overlay = GameplayNotationAnnotationOverlay(
-                annotations: GameplayNotationAnnotations(feelMarks: [feel], rhythmWarnings: [warning])
+                annotations: GameplayNotationAnnotations(feelMarks: [feel], rhythmWarnings: [warning]),
+                ink: ink
             )
 
             let viewport = CGSize(width: 240, height: 120)
             SwiftUITestUtilities.assertViewWithEnvironment(overlay, size: viewport)
             let feelTree = hostedAccessibilityLabels(
-                of: GameplayFeelMarkView(feelMark: feel),
+                of: GameplayFeelMarkView(feelMark: feel, ink: ink),
                 viewport: viewport
             )
             let warningTree = hostedAccessibilityLabels(
-                of: GameplayRhythmWarningView(warning: warning),
+                of: GameplayRhythmWarningView(warning: warning, ink: ink),
                 viewport: viewport
             )
             #expect(feelTree.labels.contains(feel.accessibilityLabel))
