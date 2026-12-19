@@ -149,6 +149,49 @@ struct GameplayJudgmentPopScrollTests {
         )
     }
 
+    @Test("row anchor headroom scales for taller judgment pills")
+    func rowAnchorHeadroomScalesForTallerPills() throws {
+        let rendered = try DrumTabFixtureHarness.render(
+            DrumTabFixtureCatalog.multiRowStableWidths
+        )
+        let engraving = rendered.engraved
+        let baseTops = GameplayRowAnchorGeometry.anchorTops(for: engraving)
+        #expect(
+            GameplayRowAnchorGeometry.adjustedAnchorTops(
+                baseTops,
+                pillHeight: GameplayJudgmentPopGeometry.height
+            ) == baseTops
+        )
+        #expect(GameplayRowAnchorGeometry.extraHeadroom(forPillHeight: 52) == 24)
+        for tallHeight in [CGFloat(48), CGFloat(52)] {
+            let adjusted = GameplayRowAnchorGeometry.adjustedAnchorTops(
+                baseTops,
+                pillHeight: tallHeight
+            )
+            #expect(adjusted.count == baseTops.count)
+            for row in engraving.rows {
+                let pillTop = GameplayJudgmentPopGeometry.topY(
+                    GameplayJudgmentPopGeometry.PlacementInput(
+                        pillSize: CGSize(width: 80, height: tallHeight),
+                        fallbackStaffTop: row.staffCenterY - engraving.style.rowHeight / 2,
+                        engraving: engraving,
+                        rowIndex: row.index
+                    )
+                )
+                #expect(adjusted[row.index] >= 0)
+                #expect(adjusted[row.index] <= baseTops[row.index])
+                #expect(
+                    adjusted[row.index] <= pillTop + 0.001,
+                    "row \(row.index) anchor \(adjusted[row.index]) clips tall pill top \(pillTop)"
+                )
+                #expect(
+                    pillTop + tallHeight <= adjusted[row.index] + 768,
+                    "row \(row.index) tall pill bottom clips below a 768pt viewport"
+                )
+            }
+        }
+    }
+
     @Test("auto-scroll keeps a later-row judgment pill inside the viewport")
     func mountedSheetScrollKeepsLaterRowJudgmentPillVisible() async throws {
         try await TestSetup.withTestSetup {

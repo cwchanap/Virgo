@@ -41,6 +41,26 @@ enum GameplayRowAnchorGeometry {
         }
     }
 
+    /// Extra headroom beyond the default anchor reserve required by a taller
+    /// (Dynamic Type scaled) judgment pill. The stored anchors already include
+    /// `GameplayJudgmentPopGeometry.rowAnchorHeadroom` for the default pill.
+    static func extraHeadroom(forPillHeight pillHeight: CGFloat) -> CGFloat {
+        max(0, pillHeight - GameplayJudgmentPopGeometry.height)
+    }
+
+    /// Pulls stored row anchors up by the extra scaled pill headroom, keeping
+    /// every anchor clamped to `[0, base anchor]` (and therefore still <= band
+    /// top and <= that row's topmost ink). Default-size pills return the base
+    /// anchors unchanged.
+    static func adjustedAnchorTops(
+        _ rowAnchorTops: [CGFloat],
+        pillHeight: CGFloat
+    ) -> [CGFloat] {
+        let extra = extraHeadroom(forPillHeight: pillHeight)
+        guard extra > 0 else { return rowAnchorTops }
+        return rowAnchorTops.map { max(0, $0 - extra) }
+    }
+
     /// Per-row topmost Y over the contributing primitive families: rows
     /// and the `rowIndex`-keyed families directly; stems, beams, flags,
     /// and articulations join through the note heads' row assignment.

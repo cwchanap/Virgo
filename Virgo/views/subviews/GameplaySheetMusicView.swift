@@ -440,16 +440,25 @@ private struct GameplayClefsAndTimeSignaturesView: View {
 /// must be allowed to decrease. Overlaying the pairs in a `ZStack` gives
 /// each one an independent y=0 origin.
 private struct GameplayRowAnchorColumn: View {
-    /// `row_i`'s top edge in sheet coordinates.
+    /// `row_i`'s top edge in sheet coordinates (default-size pill reserve).
     let rowAnchorTops: [CGFloat]
+    /// Tracks the judgment pill's Dynamic Type scale; the extra height above
+    /// the default 28pt pill is pulled off each anchor so auto-scroll keeps a
+    /// taller pill above the row's ink inside the viewport.
+    @ScaledMetric(relativeTo: .body) private var scaledPillHeight: CGFloat =
+        GameplayJudgmentPopGeometry.height
 
     var body: some View {
+        let tops = GameplayRowAnchorGeometry.adjustedAnchorTops(
+            rowAnchorTops,
+            pillHeight: scaledPillHeight
+        )
         ZStack(alignment: .topLeading) {
-            ForEach(0..<max(rowAnchorTops.count, 1), id: \.self) { row in
+            ForEach(0..<max(tops.count, 1), id: \.self) { row in
                 VStack(spacing: 0) {
                     Color.clear.frame(
                         width: 1,
-                        height: rowAnchorTops.indices.contains(row) ? rowAnchorTops[row] : 0
+                        height: tops.indices.contains(row) ? tops[row] : 0
                     )
                     Color.clear
                         .frame(width: 1, height: 1)
