@@ -58,8 +58,14 @@ struct GameplayStateViewsTests {
         #expect(actionLabels.contains("This chart can't be shown"), "labels: \(actionLabels)")
         #expect(actionLabels.contains("Notation exploded"), "labels: \(actionLabels)")
         #expect(actionLabels.contains("Back to songs"), "labels: \(actionLabels)")
-        #expect(actionFrames.contains { $0.identifier == "rhythmFatalPracticeMessage" })
-        #expect(actionFrames.contains { $0.identifier == "rhythmFatalBackButton" })
+        let actionCard = try #require(actionFrames.first { $0.identifier == "rhythmFatalPracticeMessage" })
+        let actionButton = try #require(actionFrames.first { $0.identifier == "rhythmFatalBackButton" })
+        #expect(actionButton.ancestorIdentifiers.contains("rhythmFatalPracticeMessage"))
+        #expect(
+            actionFrames.first { $0.label == "Notation exploded" }?
+                .ancestorIdentifiers.contains("rhythmFatalPracticeMessage") == true
+        )
+        #expect(actionCard.ancestorIdentifiers.isEmpty == true)
 
         let withoutAction = gameplayView.rhythmFatalSheet(message: "Notation exploded")
             .frame(width: 1_280, height: 832)
@@ -72,7 +78,7 @@ struct GameplayStateViewsTests {
         #expect(noAction.frames.contains { $0.identifier == "rhythmFatalPracticeMessage" })
     }
 
-    @Test("fatal gameplay root exposes the card and action identifiers")
+    @Test("fatal gameplay root contains the fatal card and action")
     func fatalGameplayRootExposesCardAndActionIdentifiers() throws {
         let diagnostic = try PersistedRhythmDiagnostic(
             code: .unsupportedTimeSignature,
@@ -93,13 +99,22 @@ struct GameplayStateViewsTests {
 
         let viewport = CGSize(width: 1_280, height: 832)
         let frames = hostedAccessibilityFramesAndWindow(of: view, viewport: viewport).frames
-        let identifiers = frames.map(\.identifier)
-        #expect(identifiers.contains("gameplayRoot"), "identifiers: \(identifiers)")
-        #expect(identifiers.contains("rhythmFatalPracticeMessage"), "identifiers: \(identifiers)")
-        #expect(identifiers.contains("rhythmFatalBackButton"), "identifiers: \(identifiers)")
-        let labels = frames.map(\.label)
-        #expect(labels.contains("This chart can't be shown"), "labels: \(labels)")
-        #expect(labels.contains("Back to songs"), "labels: \(labels)")
+        let root = try #require(frames.first { $0.identifier == "gameplayRoot" })
+        let card = try #require(frames.first { $0.identifier == "rhythmFatalPracticeMessage" })
+        let action = try #require(frames.first { $0.identifier == "rhythmFatalBackButton" })
+        #expect(root.ancestorIdentifiers.isEmpty)
+        #expect(card.ancestorIdentifiers.contains("gameplayRoot"))
+        #expect(action.ancestorIdentifiers.contains("rhythmFatalPracticeMessage"))
+        #expect(action.ancestorIdentifiers.contains("gameplayRoot"))
+        let title = try #require(frames.first { $0.label == "This chart can't be shown" })
+        let message = try #require(
+            frames.first { $0.label == "Unsupported chart timing: The chart time signature is not supported." }
+        )
+        #expect(title.ancestorIdentifiers.contains("rhythmFatalPracticeMessage"))
+        #expect(title.ancestorIdentifiers.contains("gameplayRoot"))
+        #expect(message.ancestorIdentifiers.contains("rhythmFatalPracticeMessage"))
+        #expect(message.ancestorIdentifiers.contains("gameplayRoot"))
+        #expect(frames.map(\.label).contains("Back to songs"))
     }
 
     @Test("alert bars expose identifiers, copy and actions")

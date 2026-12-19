@@ -517,6 +517,8 @@ struct HostedAccessibilityElementFrameInfo {
     let frame: CGRect
     /// `isAccessibilityEnabled` — the macOS readback of the `.disabled` state.
     let isEnabled: Bool?
+    /// Non-empty identifiers of accessibility ancestors, outermost first.
+    let ancestorIdentifiers: [String]
 }
 
 private let accessibilityFrameSelector = NSSelectorFromString("accessibilityFrame")
@@ -535,12 +537,13 @@ private func performAXFrame(_ object: NSObject) -> CGRect? {
 /// element under `roots` (same queue discipline as `walkAccessibilityTree`).
 private func walkElementFrames(roots: [Any]) -> [HostedAccessibilityElementFrameInfo] {
     var frames: [HostedAccessibilityElementFrameInfo] = []
-    var queue = roots
+    var queue = roots.map { (element: $0, ancestorIdentifiers: [String]()) }
     var visited = Set<ObjectIdentifier>()
     var head = 0
     while head < queue.count {
-        let element = queue[head]
+        let entry = queue[head]
         head += 1
+        let element = entry.element
         guard let object = element as? NSObject,
               visited.insert(ObjectIdentifier(object)).inserted else { continue }
         if shouldSkipAccessibilitySubtree(object) { continue }
@@ -553,7 +556,8 @@ private func walkElementFrames(roots: [Any]) -> [HostedAccessibilityElementFrame
                     identifier: identifier,
                     label: label,
                     frame: frame,
-                    isEnabled: performAXBool(object, NSSelectorFromString("isAccessibilityEnabled"))
+                    isEnabled: performAXBool(object, NSSelectorFromString("isAccessibilityEnabled")),
+                    ancestorIdentifiers: entry.ancestorIdentifiers
                 )
             )
         }
@@ -564,7 +568,12 @@ private func walkElementFrames(roots: [Any]) -> [HostedAccessibilityElementFrame
         if let view = object as? NSView {
             children += view.subviews
         }
-        queue.append(contentsOf: children)
+        let childAncestors = identifier.isEmpty
+            ? entry.ancestorIdentifiers
+            : entry.ancestorIdentifiers + [identifier]
+        queue.append(contentsOf: children.map {
+            (element: $0, ancestorIdentifiers: childAncestors)
+        })
     }
     return frames
 }
