@@ -1,0 +1,153 @@
+# HPA-1018 — Toybox gameplay: header, transport bar and notation that follows Light and Dark
+
+2026-12-19 · Proposed · [HPA-1018](https://linear.app/cwchanap/issue/HPA-1018/ui-gameplay-header-transport-bar-and-notation-that-follows-light-and) · [Roadmap HPA-1012](https://linear.app/cwchanap/issue/HPA-1012/roadmap-toybox-ui-redesign-for-the-whole-app) · [Implementation plan](../plans/2026-12-19-hpa-1018-toybox-gameplay.md)
+
+Baseline: main `47068aeb53fdd8cc9dc1396d8a8f589e6271733a` (foundations #71 and the app shell are merged). Design source: the ticket screenshot and its `toybox-06-gameplay.html` resource — the **Gameplay**, **Gameplay, dark mode** and **States: gameplay and results** boards at 1280 × 832. Inline styles in the HTML are the source for exact values.
+
+## Goal and scope
+
+Restyle the gameplay screen in Toybox and make it follow the Appearance setting (Light, Dark, System) instead of being forced dark. One PR.
+
+In scope:
+
+- Toybox header: back, drum ring, title/artist, difficulty chip in the song tint, tempo chip, Score / Accuracy / Timing tiles, grape combo sticker. The header's Play and Restart buttons are deleted.
+- Sheet card with theme-driven notation colors, a pale grape wash on the current measure, an ink playhead, and a new judgment pop beside the playhead.
+- Toybox transport bar: Restart / Play-Pause / Skip, elapsed + total time with a grape progress bar, labeled Speed value, 50/75/100/125 presets, 25–150 slider, Click toggle.
+- Four states: chart loading, notation could not be prepared, MIDI missing or lost (inline pink bar, Resume when paused mid-song), background music unavailable (inline pink bar). Both modal `.alert`s go away.
+- Update the "fixed-world Ink" rule in `CLAUDE.md`: gameplay leaves it, session results stays until HPA-1021.
+
+Non-goals:
+
+- Session results (HPA-1021 — keeps its own `.surface(.ink)` + `.colorScheme(.dark)`, so it is unaffected).
+- Any change to `Packages/DrumNotation`, engraving, geometry or goldens. Scoring, timing windows, input handling, audio sync and data models are untouched.
+- Measure numbers (the mockup shows them; the app does not engrave them today), bar lines in a separate tier (the package has two ink tiers), notation virtualization, animation polish, compact-width polish beyond keeping today's `ViewThatFits` fallback.
+- No feature flag, no compatibility shim, no Engraved cleanup (HPA-1070).
+
+## Architecture
+
+### Theme flow
+
+`GameplayView` drops `.surface(.ink)`, `.foregroundColor(Palette.chalk)` and `.colorScheme(.dark)` and applies `.toyboxSurface()`. Every chrome component already resolves `ToyboxTheme.resolve(colorScheme)` itself. Nothing on this screen references `Palette.*` afterwards.
+
+Notation is the one place that must stay cheap. A new value type carries resolved colors as plain `Color`s:
+
+```swift
+struct GameplayNotationColors: Equatable {
+    let ink: Color          // heads, stems, beams, bars, clef, meter, feel marks, warnings, playhead
+    let staffLines: Color
+    let measureWash: Color
+    static let light = …    // ink #17131F, staffLines #8E879C, wash #B79CFF @ 0.34
+    static let dark  = …    // ink #F7F3FF, staffLines #8177A0, wash #B79CFF @ 0.24
+    static func resolve(_ scheme: ColorScheme) -> Self
+    var drumNotationAppearance: DrumNotationAppearance { .init(foreground: ink, staffLines: staffLines) }
+}
+```
+
+`GameplayView` reads `@Environment(\.colorScheme)` once in its body and passes `GameplayNotationColors` down. It replaces the static `GameplayView.notationAppearance`. `GameplayStaticNotationInput` gains a `colors` field, and **its `==` compares `generation && colors`** — today equality is generation-only, so without this a Light → Dark switch would not repaint the `.equatable()` sheet. The legacy fallback furniture (`StaffLinesBackgroundView`, `GameplayBarLinesView`, `GameplayClefsAndTimeSignaturesView`) and `GameplayFeelMarkView` / `GameplayRhythmWarningView` take the colors as parameters instead of `Palette.chalk`/`vermillion`. Rhythm warnings use `ink`: tomato means Miss and pink text on a white card is illegible. No drawing loop resolves a theme.
+
+### Screen layout
+
+`VStack(spacing: 16)` inside `padding(top: 20, horizontal: 28)`, matching the board:
+
+| Region | Height | Notes |
+|---|---|---|
+| Header | 64 | Always present, including loading |
+| Alert bars | 0 or 60+ each | MIDI bar, then BGM bar, only when active |
+| Sheet card | flexible | `toyboxSlab(fill: card, outline 3, radius 26, shadow 6)`, inner padding 14 top / 30 sides, content clipped to the card |
+| Transport bar | 88 | radius 44, shadow 6, 26 bottom margin; rendered disabled before the view model is ready |
+
+Header, card and transport are mounted from the first frame. Only the card's content switches between loading and notation, so the first notes cannot cause a jump.
+
+**Row width.** The sheet's row width is no longer the window width. One pure function owns the subtraction:
+
+```swift
+enum GameplaySheetMetrics {
+    static func rowWidth(containerWidth: CGFloat) -> CGFloat  // w − 2·28 − 2·3 − 2·30; 1280 → 1158 (the board's SVG width)
+}
+```
+
+`prepareGameplay(initialRowWidth:)` seeds the view model with it before `setupGameplay()`. The existing `onAppear` / `onChange(of: geometry.size.width)` route through the same function. The "first layout knows its row width" rule is preserved.
+
+### Header (`Virgo/components/GameplayHeaderView.swift`, rewritten in place)
+
+Inputs: `track`, `viewModel`, `practiceSettings` (observed for the tempo chip), `onDismiss`. The `isPlaying`, `onPlayPause` and `onRestart` parameters and the `gameplayHeader*` identifiers are deleted.
+
+- Back: `ToyboxRoundIconButton` 52pt, chevron, id `gameplayBackButton` kept.
+- `ToyboxDrumRing(bpm:, tint:, size:)` at the existing size that renders 56pt. Tint is `ToyboxSongTint.candy(for: chart.song?.serverSongId)`.
+- Title Rubik 900 28, single line. Artist 14 muted. Difficulty chip `ToyboxChip("\(difficulty.rawValue) \(chart.level)", style: .candy(tint))`. Tempo chip: see below.
+- Tiles: `ToyboxStatTile` Score (grouped digits, min 124), Accuracy (min 92), Timing (min 92). "QLTY" becomes **Timing** and keeps the `timingQualityPercentText` value.
+- Combo: `ToyboxSticker.combo(count:isBroken:)` with `isBroken = currentCombo == 0 && missCount > 0`. The sticker is always visible, so a combo break stays readable until the combo rebuilds. The existing milestone scale effect and `showComboBreakFeedback` haptic/timing stay as they are.
+- The tempo chip needs a white/dark-card fill, which `ToyboxChip` does not offer (`.neutral` is `#E4DBFB`). Add one case, `ToyboxChipStyle.card`, to the shared chip.
+- Tempo text is a pure static function `GameplayHeaderView.tempoText(baseBPM:speed:)`: `"140 BPM"` at 1.0×, `"105 BPM at 75%"` otherwise.
+- Keep the `ViewThatFits` regular/compact pair. Compact moves the tiles and sticker to a second row.
+- The header stays the only view that reads `liveScoreSnapshot`. `GameplayView.body` still never reads score state.
+
+### Sheet card, wash, playhead, judgment pop
+
+Layer order inside the scroll content: **wash leaf → static notation (`.equatable()`) → playhead + pop leaf → row anchors**.
+
+- A pure helper, `GameplayPlayheadBand.rect(engraving:measuresByIndex:measureIndex:) -> CGRect?`, returns the current measure's x-range (`xOffset`, `width`) and a vertical band of the measure's row `paintedBounds` padded 8pt. The legacy fallback (no engraving) gets `nil`.
+- The **wash leaf** reads `viewModel.currentMeasureIndex` and the band. It draws `RoundedRectangle(cornerRadius: 16)` in `colors.measureWash`, only while the playhead is showing.
+- The **playhead leaf** reads `purpleBarPosition` (unchanged semantics; `DrumTabPlayheadAlignmentTests` still apply). It draws a 5pt round-capped `ink` line spanning the band (legacy fallback: `staffHeight`, as today) and a 9pt-radius dot on top. This replaces the vermillion beat column.
+- **Judgment pop**: a private view in the playhead file. A 28pt pill, radius 14, Rubik 900 14, `accuracy.toyboxColor` fill, `textOnCandy` text, label from `accuracy.toyboxLabel`, id `gameplayJudgment`. It sits 17pt right of the playhead at the band top, clamped inside the content width. It is local to gameplay because `ToyboxJudgmentBadge` is the 44pt results-sized badge.
+
+**View model (judgment batching).** In `GameplayViewModel` and `+Computations`:
+
+- `@ObservationIgnored var pendingJudgment: TimingAccuracy?` is written by `recordHit` (any accuracy) and by both miss scans when they process a miss. Writing it notifies nobody.
+- `private(set) var latestJudgment: TimingAccuracy?` (observed) and `@ObservationIgnored var latestJudgmentShownAt: Double`.
+- The shared `updateContinuousVisuals(elapsedTime:track:)` (30 Hz tick + metronome callback) moves pending → latest once per tick. It clears `latestJudgment` 0.8 s of song time after it was shown.
+- `resetScoring()` clears all three.
+
+Only the playhead leaf reads `latestJudgment`. A burst of hits costs at most one leaf invalidation per tick, and the sheet and `GameplayView.body` never observe hits.
+
+### Transport bar (`Virgo/components/GameplayControlsView.swift`, rewritten in place)
+
+The signature is unchanged except that it now also works before the view model exists (bindings constant, `.disabled(true)`). This lets the bar render in the loading state.
+
+- `ToyboxRoundIconButton` Restart 52 / Play-Pause 64 prominent / Skip 52. Ids `gameplayMainRestartButton`, `gameplayMainPlayPauseButton` and `gameplaySkipToEndButton` are kept. Labels and hints are as today.
+- Elapsed (Rubik 800 16, monospaced digits) · `ToyboxProgressBar(value:label: "Song progress")` · total (muted). The combined "Playback progress" accessibility element is kept.
+- Speed: a "SPEED" caption above the `formattedSpeed` value (Rubik 900 17).
+- Presets: `ToyboxSegmentedControl` over integer percents `[50, 75, 100, 125]`. Its binding is `Int((speed * 100).rounded())`. A slider value that matches no preset highlights none.
+- Slider: `ToyboxSlider(range: 0.25...1.5, step: 0.05, label: "Fine speed, 25 to 150 percent")`, 96pt wide, with the end values "25" and "150". It routes through the existing `onSpeedChange`, whose debounce is untouched.
+- Click: `ToyboxToggle(onLabel: "Click on", offLabel: "Click off", systemImage: "metronome", isOn:)`. Its binding reads `metronome.isEnabled` and calls the existing `metronome.toggle(bpm: effectiveBPM, timeSignature:)`.
+
+### States
+
+| State | Trigger (unchanged source) | Presentation |
+|---|---|---|
+| Chart loading | `!isGameplayReady` | Header + disabled transport. The card shows "Getting the chart ready…" (Rubik 800 19) over a compact indeterminate `ToyboxProgressBar`, id `gameplayLoadingCard`. "Loading..." text is gone. |
+| Notation could not be prepared | `fatalPracticeMessage != nil` | Full-screen ground with a centered `ToyboxEmptyStateCard(title: "This chart can't be shown", message: <reason>, systemImage: "exclamationmark.triangle", actionLabel: "Back to songs", .primary)`. Ids `rhythmFatalPracticeMessage` / `rhythmFatalBackButton` are kept. Without `onDismiss` there is no action (current test contract). |
+| MIDI missing / lost | `isShowingMIDIDeviceAlert` + `midiDeviceAlertMessage` | `ToyboxAlertBar` above the card, id `gameplayMIDIAlertBar`. The title is "MIDI kit disconnected." when the run was paused by a disconnect, otherwise "MIDI device needed.". The message is today's string. A new `midiAlertOffersResume: Bool`, set only by `handleSelectedMIDISourceDisconnect()` when it paused playback, adds a **Resume** action that calls `togglePlayback()`. The existing gate re-shows the bar if the device is still missing. `startPlayback()` already clears the alert. |
+| Background music unavailable | `bgmLoadingError != nil` | `ToyboxAlertBar(title: "Background music unavailable.", message: "<error> Playing with the metronome only.", actionLabel: "Dismiss")`, id `gameplayBGMAlertBar`. Dismiss sets `bgmLoadingError = nil`. |
+
+### File map
+
+| File | Change |
+|---|---|
+| `Virgo/views/GameplayView.swift` | Toybox root, persistent layout, alert bars, loading card, fatal card, colors, row-width seed. Remove `.alert`s, forced dark, `Palette` use. `StaffLinesBackgroundView` takes a color. |
+| `Virgo/views/subviews/GameplaySheetMusicView.swift` | Card chrome, `GameplayStaticNotationInput.colors` + equality, colored fallback furniture, new layer order, `GameplaySheetMetrics`. |
+| `Virgo/views/subviews/GameplayPlayheadLayer.swift` (new) | `GameplayNotationColors`, `GameplayPlayheadBand`, wash leaf, playhead + judgment pop leaf. |
+| `Virgo/views/subviews/GameplayPlaybackControls.swift` | Pass through to the new bar; disabled bar before the view model exists. |
+| `Virgo/components/GameplayHeaderView.swift` | Rewritten (see Header). |
+| `Virgo/components/GameplayControlsView.swift` | Rewritten (see Transport bar). |
+| `Virgo/views/GameplayNotationAnnotationViews.swift` | Feel/warning views take `ink`. |
+| `Virgo/components/Toybox/ToyboxFeedback.swift` | Add `ToyboxChipStyle.card`. |
+| `Virgo/viewmodels/GameplayViewModel.swift`, `+Computations`, `+VisualUpdates`, `+Playback` | Judgment batching properties and publish/clear, `midiAlertOffersResume`. |
+| `CLAUDE.md` | Gameplay leaves the fixed-world Ink rule, and notation colors are plain values. |
+
+### Trade-offs
+
+- **Two notation ink tiers, not three.** The mockup's bar lines are `#5E566E`. The package paints bars in `foreground`, and the ticket forbids package changes, so bars render in ink. This is a deliberate, visible deviation for parity review.
+- **The sticker's break state is derived, not timed.** `combo == 0 && missCount > 0` needs no new state and matches "0× combo break" staying visible until the next good hit.
+- **Judgment via tick batching rather than a per-hit `Task` hide timer.** This reuses the existing 30 Hz path, adds no timers, and is testable through `updateContinuousVisualsForTesting`.
+- **MIDI keeps its two properties plus one flag** instead of a new enum. `GameplayMIDIDisconnectTests` (13 references) stays valid.
+
+## Test impact
+
+- Goldens: unchanged. `VirgoTests/Goldens/` must have an empty diff.
+- Pixel-differential sheet suites (`GameplaySheetMusicMountingTests`, `GameplaySheetMusicSmokeTests`, `DrumTabRenderProbeTests`) are color-agnostic. Parameterize the mounting and smoke differentials over `[.light, .dark]` via `rasterizeHostedView(..., colorScheme:)`.
+- `SwiftUIRenderingNotationTests` changes `GameplayView.notationAppearance` to `GameplayNotationColors.dark.drumNotationAppearance`.
+- `SwiftUIRenderingSettingsAndHeaderTests` header tests: "Timing" instead of "QLTY", no header transport ids, tempo chip text.
+- `ComponentRefactoringTests` controls tests: new bar ids and labels.
+- `GameplayViewTests`: the "Loading..." assertion becomes "Getting the chart ready…" plus the `gameplayLoadingCard` id. The main play id is present but disabled, and there is no header id.
+- UI tests: `UITestHelpers` / `GameplayViewUITests` drop the `gameplayHeader*` candidates. `GameplayBGMFailureUITests` finds `gameplayBGMAlertBar` and taps Dismiss instead of the alert's OK.
