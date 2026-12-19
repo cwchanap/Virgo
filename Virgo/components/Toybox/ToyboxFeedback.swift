@@ -3,9 +3,11 @@ import SwiftUI
 
 // MARK: - Chip
 
-/// Fill style for `ToyboxChip`: theme-neutral or a fixed candy hue.
+/// Fill style for `ToyboxChip`: theme-neutral, theme card (header tempo chip)
+/// or a fixed candy hue.
 enum ToyboxChipStyle: Equatable {
     case neutral
+    case card
     case candy(ToyboxCandy)
 }
 
@@ -48,13 +50,14 @@ struct ToyboxChip: View {
     private static func background(_ style: ToyboxChipStyle, theme: ToyboxTheme) -> Color {
         switch style {
         case .neutral: return theme.neutralChip
+        case .card: return theme.card
         case .candy(let candy): return candy.color
         }
     }
 
     private static func foreground(_ style: ToyboxChipStyle, theme: ToyboxTheme) -> Color {
         switch style {
-        case .neutral: return theme.ink
+        case .neutral, .card: return theme.ink
         // Candy fills take dark ink in BOTH color schemes.
         case .candy: return theme.textOnCandy
         }

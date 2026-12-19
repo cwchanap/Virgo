@@ -55,17 +55,6 @@ struct GameplayView: View {
         ))
     }
 
-    /// Creates a binding for isPlaying when viewModel exists, or returns a constant false binding
-    private var isPlayingBinding: Binding<Bool> {
-        guard let viewModel = viewModel else {
-            return .constant(false)
-        }
-        return Binding(
-            get: { viewModel.isPlaying },
-            set: { viewModel.isPlaying = $0 }
-        )
-    }
-
     private var isGameplayReady: Bool {
         viewModel?.isGameplayPrepared == true
     }
@@ -147,14 +136,12 @@ struct GameplayView: View {
                 Group {
                     if isGameplayReady {
                         VStack(spacing: 16) {
-                            // Header with track info and controls
+                            // Header with track info and score (transport lives in the bottom bar)
                             GameplayHeaderView(
                                 track: viewModel?.track ?? cachedFallbackTrack,
-                                isPlaying: isPlayingBinding,
                                 viewModel: viewModel,
-                                onDismiss: dismissGameplay,
-                                onPlayPause: { viewModel?.togglePlayback() },
-                                onRestart: { viewModel?.restartPlayback() }
+                                practiceSettings: practiceSettings,
+                                onDismiss: dismissGameplay
                             )
                             .background(Palette.stage)
 

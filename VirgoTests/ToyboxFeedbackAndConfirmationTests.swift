@@ -355,6 +355,59 @@ struct ToyboxFeedbackAndConfirmationTests {
 }
 
 #if os(macOS)
+/// `.card` chip coverage lives in its own suite so the feedback suite stays
+/// under the type-body lint limit. The header tempo chip uses `.card`.
+@Suite("Toybox card chip")
+@MainActor
+struct ToyboxCardChipTests {
+    @Test("card chip fills with theme.card and ink text in light and dark")
+    func cardChipRendersCardFillInBothSchemes() throws {
+        let size = CGSize(width: 180, height: 64)
+        func render(_ scheme: ColorScheme) throws -> RasterBitmap {
+            try rasterizeHostedView(
+                ToyboxChip("140 BPM", style: .card)
+                    .padding(12)
+                    .frame(width: size.width, height: size.height)
+                    .toyboxSurface(),
+                size: size,
+                colorScheme: scheme
+            )
+        }
+        let light = try render(.light)
+        let dark = try render(.dark)
+        assertCardChipColors(
+            light,
+            label: "light",
+            card: RasterPixel(red: 0xFF, green: 0xFF, blue: 0xFF, alpha: 0xFF),
+            ink: RasterPixel(red: 0x17, green: 0x13, blue: 0x1F, alpha: 0xFF)
+        )
+        assertCardChipColors(
+            dark,
+            label: "dark",
+            card: RasterPixel(red: 0x2C, green: 0x25, blue: 0x42, alpha: 0xFF),
+            ink: RasterPixel(red: 0xF7, green: 0xF3, blue: 0xFF, alpha: 0xFF)
+        )
+        #expect(
+            differingPixelFraction(light, dark) > 0.05,
+            "card chip light and dark renders must differ"
+        )
+    }
+
+    private func assertCardChipColors(
+        _ bitmap: RasterBitmap,
+        label: String,
+        card: RasterPixel,
+        ink: RasterPixel
+    ) {
+        let cardPixels = bitmap.count { channelDelta($0, card) <= 6 }
+        let inkPixels = bitmap.count { channelDelta($0, ink) <= 6 }
+        #expect(cardPixels > 500, "\(label) card chip must fill with theme.card (got \(cardPixels))")
+        #expect(inkPixels > 10, "\(label) card chip text must render in theme.ink (got \(inkPixels))")
+    }
+}
+#endif
+
+#if os(macOS)
 // MARK: - Pixel comparison helpers (file-private; shared shape with ToyboxActionsTests)
 
 private func channelDelta(_ a: RasterPixel, _ b: RasterPixel) -> Int {

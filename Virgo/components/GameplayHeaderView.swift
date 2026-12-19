@@ -8,16 +8,42 @@
 import SwiftUI
 
 struct GameplayHeaderView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     let track: DrumTrack
-    @Binding var isPlaying: Bool
-    /// The ViewModel is accepted here (instead of individual score values) so that
+    /// The view model is accepted here (instead of individual score values) so that
     /// only this subview's body observes scoreEngine / animation flags.
     /// GameplayView.body never reads those properties and avoids costly full-tree
     /// re-renders on every hit or miss.
     let viewModel: GameplayViewModel?
+    /// Observed so the tempo chip reflects speed changes while playing.
+    @ObservedObject var practiceSettings: PracticeSettingsService
     let onDismiss: () -> Void
-    let onPlayPause: () -> Void
-    let onRestart: () -> Void
+
+    init(
+        track: DrumTrack,
+        viewModel: GameplayViewModel?,
+        practiceSettings: PracticeSettingsService,
+        onDismiss: @escaping () -> Void
+    ) {
+        self.track = track
+        self.viewModel = viewModel
+        self._practiceSettings = ObservedObject(wrappedValue: practiceSettings)
+        self.onDismiss = onDismiss
+    }
+
+    /// Effective tempo label: `"140 BPM"` at full speed, `"105 BPM at 75%"` otherwise.
+    static func tempoText(baseBPM: Int, speed: Double) -> String {
+        guard abs(speed - 1.0) >= 0.0001 else { return "\(baseBPM) BPM" }
+        let effectiveBPM = Int((Double(baseBPM) * speed).rounded())
+        let percent = Int((speed * 100).rounded())
+        return "\(effectiveBPM) BPM at \(percent)%"
+    }
+
+    /// Combo break stays readable until the next good hit rebuilds the combo.
+    static func isComboBroken(combo: Int, missCount: Int) -> Bool {
+        combo == 0 && missCount > 0
+    }
 
     var body: some View {
         // Score display reads a snapshot here so score observation stays scoped
@@ -29,214 +55,144 @@ struct GameplayHeaderView: View {
 
             compactHeader(snapshot: snapshot)
         }
-        .background(Palette.stageRaised)
     }
 
+    // MARK: - Chart metadata
+
+    private var chart: Chart { track.chart }
+    private var theme: ToyboxTheme { ToyboxTheme.resolve(colorScheme) }
+    private var tint: ToyboxCandy { ToyboxSongTint.candy(for: chart.song?.serverSongId) }
+    private var baseBPM: Int { Int(chart.bpm.rounded()) }
+
+    // MARK: - Layouts
+
     private func regularHeader(snapshot: LiveScoreSnapshot) -> some View {
-        HStack {
+        HStack(spacing: 12) {
             backButton
-            .padding(.leading)
-
-            Spacer()
-
-            titleBlock(alignment: .center, titleLineLimit: nil, artistLineLimit: nil)
-
-            Spacer()
-
-            scoreHUD(snapshot: snapshot)
-
-            transportControls
-            .padding(.trailing)
+            drumRing
+            VStack(alignment: .leading, spacing: 4) {
+                titleText
+                HStack(spacing: 8) {
+                    artistText
+                    difficultyChip
+                    tempoChip
+                }
+            }
+            Spacer(minLength: 8)
+            scoreTiles(snapshot)
+            comboSticker(snapshot)
         }
-        .padding(.vertical, 8)
+        .frame(height: 64)
     }
 
     private func compactHeader(snapshot: LiveScoreSnapshot) -> some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
                 backButton
-
-                titleBlock(alignment: .leading, titleLineLimit: 1, artistLineLimit: 1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .layoutPriority(1)
-
-                transportControls
+                drumRing
+                titleBlock
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             }
 
-            scoreHUD(snapshot: snapshot)
-                .frame(maxWidth: .infinity, alignment: .center)
+            HStack(spacing: 8) {
+                difficultyChip
+                tempoChip
+            }
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    scoreTiles(snapshot)
+                    comboSticker(snapshot)
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    scoreTiles(snapshot)
+                    comboSticker(snapshot)
+                }
+            }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var backButton: some View {
-        Button(action: onDismiss) {
-            Image(systemName: "chevron.left")
-                .font(.title2)
-                .foregroundColor(Palette.chalk)
-        }
-        .accessibilityLabel("Go back")
+        ToyboxRoundIconButton(
+            systemImage: "chevron.left",
+            accessibilityLabel: "Go back",
+            diameter: 52,
+            action: onDismiss
+        )
         .accessibilityIdentifier("gameplayBackButton")
         .accessibilityHint("Returns to the song list")
     }
 
-    private var transportControls: some View {
-        HStack(spacing: 12) {
-            Button(action: onRestart) {
-                Image(systemName: "backward.end.fill")
-                    .font(.title2)
-                    .foregroundColor(Palette.chalk)
-            }
-            .accessibilityLabel("Restart")
-            .accessibilityIdentifier("gameplayHeaderRestartButton")
-            .accessibilityHint("Restarts playback from the beginning")
-
-            Button(action: onPlayPause) {
-                Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.largeTitle)
-                    .foregroundColor(Palette.vermillion)
-            }
-            .accessibilityLabel(isPlaying ? "Pause" : "Play")
-            .accessibilityIdentifier("gameplayHeaderPlayPauseButton")
-            .accessibilityHint(isPlaying ? "Pauses the drum track" : "Starts playing the drum track")
-        }
+    private var drumRing: some View {
+        ToyboxDrumRing(bpm: baseBPM, tint: tint, size: .compact)
     }
 
-    private func titleBlock(
-        alignment: HorizontalAlignment,
-        titleLineLimit: Int?,
-        artistLineLimit: Int?
-    ) -> some View {
-        VStack(alignment: alignment, spacing: 4) {
-            Text(track.title)
-                .font(AppType.headline)
-                .foregroundColor(Palette.chalk)
-                .multilineTextAlignment(alignment.textAlignment)
-                .lineLimit(titleLineLimit)
-                .minimumScaleFactor(0.75)
-
-            Text(track.artist)
-                .font(.subheadline)
-                .foregroundColor(Palette.chalkMuted)
-                .multilineTextAlignment(alignment.textAlignment)
-                .lineLimit(artistLineLimit)
-                .minimumScaleFactor(0.75)
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            titleText
+            artistText
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(track.title) by \(track.artist)")
+        .accessibilityLabel("\(chart.title) by \(chart.artist)")
     }
 
-    private func scoreHUD(snapshot: LiveScoreSnapshot) -> some View {
-        GameplayScoreHUDView(
-            snapshot: snapshot,
-            showMilestone: viewModel?.showMilestoneAnimation ?? false,
-            showBreak: viewModel?.showComboBreakFeedback ?? false
+    private var titleText: some View {
+        Text(chart.title)
+            .font(ToyboxType.rubik(28, weight: .black))
+            .foregroundStyle(theme.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+    }
+
+    private var artistText: some View {
+        Text(chart.artist)
+            .font(ToyboxType.rubik(14, weight: .medium))
+            .foregroundStyle(theme.mutedText)
+            .lineLimit(1)
+    }
+
+    private var difficultyChip: some View {
+        let text = "\(chart.difficulty.rawValue) \(chart.level)"
+        return ToyboxChip(text, style: .candy(tint))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text)
+    }
+
+    private var tempoChip: some View {
+        let text = Self.tempoText(baseBPM: baseBPM, speed: practiceSettings.speedMultiplier)
+        return ToyboxChip(text, style: .card)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text)
+    }
+
+    private func scoreTiles(_ snapshot: LiveScoreSnapshot) -> some View {
+        HStack(spacing: 10) {
+            ToyboxStatTile(label: "Score", value: snapshot.score.formatted(), minWidth: 124)
+            ToyboxStatTile(label: "Accuracy", value: snapshot.hitAccuracyPercentText, minWidth: 92)
+            ToyboxStatTile(label: "Timing", value: snapshot.timingQualityPercentText, minWidth: 92)
+        }
+    }
+
+    private func comboSticker(_ snapshot: LiveScoreSnapshot) -> some View {
+        let showMilestone = viewModel?.showMilestoneAnimation ?? false
+        return ToyboxSticker.combo(
+            count: snapshot.currentCombo,
+            isBroken: Self.isComboBroken(combo: snapshot.currentCombo, missCount: snapshot.missCount)
         )
-    }
-}
-
-private extension HorizontalAlignment {
-    var textAlignment: TextAlignment {
-        switch self {
-        case .leading:
-            return .leading
-        case .trailing:
-            return .trailing
-        default:
-            return .center
-        }
-    }
-}
-
-// MARK: - Score HUD
-
-private struct GameplayScoreHUDView: View {
-    let snapshot: LiveScoreSnapshot
-    let showMilestone: Bool
-    let showBreak: Bool
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ScoreStatCell(label: "SCORE", value: "\(snapshot.score)", color: Palette.chalk, minWidth: 76)
-            ScoreStatCell(label: "ACC", value: snapshot.hitAccuracyPercentText, color: Palette.chalk, minWidth: 54)
-            ScoreStatCell(label: "QLTY", value: snapshot.timingQualityPercentText, color: Palette.chalk, minWidth: 54)
-            ComboCounterView(
-                combo: snapshot.currentCombo,
-                showMilestone: showMilestone,
-                showBreak: showBreak
-            )
-            .frame(minWidth: 44, alignment: .trailing)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            "Score \(snapshot.score), accuracy \(snapshot.hitAccuracyPercentText), " +
-            "quality \(snapshot.timingQualityPercentText), combo \(snapshot.currentCombo)"
-        )
-    }
-}
-
-private struct ScoreStatCell: View {
-    let label: String
-    let value: String
-    let color: Color
-    let minWidth: CGFloat
-
-    var body: some View {
-        VStack(alignment: .trailing, spacing: 1) {
-            Text(value)
-                .font(.plexMono(15, weight: .semibold))
-                .foregroundColor(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            Text(label)
-                .font(.plexMono(9, weight: .semibold))
-                .tracking(0.5)
-                .foregroundColor(Palette.chalkMuted)
-        }
-        .frame(minWidth: minWidth, alignment: .trailing)
-    }
-}
-
-// MARK: - Combo Counter
-
-private struct ComboCounterView: View {
-    let combo: Int
-    let showMilestone: Bool
-    let showBreak: Bool
-
-    var body: some View {
-        Group {
-            if combo > 0 {
-                Text("\(combo)x")
-                    .font(.plexMono(13, weight: .bold))
-                    .foregroundColor(comboColor)
-                    .scaleEffect(showMilestone ? 1.4 : 1.0)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.5), value: showMilestone)
-                    .animation(.default, value: combo)
-            } else if showBreak {
-                Text("BREAK")
-                    .font(.plexMono(13, weight: .bold))
-                    .foregroundColor(Palette.vermillion)
-                    .transition(.opacity)
-            }
-        }
-        .accessibilityLabel(combo > 0 ? "Combo: \(combo)" : (showBreak ? "BREAK" : ""))
-    }
-
-    private var comboColor: Color {
-        showMilestone ? Palette.vermillion : Palette.chalk
+        .scaleEffect(showMilestone ? 1.4 : 1.0)
+        .animation(.spring(response: 0.3, dampingFraction: 0.5), value: showMilestone)
+        .animation(.default, value: snapshot.currentCombo)
     }
 }
 
 #Preview {
     GameplayHeaderView(
         track: DrumTrack.sampleData.first!,
-        isPlaying: .constant(false),
         viewModel: nil,
-        onDismiss: {},
-        onPlayPause: {},
-        onRestart: {}
+        practiceSettings: PracticeSettingsService(),
+        onDismiss: {}
     )
-    .background(Palette.stage)
+    .padding(28)
+    .toyboxSurface()
 }
