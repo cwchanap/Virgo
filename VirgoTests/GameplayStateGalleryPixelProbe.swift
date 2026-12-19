@@ -7,7 +7,6 @@
 //
 
 import CoreGraphics
-@testable import Virgo
 
 #if os(macOS)
 
@@ -53,24 +52,32 @@ private func fullWidthOutlineGroups(in bitmap: RasterBitmap, sampleX: Int) -> [[
 /// Top and bottom outline edge rows of the sheet card in a Light raster,
 /// sampled at x = 640. In Light the card fill (`#FFFFFF`), outline and hard
 /// shadow (`#17131F` both) make the bottom outline and shadow one contiguous
-/// ink block, so the bottom outline edge is derived from the card fill's last
-/// row plus the 3pt stroke width rather than from the end of that merged
-/// block. A shadow offset or extent change therefore cannot move these rows.
+/// ink block, so the bottom edge is located from the card fill's last row
+/// plus the stroke thickness measured in the card's top outline group (the
+/// contiguous outline rows before the fill begins) — never from a layout
+/// constant or the end of the merged outline+shadow block. A shadow offset or
+/// extent change cannot move these rows; a card-bottom move or stroke
+/// thickness change does.
 func cardOutlineEdges(in bitmap: RasterBitmap, viewport: CGSize) -> (top: Int, bottom: Int)? {
     guard bitmap.width == Int(viewport.width),
           bitmap.height == Int(viewport.height) else { return nil }
     let sampleX = Int(viewport.width / 2)
-    let outlineRows = max(1, Int(ToyboxMetrics.outlineWidth.rounded()))
     let groups = fullWidthOutlineGroups(in: bitmap, sampleX: sampleX)
     func row(_ y: Int) -> RasterPixel { bitmap.pixel(at: y * bitmap.width + sampleX) }
+    func hasCardFill(after group: [Int]) -> Bool {
+        guard let last = group.last else { return false }
+        let upperBound = min(bitmap.height - 1, last + 4)
+        guard last < upperBound else { return false }
+        return ((last + 1)...upperBound).contains { isGalleryCardFill(row($0)) }
+    }
 
-    // The card top is the first full-width stroke followed by card fill.
-    guard let topGroupIndex = groups.firstIndex(where: { group in
-        guard let start = group.first else { return false }
-        let cardRow = start + outlineRows
-        return cardRow < bitmap.height && isGalleryCardFill(row(cardRow))
-    }), groups.indices.contains(topGroupIndex + 1) else { return nil }
-    let topEdge = groups[topGroupIndex][0]
+    // The card top is the first full-width stroke followed by card fill; the
+    // count of outline rows in that group measures the inset stroke thickness.
+    guard let topGroupIndex = groups.firstIndex(where: { hasCardFill(after: $0) }),
+          groups.indices.contains(topGroupIndex + 1) else { return nil }
+    let topGroup = groups[topGroupIndex]
+    guard let topEdge = topGroup.first else { return nil }
+    let strokeRows = topGroup.count
 
     // The next full-width stroke below the card fill is the bottom outline;
     // its contiguous group continues into the hard shadow below the stroke.
@@ -79,7 +86,7 @@ func cardOutlineEdges(in bitmap: RasterBitmap, viewport: CGSize) -> (top: Int, b
           let fillBottom = (1...8).map({ blockStart - $0 }).first(where: { y in
               y >= 0 && isGalleryCardFill(row(y))
           }) else { return nil }
-    let bottomEdge = fillBottom + outlineRows
+    let bottomEdge = fillBottom + strokeRows
     guard bottomEdge >= blockStart, bottomEdge <= bottomBlock[bottomBlock.count - 1],
           isGalleryOutline(row(topEdge)), isGalleryOutline(row(bottomEdge)) else { return nil }
     return (top: topEdge, bottom: bottomEdge)
