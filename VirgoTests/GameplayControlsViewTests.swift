@@ -68,48 +68,56 @@ struct GameplayControlsViewTests {
 
     // MARK: - Preset selection
 
-    @Test("0.80 selects no preset; 0.75 selects only 75")
+    @Test("0.80 selects no preset; 0.75 selects only Speed 75 percent")
     func presetSelectionMatchesExactIntegerPercent() throws {
         let unselected = makeControls(speed: 0.80)
+        let group = hostedAccessibilityNode(
+            of: unselected,
+            viewport: Self.regularViewport,
+            targetLabel: "Speed presets"
+        )
+        #expect(group != nil, "presets must expose the 'Speed presets' group label")
         for preset in [50, 75, 100, 125] {
+            let label = "Speed \(preset) percent"
             let node = try #require(
                 hostedAccessibilityNode(
                     of: unselected,
                     viewport: Self.regularViewport,
-                    targetLabel: "\(preset)"
+                    targetLabel: label
                 ),
-                "missing preset '\(preset)' at 0.80"
+                "missing preset '\(label)' at 0.80"
             )
             #expect(
                 node.isSelected == false,
-                "0.80 must select no preset; '\(preset)' reported selected"
+                "0.80 must select no preset; '\(label)' reported selected"
             )
         }
 
         let selected = makeControls(speed: 0.75)
         for preset in [50, 100, 125] {
+            let label = "Speed \(preset) percent"
             let node = try #require(
                 hostedAccessibilityNode(
                     of: selected,
                     viewport: Self.regularViewport,
-                    targetLabel: "\(preset)"
+                    targetLabel: label
                 ),
-                "missing preset '\(preset)' at 0.75"
+                "missing preset '\(label)' at 0.75"
             )
             #expect(
                 node.isSelected == false,
-                "'\(preset)' must not be selected at 0.75"
+                "'\(label)' must not be selected at 0.75"
             )
         }
         let seventyFive = try #require(
             hostedAccessibilityNode(
                 of: selected,
                 viewport: Self.regularViewport,
-                targetLabel: "75"
+                targetLabel: "Speed 75 percent"
             ),
-            "missing preset '75' at 0.75"
+            "missing preset 'Speed 75 percent' at 0.75"
         )
-        #expect(seventyFive.isSelected == true, "'75' must be selected at 0.75")
+        #expect(seventyFive.isSelected == true, "'Speed 75 percent' must be selected at 0.75")
     }
 
     @Test("selecting a preset routes its percent through onSpeedChange")
@@ -123,10 +131,10 @@ struct GameplayControlsViewTests {
         let press = hostedPerformPress(
             of: view,
             viewport: Self.regularViewport,
-            targetLabel: "75"
+            targetLabel: "Speed 75 percent"
         )
-        #expect(press.found && press.accepted, "preset '75' must accept a press")
-        #expect(log.values == [0.75], "expected 0.75 from pressing '75', got \(log.values)")
+        #expect(press.found && press.accepted, "preset 'Speed 75 percent' must accept a press")
+        #expect(log.values == [0.75], "expected 0.75 from pressing 'Speed 75 percent', got \(log.values)")
     }
 
     // MARK: - Slider
@@ -222,7 +230,7 @@ struct GameplayControlsViewTests {
         )
         let labels = [
             "Restart", "Play", "Skip to end",
-            "50", "75", "100", "125",
+            "Speed 50 percent", "Speed 75 percent", "Speed 100 percent", "Speed 125 percent",
             "Fine speed, 25 to 150 percent", "Click off"
         ]
         let midYs = labels.compactMap { label in
@@ -236,38 +244,35 @@ struct GameplayControlsViewTests {
         }
     }
 
-    @Test("at 390pt the bar stacks and every control is contained without overlap")
-    func compactWidthUsesStackedLayout() throws {
-        let view = makeControls(speed: 1.0)
-        let result = hostedAccessibilityFramesAndWindow(
-            of: view,
-            viewport: Self.compactViewport
-        )
-        let labels = [
-            "Restart", "Play", "Skip to end",
-            "50", "75", "100", "125",
-            "Fine speed, 25 to 150 percent", "Click off"
-        ]
+    private static let compactControlLabels = [
+        "Restart", "Play", "Skip to end",
+        "Speed 50 percent", "Speed 75 percent", "Speed 100 percent", "Speed 125 percent",
+        "Fine speed, 25 to 150 percent", "Click off"
+    ]
+
+    private func assertControlsContainedAndDisjoint(
+        _ frames: [HostedAccessibilityElementFrameInfo],
+        in viewport: CGRect
+    ) throws -> [(label: String, frame: CGRect)] {
         var controls: [(label: String, frame: CGRect)] = []
-        for label in labels {
-            guard let element = result.frames.first(where: { $0.label == label }) else {
+        for label in Self.compactControlLabels {
+            guard let element = frames.first(where: { $0.label == label }) else {
                 Issue.record(
-                    "missing compact control '\(label)'; frames: \(result.frames.map(\.label))"
+                    "missing compact control '\(label)'; frames: \(frames.map(\.label))"
                 )
                 continue
             }
             controls.append((label, element.frame))
             let frame = element.frame
             #expect(
-                frame.minX >= result.windowFrame.minX - 1
-                    && frame.maxX <= result.windowFrame.maxX + 1
-                    && frame.minY >= result.windowFrame.minY - 1
-                    && frame.maxY <= result.windowFrame.maxY + 1,
-                "'\(label)' frame \(frame) escapes viewport \(result.windowFrame)"
+                frame.minX >= viewport.minX - 1
+                    && frame.maxX <= viewport.maxX + 1
+                    && frame.minY >= viewport.minY - 1
+                    && frame.maxY <= viewport.maxY + 1,
+                "'\(label)' frame \(frame) escapes viewport \(viewport)"
             )
         }
-        #expect(controls.count == labels.count)
-
+        #expect(controls.count == Self.compactControlLabels.count)
         for i in controls.indices {
             for j in controls.indices where j > i {
                 let a = controls[i]
@@ -280,10 +285,38 @@ struct GameplayControlsViewTests {
                 )
             }
         }
+        return controls
+    }
+
+    @Test("at 390pt the bar stacks and every control is contained without overlap")
+    func compactWidthUsesStackedLayout() throws {
+        let view = makeControls(speed: 1.0)
+        let result = hostedAccessibilityFramesAndWindow(
+            of: view,
+            viewport: Self.compactViewport
+        )
+        // The host must not silently expand past the requested 334pt content
+        // width; containment below is checked against that fixed rect.
+        let requestedWidth = Self.compactViewport.width
+        #expect(
+            abs(requestedWidth - 334) <= 1,
+            "390pt split view minus 28pt margins must be 334pt; got \(requestedWidth)"
+        )
+        #expect(
+            abs(result.windowFrame.width - requestedWidth) <= 1,
+            "host width must be 334pt; expanded to \(result.windowFrame.width)pt"
+        )
+        let viewport = CGRect(
+            x: result.windowFrame.minX,
+            y: result.windowFrame.minY,
+            width: requestedWidth,
+            height: result.windowFrame.height
+        )
+        let controls = try assertControlsContainedAndDisjoint(result.frames, in: viewport)
 
         // Screen coordinates are bottom-left origin: upper rows have larger Y.
         let restart = try #require(controls.first { $0.label == "Restart" }?.frame)
-        let preset75 = try #require(controls.first { $0.label == "75" }?.frame)
+        let preset75 = try #require(controls.first { $0.label == "Speed 75 percent" }?.frame)
         let slider = try #require(
             controls.first { $0.label == "Fine speed, 25 to 150 percent" }?.frame
         )

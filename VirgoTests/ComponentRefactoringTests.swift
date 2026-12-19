@@ -195,7 +195,8 @@ struct ComponentRefactoringTests {
             }
             let labels = frames.map(\.label)
             for label in [
-                "Restart", "Play", "Skip to end", "50", "75", "100", "125",
+                "Restart", "Play", "Skip to end", "Speed presets",
+                "Speed 50 percent", "Speed 75 percent", "Speed 100 percent", "Speed 125 percent",
                 "Fine speed, 25 to 150 percent", "Click off"
             ] {
                 #expect(labels.contains(label), "Expected controls labels to include '\(label)', got \(labels)")
