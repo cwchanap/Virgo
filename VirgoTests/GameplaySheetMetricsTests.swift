@@ -72,9 +72,7 @@ struct GameplaySheetMetricsTests {
         let pillSize = CGSize(width: 76, height: 28)
         let top = GameplayJudgmentPopGeometry.topY(
             GameplayJudgmentPopGeometry.PlacementInput(
-                playheadX: head.position.x,
                 pillSize: pillSize,
-                contentWidth: engraving.contentWidth,
                 fallbackStaffTop: 92,
                 engraving: engraving,
                 rowIndex: head.rowIndex
@@ -96,9 +94,7 @@ struct GameplaySheetMetricsTests {
 
         let legacyTop = GameplayJudgmentPopGeometry.topY(
             GameplayJudgmentPopGeometry.PlacementInput(
-                playheadX: 100,
                 pillSize: pillSize,
-                contentWidth: 900,
                 fallbackStaffTop: 110,
                 engraving: nil,
                 rowIndex: 0

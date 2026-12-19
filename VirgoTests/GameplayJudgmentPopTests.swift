@@ -82,6 +82,40 @@ struct GameplayJudgmentPopTests {
         }
     }
 
+    private struct MixedFixtureSheet {
+        let viewModel: GameplayViewModel
+        let gameplayView: GameplayView
+        let engraving: EngravedNotation
+    }
+
+    private func makeMixedFixtureSheet() async throws -> MixedFixtureSheet {
+        let rendered = try DrumTabFixtureHarness.render(
+            DrumTabFixtureCatalog.mixedEighthSixteenth
+        )
+        let viewModel = GameplayViewModel(
+            chart: rendered.chart,
+            metronome: GameplayViewModelTestSupport.makeMetronome()
+        )
+        await viewModel.loadChartData()
+        await viewModel.setupGameplay(loadPersistedSpeed: false)
+        viewModel.isPlaying = true
+        let target = try #require(viewModel.cachedRhythmNoteTargets.first)
+        let gameplayView = GameplayView(
+            chart: viewModel.chart,
+            metronome: viewModel.metronome,
+            initialViewModel: viewModel
+        )
+        viewModel.updateRowWidth(viewport.width)
+        viewModel.recordHit(result: timelineResult(target: target, accuracy: .perfect))
+        viewModel.updateContinuousVisualsForTesting(elapsedTime: 0)
+        let engraving = try #require(viewModel.cachedEngravedNotation)
+        return MixedFixtureSheet(
+            viewModel: viewModel,
+            gameplayView: gameplayView,
+            engraving: engraving
+        )
+    }
+
     private func assertPillClearsRowInk(
         _ pop: HostedAccessibilityElementFrameInfo,
         window: CGRect,
@@ -220,41 +254,74 @@ struct GameplayJudgmentPopTests {
     @Test("judgment pop clears the next hi-hat notehead and beam/stem ink")
     func judgmentPopClearsMixedEighthSixteenthInk() async throws {
         try await TestSetup.withTestSetup {
-            let rendered = try DrumTabFixtureHarness.render(
-                DrumTabFixtureCatalog.mixedEighthSixteenth
-            )
-            let viewModel = GameplayViewModel(
-                chart: rendered.chart,
-                metronome: GameplayViewModelTestSupport.makeMetronome()
-            )
-            await viewModel.loadChartData()
-            await viewModel.setupGameplay(loadPersistedSpeed: false)
-            defer { viewModel.cleanup() }
-            viewModel.isPlaying = true
-            let target = try #require(viewModel.cachedRhythmNoteTargets.first)
-            let gameplayView = GameplayView(
-                chart: viewModel.chart,
-                metronome: viewModel.metronome,
-                initialViewModel: viewModel
-            )
-            viewModel.updateRowWidth(viewport.width)
-            viewModel.recordHit(result: timelineResult(target: target, accuracy: .perfect))
-            viewModel.updateContinuousVisualsForTesting(elapsedTime: 0)
-
+            let fixture = try await makeMixedFixtureSheet()
+            defer { fixture.viewModel.cleanup() }
             let shown = hostedAccessibilityFramesAndWindow(
-                of: hostedSheet(gameplayView),
+                of: hostedSheet(fixture.gameplayView),
                 viewport: viewport
             )
             let pop = try #require(shown.frames.first { $0.identifier == "gameplayJudgment" })
-            let engraving = try #require(viewModel.cachedEngravedNotation)
-            let playhead = try #require(viewModel.purpleBarPosition)
+            let playhead = try #require(fixture.viewModel.purpleBarPosition)
             try assertPillClearsRowInk(
                 pop,
                 window: shown.windowFrame,
-                engraving: engraving,
+                engraving: fixture.engraving,
                 playheadX: CGFloat(playhead.x),
-                rowIndex: viewModel.currentRow
+                rowIndex: fixture.viewModel.currentRow
             )
+        }
+    }
+
+    @Test("judgment pop stays vertically stable as the playhead crosses beam boundaries")
+    func judgmentPopStaysStableAcrossBeamBoundaries() async throws {
+        try await TestSetup.withTestSetup {
+            let fixture = try await makeMixedFixtureSheet()
+            defer { fixture.viewModel.cleanup() }
+            let viewModel = fixture.viewModel
+            let engraving = fixture.engraving
+            let playhead = try #require(viewModel.purpleBarPosition)
+            let row = viewModel.currentRow
+            let beam = try #require(
+                engraving.beams.min { $0.paintedBounds.minX < $1.paintedBounds.minX }
+            )
+            let measure = try #require(engraving.measures.first { $0.rowIndex == row })
+            let positions: [CGFloat] = [
+                measure.xOffset + 20,
+                beam.paintedBounds.minX - 12,
+                beam.paintedBounds.midX,
+                beam.paintedBounds.maxX + 15,
+                measure.xOffset + measure.width - 20
+            ]
+            let rowInk = GameplayJudgmentPopGeometry.rowInkRects(in: engraving, rowIndex: row)
+            var stableTop: CGFloat?
+            for x in positions {
+                viewModel.purpleBarPosition = (x: Double(x), y: playhead.y)
+                let shown = hostedAccessibilityFramesAndWindow(
+                    of: hostedSheet(fixture.gameplayView),
+                    viewport: viewport
+                )
+                let pop = try #require(
+                    shown.frames.first { $0.identifier == "gameplayJudgment" },
+                    "no gameplayJudgment at x=\(x)"
+                )
+                let pillRect = sheetRect(of: pop, in: shown.windowFrame)
+                if let stableTop {
+                    #expect(
+                        abs(pillRect.minY - stableTop) <= 1,
+                        "pop jumped at x=\(x): \(stableTop) → \(pillRect.minY)"
+                    )
+                } else {
+                    stableTop = pillRect.minY
+                }
+                #expect(pillRect.minY >= -1)
+                #expect(pillRect.maxY <= engraving.contentHeight + 1)
+                for ink in rowInk {
+                    #expect(
+                        !pillRect.insetBy(dx: 0.5, dy: 0.5).intersects(ink),
+                        "pop \(pillRect) covers row ink \(ink) at x=\(x)"
+                    )
+                }
+            }
         }
     }
 }
