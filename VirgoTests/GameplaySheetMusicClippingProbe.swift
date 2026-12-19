@@ -141,7 +141,11 @@ extension GameplaySheetMusicGeometrySmokeTests {
                 HStack(alignment: .top, spacing: 0) {
                     Spacer().frame(width: sheetClipMargin)
                     GeometryReader { proxy in
-                        sheet.gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
+                        sheet.gameplayView.sheetMusicView(
+                            geometry: proxy,
+                            colors: .dark,
+                            cardColor: ToyboxTheme.dark.card
+                        )
                     }
                     .frame(width: sheetSize.width, height: sheetSize.height)
                     Spacer()
@@ -162,7 +166,11 @@ extension GameplaySheetMusicGeometrySmokeTests {
     ) -> CGFloat? {
         hostedScrollOffset(
             GeometryReader { proxy in
-                sheet.gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
+                sheet.gameplayView.sheetMusicView(
+                    geometry: proxy,
+                    colors: .dark,
+                    cardColor: ToyboxTheme.dark.card
+                )
             },
             size: mountedViewport,
             scrollY: scrollY

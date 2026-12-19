@@ -147,7 +147,11 @@ struct GameplaySheetMusicGeometrySmokeTests {
     func rasterize(_ sheet: MountedSheet, scrollY: CGFloat) throws -> RasterBitmap {
         try rasterizeHostedView(
             GeometryReader { proxy in
-                sheet.gameplayView.sheetMusicView(geometry: proxy, colors: .dark)
+                sheet.gameplayView.sheetMusicView(
+                    geometry: proxy,
+                    colors: .dark,
+                    cardColor: ToyboxTheme.dark.card
+                )
             },
             size: mountedViewport,
             scrollY: scrollY

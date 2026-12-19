@@ -135,6 +135,7 @@ struct GameplayView: View {
 
     var body: some View {
         let colors = GameplayNotationColors.resolve(colorScheme)
+        let theme = ToyboxTheme.resolve(colorScheme)
         GeometryReader { geometry in
             if let fatalPracticeMessage {
                 rhythmFatalSheet(
@@ -158,7 +159,7 @@ struct GameplayView: View {
                             .background(Palette.stage)
 
                             // Main sheet music area - now the primary scrollable content
-                            sheetMusicView(geometry: geometry, colors: colors)
+                            sheetCard(colors: colors, theme: theme)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                             // Bottom controls
@@ -175,7 +176,8 @@ struct GameplayView: View {
                 .task(id: chart.timingFingerprint) {
                     await practiceStateLoader.load(chart: chart)
                     guard practiceStateLoader.state.isPracticeEnabled else { return }
-                    await prepareGameplay(initialRowWidth: geometry.size.width)
+                    let initialRowWidth = GameplaySheetMetrics.rowWidth(containerWidth: geometry.size.width)
+                    await prepareGameplay(initialRowWidth: initialRowWidth)
                 }
             }
         }
@@ -228,6 +230,31 @@ struct GameplayView: View {
             // metronome-only instead of dropping the BGM failure silently.
             Text((viewModel?.bgmLoadingError ?? "") + "\n\nPlaying with the metronome only.")
         }
+    }
+
+    /// The outlined sheet card: the bare sheet content inset by the card
+    /// padding (plus the outline, since `strokeBorder` takes no layout width)
+    /// and clipped to the card shape.
+    private func sheetCard(colors: GameplayNotationColors, theme: ToyboxTheme) -> some View {
+        let shape = RoundedRectangle(cornerRadius: ToyboxMetrics.cardRadius, style: .circular)
+        return GeometryReader { inner in
+            sheetMusicView(geometry: inner, colors: colors, cardColor: theme.card)
+        }
+        .padding(.top, GameplaySheetMetrics.cardTopPadding + ToyboxMetrics.outlineWidth)
+        .padding(
+            .horizontal,
+            GameplaySheetMetrics.cardHorizontalPadding + ToyboxMetrics.outlineWidth
+        )
+        .clipShape(shape)
+        .toyboxSlab(
+            fill: theme.card,
+            outlineWidth: ToyboxMetrics.outlineWidth,
+            cornerRadius: ToyboxMetrics.cardRadius,
+            shadowOffset: ToyboxMetrics.cardShadow
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("gameplaySheetCard")
+        .padding(.horizontal, GameplaySheetMetrics.horizontalMargin)
     }
 }
 
