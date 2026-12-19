@@ -36,32 +36,35 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
 ## Step 2 — Sheet card, row width, wash and playhead
 
 - [ ] Add `GameplaySheetMetrics.rowWidth(containerWidth:)`. Use it in `prepareGameplay(initialRowWidth:)` and in both `updateRowWidth` call sites in `sheetMusicView`. Test: `rowWidth(containerWidth: 1280) == 1158`.
-- [ ] Wrap the sheet `ScrollView` in the card. Use `.toyboxSlab` with fill `theme.card`, outline 3, radius 26 and shadow 6, inner padding 14 / 30 / 0, and clip to the card shape. Replace `.background(Palette.stage)` with the card fill. Add accessibility id `gameplaySheetCard` on the card container.
+- [ ] Wrap the sheet `ScrollView` in the card. Use `.toyboxSlab` with fill `theme.card`, outline 3, radius 26 and shadow 6. Set the inner padding to top `14 + ToyboxMetrics.outlineWidth`, sides `30 + ToyboxMetrics.outlineWidth` and bottom 0, because `strokeBorder` takes no layout width. Clip to the card shape. Hosted test: at a 1280pt-wide window, a `GeometryReader` inside the card measures `GameplaySheetMetrics.rowWidth(containerWidth: 1280)` (1158). Replace `.background(Palette.stage)` with the card fill. Add accessibility id `gameplaySheetCard` on the card container.
 - [ ] Add `GameplayPlayheadBand.rect(engraving:measuresByIndex:measureIndex:)` to the new file. Unit test it against a fixture engraving: the x-range equals the measure's `xOffset`/`width`, the vertical band contains the row's `paintedBounds`, and the result is `nil` for a missing measure.
-- [ ] Add the wash leaf (`RoundedRectangle(cornerRadius: 16)`, `colors.measureWash`) **below** `GameplayStaticNotationView`. It reads `currentMeasureIndex` and is shown only when `purpleBarPosition != nil`. Replace `GameplayPlayheadBarView` with the ink line (5pt, round cap, spanning the band; legacy: `staffHeight`) and a 9pt-radius top dot.
+- [ ] Add the wash leaf (`RoundedRectangle(cornerRadius: 16)`, `colors.measureWash`) **below** `GameplayStaticNotationView`. It reads `currentMeasureIndex` and is shown only when `purpleBarPosition != nil`. Replace `GameplayPlayheadBarView(position:)` with a leaf that takes `viewModel` and draws the ink line (5pt, round cap, spanning the band; legacy: `staffHeight`) and a 9pt-radius top dot.
+- [ ] Both leaves take `viewModel` and read `purpleBarPosition`, `currentMeasureIndex` and later `latestJudgment` in their own `body`. After this step, `sheetMusicView(geometry:)` must not read any of the three. Check with a grep in review.
 - [ ] `GameplaySheetMusicGeometrySmokeTests`, `GameplaySheetMusicRowAnchorTests`, `GameplaySheetMusicClippingProbe` and `DrumTabPlayheadAlignmentTests` stay green unchanged. If a raster band assumption about the old vermillion column fails, update that assertion only.
 
 ## Step 3 — Judgment batching and pop
 
 - [ ] `GameplayViewModel.swift`: add `@ObservationIgnored var pendingJudgment: TimingAccuracy?`, `private(set) var latestJudgment: TimingAccuracy?` and `@ObservationIgnored var latestJudgmentShownAt: Double = 0`.
 - [ ] `+Computations`: set `pendingJudgment = result.timingAccuracy` in `recordHit` after the duplicate guard, and `pendingJudgment = .miss` in both `scanForMissedNotes` loops when a miss is processed. `resetScoring()` clears all three.
-- [ ] `+VisualUpdates`: at the top of `updateContinuousVisuals(elapsedTime:track:)`:
+- [ ] `+VisualUpdates`: at the **end** of `updateContinuousVisuals(elapsedTime:track:)`, after whichever branch ran (both call `scanForMissedNotes` internally):
   - Publish the pending judgment: set `latestJudgment`, set `shownAt = elapsedTime`, and clear `pendingJudgment`.
-  - Otherwise, set `latestJudgment = nil` once `elapsedTime - shownAt > 0.8`.
+  - Otherwise, set `latestJudgment = nil` when `elapsedTime - shownAt > 0.8 || elapsedTime < shownAt`.
+  - Restructure the early `return` in the timeline branch so the publish step always runs.
 - [ ] Add the pop to the playhead leaf: a 28pt pill with `toyboxColor`, `toyboxLabel` and `textOnCandy`, 17pt right of the playhead at the band top, clamped inside `contentWidth`, id `gameplayJudgment`.
 - [ ] New `GameplayJudgmentBatchingTests`, driven by `GameplayViewModelTestSupport` and `updateContinuousVisualsForTesting`:
   - (a) `recordHit` leaves `latestJudgment` nil until a tick.
   - (b) One tick publishes the most recent of several pending hits.
-  - (c) An auto-miss publishes `.miss`.
+  - (c) An auto-miss found by the miss scan of a tick is published as `.miss` on **that same** tick.
   - (d) The judgment clears after 0.8 s of song time.
   - (e) `resetScoring` clears it.
   - (f) 100 hits leave `notationLayoutGeneration` and `staticNotationInput(...)` equality unchanged. This is the automated stand-in for the "no new dropped frames" check: the sheet never invalidates on hits.
+  - (g) A tick with `elapsedTime` earlier than `shownAt` (rewind) clears the judgment.
 
 ## Step 4 — Header
 
 - [ ] Add `case card` to `ToyboxChipStyle` (fill `theme.card`, text `theme.ink`). Extend the existing chip rendering test.
 - [ ] Rewrite `GameplayHeaderView` per the spec:
-  - Delete `isPlaying`, `onPlayPause`, `onRestart` and the `gameplayHeader*` buttons. Add `practiceSettings`.
+  - Delete `isPlaying`, `onPlayPause`, `onRestart` and the `gameplayHeader*` buttons. Add `practiceSettings`. Keep `viewModel: GameplayViewModel?` optional: `nil` gives `LiveScoreSnapshot.empty`, and all chart metadata comes from `track.chart`.
   - Add `static func tempoText(baseBPM:speed:)`.
   - Use `ToyboxSticker.combo(count:isBroken: combo == 0 && missCount > 0)`.
   - Tiles are labeled Score / Accuracy / Timing. Keep the `ViewThatFits` compact fallback.
@@ -70,25 +73,28 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
   - `SwiftUIRenderingSettingsAndHeaderTests`'s three header tests assert "Timing" (not "QLTY"), the tempo chip text, and that no `gameplayHeaderPlayPauseButton` / `gameplayHeaderRestartButton` exists. The compact-width test still passes.
   - Add `tempoText` cases: `(140, 1.0) → "140 BPM"`, `(140, 0.75) → "105 BPM at 75%"`.
   - Combo-break derivation: combo 0 with no misses is not broken; combo 0 after a miss is broken.
+  - With `viewModel: nil`, the header renders the title, difficulty chip, tempo chip and tiles, and the score tile reads 0.
 
 ## Step 5 — Transport bar
 
-- [ ] Rewrite `GameplayControlsView` per the spec. It keeps the `gameplayMain*` and `gameplaySkipToEndButton` ids, uses the integer-percent preset binding, `ToyboxSlider` (step 0.05) and the `ToyboxToggle` Click control. `onSpeedChange` and its debounce stay untouched.
+- [ ] Rewrite `GameplayControlsView` per the spec. It keeps the `gameplayMain*` and `gameplaySkipToEndButton` ids, uses the integer-percent preset binding, `ToyboxSlider` (step 0.05, `valueText` → `"75%"`) and the `ToyboxToggle` Click control. `onSpeedChange` and its debounce stay untouched.
 - [ ] `GameplayPlaybackControls.swift`: before the view model exists, render the same bar with constant bindings and `.disabled(true)`, using `GameplayView.metronome` and the environment `practiceSettings`.
 - [ ] Tests:
   - Update `ComponentRefactoringTests` controls tests for the new ids and labels.
   - Add a case where the speed is 0.80, so no preset is selected, and one where the speed is 0.75, so "75" is selected.
   - Add a Click toggle test: the binding reads `metronome.isEnabled`.
+  - The slider's accessibility value reads "75%" at 0.75, not "0.75".
 
 ## Step 6 — Root layout and states
 
 - [ ] `GameplayView.body`:
   - Remove `.surface(.ink)`, `.foregroundColor(Palette.chalk)` and `.colorScheme(.dark)`. Apply `.toyboxSurface()`.
   - Read `@Environment(\.colorScheme)` once to build `GameplayNotationColors`.
-  - Always mount header → alert bars → card → transport. The card content is either the loading card (`gameplayLoadingCard`, "Getting the chart ready…") or the notation.
+  - Always mount header → alert bars → card → transport. The card content is either the loading card (`gameplayLoadingCard`, "Getting the chart ready…", private static `GameplayLoadingBar`; `ToyboxProgressBar` is not used, and stays determinate-only) or the notation.
   - Keep `.task(id:)` and the row-width seed.
   - Keep `gameplayRoot` on the container.
-- [ ] Replace `rhythmFatalSheet` with the `ToyboxEmptyStateCard` presentation. Keep its signature and ids so `GameplayViewTests.rhythmFatalSheetRendersMessageOnlyWithoutOnDismiss` keeps passing.
+- [ ] Add a defaulted `actionAccessibilityIdentifier: String? = nil` to `ToyboxEmptyStateCard`, applied to the action button. Extend the existing empty-state card test so the identifier is present when set and absent by default.
+- [ ] Replace `rhythmFatalSheet` with the `ToyboxEmptyStateCard` presentation, keeping its signature. The card container (`.accessibilityElement(children: .contain)`) carries `rhythmFatalPracticeMessage`, and the action carries `rhythmFatalBackButton`. Update `GameplayViewTests.rhythmFatalSheetRendersMessageOnlyWithoutOnDismiss` to assert "This chart can't be shown" plus the message, and that "Back to songs" is absent.
 - [ ] Delete both `.alert` modifiers and add the alert bars:
   - `gameplayMIDIAlertBar`: Resume when `midiAlertOffersResume`.
   - `gameplayBGMAlertBar`: Dismiss clears `bgmLoadingError`.
