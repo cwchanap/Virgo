@@ -157,14 +157,19 @@ struct GameplayControlsView: View {
     private var presetControl: some View {
         ToyboxSegmentedControl(
             selection: presetSelection,
-            options: presetOptions
+            options: presetOptions,
+            accessibilityLabel: "Speed presets"
         )
     }
 
     private var presetOptions: [ToyboxSegmentOption<Int>] {
         PracticeSettingsService.speedPresets.map { preset in
             let percent = Int((preset * 100).rounded())
-            return ToyboxSegmentOption(value: percent, label: "\(percent)")
+            return ToyboxSegmentOption(
+                value: percent,
+                label: "\(percent)",
+                accessibilityLabel: "Speed \(percent) percent"
+            )
         }
     }
 

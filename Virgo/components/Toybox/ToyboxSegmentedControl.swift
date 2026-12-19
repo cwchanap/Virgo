@@ -5,6 +5,14 @@ import SwiftUI
 struct ToyboxSegmentOption<Value: Hashable>: Identifiable {
     let value: Value
     let label: String
+    /// Optional spoken label; defaults to the visible `label`.
+    let accessibilityLabel: String?
+
+    init(value: Value, label: String, accessibilityLabel: String? = nil) {
+        self.value = value
+        self.label = label
+        self.accessibilityLabel = accessibilityLabel
+    }
 
     var id: Value { value }
 }
@@ -81,6 +89,7 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
                 .contentShape(RoundedRectangle(cornerRadius: ToyboxMetrics.segmentRadius, style: .circular))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(option.accessibilityLabel ?? option.label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
