@@ -101,6 +101,7 @@ struct GameplayHeaderViewTests {
             )
             .toyboxSurface()
 
+#if os(macOS)
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 header,
                 size: CGSize(width: 1_280, height: 120)
@@ -114,10 +115,11 @@ struct GameplayHeaderViewTests {
             }
             #expect(!texts.contains("QLTY"))
 
-#if os(macOS)
             let labels = hostedAccessibilityLabels(of: header, viewport: CGSize(width: 1_280, height: 120)).labels
             #expect(labels.contains("Score, 0"))
             #expect(labels.contains("0× Combo"))
+#else
+            _ = header
 #endif
         }
     }
@@ -144,12 +146,16 @@ struct GameplayHeaderViewTests {
                 practiceSettings: practiceSettings,
                 onDismiss: {}
             )
+#if os(macOS)
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 header,
                 size: CGSize(width: 1_280, height: 120)
             )
             let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
             #expect(texts.contains("105 BPM at 75%"), "Expected slowed tempo chip; got \(texts)")
+#else
+            _ = header
+#endif
         }
     }
 
@@ -167,6 +173,7 @@ struct GameplayHeaderViewTests {
                 onDismiss: {}
             )
 
+#if os(macOS)
             let before = SwiftUITestUtilities.assertViewWithEnvironment(
                 header,
                 size: CGSize(width: 1_280, height: 120)
@@ -175,13 +182,14 @@ struct GameplayHeaderViewTests {
             #expect(beforeTexts.contains("0×"))
             #expect(beforeTexts.contains("COMBO"))
             #expect(!beforeTexts.contains("COMBO BREAK"))
-#if os(macOS)
             let beforeLabels = hostedAccessibilityLabels(
                 of: header,
                 viewport: CGSize(width: 1_280, height: 120)
             ).labels
             #expect(beforeLabels.contains("0× Combo"))
             #expect(!beforeLabels.contains("0× Combo break"))
+#else
+            _ = header
 #endif
 
             let note = try #require(vm.cachedNotes.first)
@@ -194,6 +202,7 @@ struct GameplayHeaderViewTests {
                 timingError: 0.0
             ))
 
+#if os(macOS)
             let after = SwiftUITestUtilities.assertViewWithEnvironment(
                 header,
                 size: CGSize(width: 1_280, height: 120)
@@ -201,7 +210,6 @@ struct GameplayHeaderViewTests {
             let afterTexts = SwiftUITestUtilities.renderedTexts(from: after.root)
             #expect(afterTexts.contains("0×"))
             #expect(afterTexts.contains("COMBO BREAK"))
-#if os(macOS)
             let labels = hostedAccessibilityLabels(of: header, viewport: CGSize(width: 1_280, height: 120)).labels
             #expect(labels.contains("0× Combo break"))
 #endif

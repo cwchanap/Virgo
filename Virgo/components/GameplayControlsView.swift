@@ -222,8 +222,8 @@ struct GameplayControlsView: View {
 
             ToyboxSlider(
                 value: speedSliderBinding,
-                range: 0.25...1.5,
-                step: 0.05,
+                range: PracticeSettingsService.minSpeed...PracticeSettingsService.maxSpeed,
+                step: PracticeSettingsService.speedIncrement,
                 label: "Fine speed, 25 to 150 percent",
                 valueText: { "\(Int(($0 * 100).rounded()))%" }
             )
@@ -260,7 +260,8 @@ struct GameplayControlsView: View {
     private var clickBinding: Binding<Bool> {
         Binding(
             get: { metronome.isEnabled },
-            set: { _ in
+            set: { newValue in
+                guard newValue != metronome.isEnabled else { return }
                 let effectiveBPM = practiceSettings.effectiveBPM(baseBPM: track.bpm)
                 metronome.toggle(bpm: effectiveBPM, timeSignature: track.timeSignature)
             }

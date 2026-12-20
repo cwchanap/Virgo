@@ -312,7 +312,7 @@ final class VirgoUITests: XCTestCase {
         #if os(macOS)
         _ = try tapControl(named: "Back", in: app, timeout: 5)
         #else
-        app.navigationBars.buttons.firstMatch.click()
+        app.navigationBars.buttons.firstMatch.tap()
         #endif
         _ = try requireSettingsContent(in: app, timeout: 5)
         XCTAssertTrue(

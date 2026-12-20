@@ -490,12 +490,14 @@ struct GameplayMIDIDisconnectTests {
 
         viewModel.startPlayback()
         #expect(viewModel.isPlaying)
+        let resumeMessage = "Your selected MIDI device disconnected. Reconnect it, then resume when ready."
 
         // (a) Disconnect while playing marks the interrupted run.
         viewModel.handleSelectedMIDISourceDisconnect()
         #expect(viewModel.isPlaying == false)
         #expect(viewModel.isShowingMIDIDeviceAlert == true)
         #expect(viewModel.midiAlertOffersResume == true)
+        #expect(viewModel.midiDeviceAlertMessage == resumeMessage)
 
         // (b) A source-unavailable retry is refused but keeps Resume offered.
         setCoreMIDISourceAvailable(false, provider: provider)
@@ -503,6 +505,7 @@ struct GameplayMIDIDisconnectTests {
         #expect(viewModel.isPlaying == false)
         #expect(viewModel.isShowingMIDIDeviceAlert == true)
         #expect(viewModel.midiAlertOffersResume == true)
+        #expect(viewModel.midiDeviceAlertMessage == resumeMessage)
 
         // (c) Reconnecting and resuming clears the alert and Resume offer.
         setCoreMIDISourceAvailable(true, provider: provider)

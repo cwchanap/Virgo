@@ -206,6 +206,15 @@ struct GameplaySheetMusicRowAnchorTests {
         }
     }
 
+    @Test("adjustedAnchorTops floors fractional scaled headroom to whole points")
+    func adjustedAnchorTopsFloorFractionalScaledHeadroom() {
+        let adjusted = GameplayRowAnchorGeometry.adjustedAnchorTops(
+            [10, 0],
+            pillHeight: GameplayJudgmentPopGeometry.height + 0.5
+        )
+        #expect(adjusted == [9, 0])
+    }
+
     /// Verifies that a chart with crash notes (default position .aboveLine5) produces
     /// a layout where the crash note head sits above the staff, and the anchor column
     /// still renders successfully.
