@@ -11,6 +11,12 @@ import Foundation
 import DrumNotation
 
 extension GameplayViewModel {
+    /// Per-row painted ink rects installed atomically with the engraving
+    /// (`GameplayNotationInstall.rowInkRectsByRow`).
+    var cachedNotationRowInkRectsByRow: [Int: [CGRect]] {
+        notationInstall?.rowInkRectsByRow ?? [:]
+    }
+
     /// Tears down runtime state for a chart whose persisted timing is fatally
     /// inconsistent. The setup request already allocated `generation`; the reset
     /// reuses it so the reset remains a single notation installation.

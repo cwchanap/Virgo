@@ -123,7 +123,7 @@ struct GameplayHeaderView: View {
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     scoreTiles(snapshot)
-                    comboSticker(snapshot, alignment: .leading)
+                    comboSticker(snapshot, alignment: .leading, cappedToAvailableWidth: true)
                 }
             }
         }
@@ -196,7 +196,11 @@ struct GameplayHeaderView: View {
         }
     }
 
-    private func comboSticker(_ snapshot: LiveScoreSnapshot, alignment: Alignment) -> some View {
+    private func comboSticker(
+        _ snapshot: LiveScoreSnapshot,
+        alignment: Alignment,
+        cappedToAvailableWidth: Bool = false
+    ) -> some View {
         let showMilestone = viewModel?.showMilestoneAnimation ?? false
         // shortcut: a 5-digit count reserve covers realistic charts; a longer
         // combo can still exceed the reserved frame, revisit if needed.
@@ -208,7 +212,12 @@ struct GameplayHeaderView: View {
         .animation(.spring(response: 0.3, dampingFraction: 0.5), value: showMilestone)
         .animation(.default, value: snapshot.currentCombo)
         .fixedSize(horizontal: true, vertical: true)
-        .frame(width: comboStickerReservedWidth, alignment: alignment)
+        .frame(
+            minWidth: cappedToAvailableWidth ? 0 : comboStickerReservedWidth,
+            idealWidth: cappedToAvailableWidth ? comboStickerReservedWidth : nil,
+            maxWidth: comboStickerReservedWidth,
+            alignment: alignment
+        )
     }
 }
 

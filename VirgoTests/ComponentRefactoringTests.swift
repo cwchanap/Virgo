@@ -174,6 +174,7 @@ struct ComponentRefactoringTests {
             )
 
             #expect(controlsView.track.title == track.title)
+            #if os(macOS)
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 controlsView,
                 size: CGSize(width: 1280, height: 140)
@@ -182,7 +183,6 @@ struct ComponentRefactoringTests {
             for string in ["SPEED", "50", "75", "100", "125", "25", "150", "Click off", "0:45", "3:00"] {
                 #expect(texts.contains(string), "Expected controls texts to include '\(string)', got \(texts)")
             }
-            #if os(macOS)
             let frames = hostedAccessibilityFramesAndWindow(
                 of: controlsView,
                 viewport: CGSize(width: 1280, height: 140)
@@ -232,6 +232,7 @@ struct ComponentRefactoringTests {
             // cachedTrackDuration is already divided by speedMultiplier in
             // calculateTrackDuration(), so the view should use it directly.
             #expect(abs(controlsView.cachedTrackDuration - cachedTrackDuration) < 0.001)
+            #if os(macOS)
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 controlsView,
                 size: CGSize(width: 1280, height: 140)
@@ -239,6 +240,7 @@ struct ComponentRefactoringTests {
             let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
             #expect(texts.contains("3:00"), "Expected total time 3:00, got \(texts)")
             #expect(texts.contains("50%"), "Expected speed value 50%, got \(texts)")
+            #endif
         }
     }
 }

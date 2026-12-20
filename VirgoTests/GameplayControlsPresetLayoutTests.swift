@@ -138,6 +138,31 @@ struct GameplayControlsPresetLayoutTests {
                 !speedFrame.insetBy(dx: 0.5, dy: 0.5).intersects(presetFrame),
                 "compact speed readout \(speedFrame) overlaps preset \(presetFrame)"
             )
+            #expect(
+                speedFrame.maxX <= presetFrame.minX + 1,
+                "speed readout \(speedFrame) must sit beside presets \(presetFrame) at 334pt"
+            )
+        }
+    }
+
+    @Test("at 300pt the stacked speed row wraps instead of overflowing")
+    func compactTransportWrapsSpeedRowWhenTooNarrow() throws {
+        let result = hostedAccessibilityFramesAndWindow(
+            of: makeControls(),
+            viewport: CGSize(width: 300, height: 360)
+        )
+        #expect(abs(result.windowFrame.width - 300) <= 1)
+        let speedFrame = try assertSpeedReadoutSingleLine(result.frames, expected: "100%")
+        let presetFrames = try assertPresetsSingleLine(result.frames, in: result.windowFrame)
+        for presetFrame in presetFrames {
+            #expect(
+                !speedFrame.insetBy(dx: 0.5, dy: 0.5).intersects(presetFrame),
+                "wrapped speed readout \(speedFrame) overlaps preset \(presetFrame)"
+            )
+            #expect(
+                speedFrame.minY >= presetFrame.maxY - 1,
+                "speed readout \(speedFrame) must sit above presets \(presetFrame) when wrapped"
+            )
         }
     }
 }

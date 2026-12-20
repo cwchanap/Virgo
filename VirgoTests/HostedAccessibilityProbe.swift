@@ -641,7 +641,19 @@ func hostedAccessibilityFrames(
     defer { restoreEnhancedUI() }
     hostingView.layoutSubtreeIfNeeded()
     hostingView.displayIfNeeded()
-    return walkElementFrames(roots: [hostingView, window])
+
+    let deadline = Date().addingTimeInterval(2)
+    var frames = walkElementFrames(roots: [hostingView, window])
+    var previousSignature: [String] = []
+    while Date() < deadline {
+        let signature = frames.map { "\($0.identifier)|\($0.label)|\($0.frame)" }
+        if signature == previousSignature, !signature.isEmpty { break }
+        previousSignature = signature
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        hostingView.layoutSubtreeIfNeeded()
+        frames = walkElementFrames(roots: [hostingView, window])
+    }
+    return frames
 }
 
 /// `accessibilityValue` implementations return a String (SwiftUI nodes) or an

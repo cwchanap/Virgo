@@ -223,9 +223,32 @@ private struct ToyboxStartScreen: View {
 /// Fits the app's titled window so SwiftUI's 900×450 default clips neither
 /// the Toybox Start pill nor the dock, while leaving offscreen hosted views
 /// (borderless test windows) at their requested viewport size.
-private struct MacWindowFitter: NSViewRepresentable {
+struct MacWindowFitter: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { FitterView() }
     func updateNSView(_ nsView: NSView, context: Context) {}
+
+    static func fit(window: NSWindow, visible: NSRect) {
+        guard window.styleMask.contains(.titled) else { return }
+        let desiredContent = NSSize(width: 1024, height: 540)
+        let desiredFrame = window.frameRect(
+            forContentRect: NSRect(origin: .zero, size: desiredContent)
+        )
+        let minFrameSize = NSSize(
+            width: min(desiredFrame.width, visible.width),
+            height: min(desiredFrame.height, visible.height)
+        )
+        window.contentMinSize = window.contentRect(
+            forFrameRect: NSRect(origin: .zero, size: minFrameSize)
+        ).size
+        var frame = window.frame
+        frame.size.width = max(minFrameSize.width, min(frame.width, visible.width))
+        frame.size.height = max(minFrameSize.height, min(frame.height, visible.height))
+        frame.origin.x = max(visible.minX, min(frame.minX, visible.maxX - frame.width))
+        frame.origin.y = max(visible.minY, min(frame.minY, visible.maxY - frame.height))
+        if frame != window.frame {
+            window.setFrame(frame, display: true)
+        }
+    }
 
     private final class FitterView: NSView {
         override func viewDidMoveToWindow() {
@@ -233,20 +256,7 @@ private struct MacWindowFitter: NSViewRepresentable {
             guard let window, window.styleMask.contains(.titled) else { return }
             DispatchQueue.main.async {
                 guard let screen = window.screen ?? NSScreen.main else { return }
-                let minContent = NSSize(width: 1024, height: 540)
-                window.contentMinSize = minContent
-                let minFrame = window.frameRect(
-                    forContentRect: NSRect(origin: .zero, size: minContent)
-                )
-                let visible = screen.visibleFrame
-                var frame = window.frame
-                frame.size.width = max(minFrame.width, min(frame.width, visible.width))
-                frame.size.height = max(minFrame.height, min(frame.height, visible.height))
-                frame.origin.x = max(visible.minX, min(frame.minX, visible.maxX - frame.width))
-                frame.origin.y = max(visible.minY, min(frame.minY, visible.maxY - frame.height))
-                if frame != window.frame {
-                    window.setFrame(frame, display: true)
-                }
+                MacWindowFitter.fit(window: window, visible: screen.visibleFrame)
             }
         }
     }

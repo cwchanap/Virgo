@@ -400,10 +400,14 @@ struct GameplayNotationInstall: Equatable, Sendable {
     /// playback-observed sheet reads this array instead of rescanning the
     /// engraving's primitives on every frame invalidation.
     let rowAnchorTops: [CGFloat]
+    /// Per-row painted ink rects derived once at install so the judgment pop
+    /// never rescans the engraving's primitives on playhead ticks.
+    let rowInkRectsByRow: [Int: [CGRect]]
 
     init(engraving: EngravedNotation, presentation: GameplayNotationPresentation) {
         self.engraving = engraving
         self.presentation = presentation
         self.rowAnchorTops = GameplayRowAnchorGeometry.anchorTops(for: engraving)
+        self.rowInkRectsByRow = GameplayJudgmentPopGeometry.rowInkRectsByRow(in: engraving)
     }
 }

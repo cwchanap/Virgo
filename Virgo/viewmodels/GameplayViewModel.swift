@@ -169,7 +169,7 @@ final class GameplayViewModel {
     /// app-owned presentation (annotations + VoiceOver labels) built
     /// alongside it. The private storage keeps every replacement behind
     /// `installPreparedNotation(_:generation:)`.
-    private var notationInstall: GameplayNotationInstall?
+    private(set) var notationInstall: GameplayNotationInstall?
     /// Worker/preparation generation, advanced before a worker result lands.
     private(set) var notationLayoutGeneration: UInt64 = 0
     /// Generation actually installed; static sheet identity reads this so a
