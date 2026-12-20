@@ -156,8 +156,10 @@ extension GameplayView {
                                 .equatable()
                             GameplayPlayheadLayer(viewModel: viewModel, colors: colors, width: staticInput.contentWidth)
                         }
+                        // Fill a narrower viewport: macOS 26 centers scroll content
+                        // smaller than the scroll view, shifting sparse sheets.
                         .frame(
-                            width: staticInput.contentWidth,
+                            width: max(staticInput.contentWidth, sheetProxy.size.width),
                             height: staticInput.scrollContentHeight(
                                 viewportHeight: sheetProxy.size.height
                             ),
