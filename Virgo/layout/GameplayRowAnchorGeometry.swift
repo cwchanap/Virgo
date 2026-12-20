@@ -58,7 +58,7 @@ enum GameplayRowAnchorGeometry {
     ) -> [CGFloat] {
         let extra = extraHeadroom(forPillHeight: pillHeight)
         guard extra > 0 else { return rowAnchorTops }
-        return rowAnchorTops.map { max(0, $0 - extra) }
+        return rowAnchorTops.map { max(0, ($0 - extra).rounded(.down)) }
     }
 
     /// Per-row topmost Y over the contributing primitive families: rows

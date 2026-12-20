@@ -48,14 +48,12 @@ extension GameplayViewModel {
         inputManager.refreshGameplayConfigurationFromSettingsIfNeeded()
 
         if shouldGateGameplayOnSelectedMIDISource && !inputManager.hasSelectedMIDISourcePreference {
-            midiDeviceAlertMessage = "Select your MIDI device before starting."
-            isShowingMIDIDeviceAlert = true
+            showMIDIStartGateAlert(message: "Select your MIDI device before starting.")
             return
         }
 
         if shouldGateGameplayOnSelectedMIDISource && !inputManager.isSelectedMIDISourceAvailable {
-            midiDeviceAlertMessage = "Reconnect or select your MIDI device before starting."
-            isShowingMIDIDeviceAlert = true
+            showMIDIStartGateAlert(message: "Reconnect or select your MIDI device before starting.")
             return
         }
 
@@ -128,6 +126,13 @@ extension GameplayViewModel {
         // manager must use the same zero-point so hits are judged relative to what the
         // player hears, not relative to when startPlayback() was called.
         syncInputTimelineWithScheduledStart()
+    }
+
+    private func showMIDIStartGateAlert(message: String) {
+        if !midiAlertOffersResume {
+            midiDeviceAlertMessage = message
+        }
+        isShowingMIDIDeviceAlert = true
     }
 
     /// Synchronizes InputManager's song-start time with the scheduled playback start

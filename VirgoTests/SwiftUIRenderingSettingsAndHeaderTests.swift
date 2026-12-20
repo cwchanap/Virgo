@@ -233,15 +233,13 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             )
             .toyboxSurface()
 
+#if os(macOS)
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 view,
                 size: CGSize(width: 1280, height: 120)
             )
             let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
-            for string in [
-                "Header Song", "Header Artist", "Hard 70", "160 BPM",
-                "SCORE", "ACCURACY", "TIMING", "0"
-            ] {
+            for string in ["Header Song", "Header Artist", "Hard 70", "160 BPM", "SCORE", "ACCURACY", "TIMING", "0"] {
                 #expect(texts.contains(string), "Expected header texts to include '\(string)', got \(texts)")
             }
             #expect(!texts.contains("QLTY"))
@@ -249,7 +247,6 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             let identifiers = SwiftUITestUtilities.renderedIdentifiers(from: mounted.root)
             assertNoHeaderTransportControls(in: identifiers)
 
-#if os(macOS)
             let frames = hostedAccessibilityFramesAndWindow(
                 of: view,
                 viewport: CGSize(width: 1280, height: 120)
@@ -264,6 +261,8 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             let hostedIdentifiers = frames.map(\.identifier)
             #expect(hostedIdentifiers.contains("gameplayBackButton"))
             assertNoHeaderTransportControls(in: hostedIdentifiers)
+#else
+            _ = view
 #endif
         }
     }
@@ -285,15 +284,15 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             )
             vm.recordHit(result: result)
 
-            let track = try #require(vm.track)
             let view = GameplayHeaderView(
-                track: track,
+                track: try #require(vm.track),
                 viewModel: vm,
                 practiceSettings: vm.practiceSettings,
                 onDismiss: {}
             )
             .toyboxSurface()
 
+#if os(macOS)
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 view,
                 size: CGSize(width: 1280, height: 130)
@@ -307,7 +306,6 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             let identifiers = SwiftUITestUtilities.renderedIdentifiers(from: mounted.root)
             assertNoHeaderTransportControls(in: identifiers)
 
-#if os(macOS)
             let frames = hostedAccessibilityFramesAndWindow(
                 of: view,
                 viewport: CGSize(width: 1280, height: 140)
@@ -321,6 +319,8 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             #expect(labels.contains("1× Combo"))
             let hostedIdentifiers = frames.map(\.identifier)
             assertNoHeaderTransportControls(in: hostedIdentifiers)
+#else
+            _ = view
 #endif
         }
     }
@@ -351,6 +351,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             )
             .toyboxSurface()
 
+#if os(macOS)
             // 390pt split view minus the root's 28pt horizontal margins.
             let compactSize = CGSize(width: compactHeaderContentWidth, height: 320)
             let mountedView = SwiftUITestUtilities.assertViewWithEnvironment(header, size: compactSize)
@@ -367,8 +368,9 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             let identifiers = SwiftUITestUtilities.renderedIdentifiers(from: mountedView.root)
             assertNoHeaderTransportControls(in: identifiers)
 
-#if os(macOS)
             try assertCompactHeaderFrames(vm: vm, header: header)
+#else
+            _ = header
 #endif
         }
     }

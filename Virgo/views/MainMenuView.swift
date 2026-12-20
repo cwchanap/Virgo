@@ -228,7 +228,7 @@ struct MacWindowFitter: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 
     static func fit(window: NSWindow, visible: NSRect) {
-        guard window.styleMask.contains(.titled) else { return }
+        guard window.styleMask.contains(.titled), !window.styleMask.contains(.fullScreen) else { return }
         let desiredContent = NSSize(width: 1024, height: 540)
         let desiredFrame = window.frameRect(
             forContentRect: NSRect(origin: .zero, size: desiredContent)
@@ -254,7 +254,8 @@ struct MacWindowFitter: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window, window.styleMask.contains(.titled) else { return }
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, self.window === window else { return }
                 guard let screen = window.screen ?? NSScreen.main else { return }
                 MacWindowFitter.fit(window: window, visible: screen.visibleFrame)
             }

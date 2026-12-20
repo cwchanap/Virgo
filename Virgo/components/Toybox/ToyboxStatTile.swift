@@ -42,6 +42,7 @@ struct ToyboxStatTile: View {
                     .toyboxUppercaseLabel(ToyboxType.statLabel, tracking: ToyboxType.statLabelTracking)
                     .foregroundStyle(theme.mutedText)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                 Text(value)
                     .font(ToyboxType.rubik(22, weight: .black))
                     .monospacedDigit()
