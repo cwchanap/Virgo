@@ -42,7 +42,7 @@ final class SongsTabUITests: XCTestCase {
     // MARK: - Helper Methods
 
     /// Waits for the Start button to appear and taps it.
-    /// Use this instead of directly calling app.buttons["Start"].tap() to avoid flakiness.
+    /// Use this instead of directly calling app.buttons["Start"].click() to avoid flakiness.
     @MainActor
     private func tapStartButton() throws {
         try openSongsView(in: app)
@@ -156,10 +156,10 @@ final class SongsTabUITests: XCTestCase {
         let serverTab = try requireControl(named: "Server", in: app, timeout: 5)
         
         // Test switching between sub-tabs
-        serverTab.tap()
+        serverTab.click()
         XCTAssertTrue(switchToServerTab(app: app))
 
-        downloadedTab.tap()
+        downloadedTab.click()
         XCTAssertTrue(switchToDownloadedTab(app: app))
     }
     
@@ -264,7 +264,7 @@ final class SongsTabUITests: XCTestCase {
             XCTFail("Expected the visible Play button to expose its per-song accessibility identifier")
             return
         }
-        visiblePlayButton.tap()
+        visiblePlayButton.click()
 
         // Verify the same song's button changes to pause (may take a moment for audio to start).
         let sameSongPauseButton = app.buttons.matching(
@@ -275,7 +275,7 @@ final class SongsTabUITests: XCTestCase {
             // retry once while the same song's hittable Play remains,
             // then hold the same Pause assertion with a longer window.
             if let retryPlayButton = hittableFooterButton(label: "Play", identifier: playButtonID) {
-                retryPlayButton.tap()
+                retryPlayButton.click()
             }
         }
         XCTAssertTrue(
@@ -288,7 +288,7 @@ final class SongsTabUITests: XCTestCase {
             XCTFail("Expected the tapped song's Pause button to be hittable after playback started")
             return
         }
-        hittablePause.tap()
+        hittablePause.click()
         XCTAssertTrue(
             sameSongPauseButton.waitForNonExistence(timeout: 10),
             "The tapped song's Pause control should disappear after pausing"
@@ -327,7 +327,7 @@ final class SongsTabUITests: XCTestCase {
         // Dismiss the picker sheet if present (grid path); harmless if absent.
         let done = app.buttons["difficultyPickerDoneButton"]
         if done.waitForExistence(timeout: 2) {
-            done.tap()
+            done.click()
             XCTAssertTrue(done.waitForNonExistence(timeout: 3), "Picker sheet should dismiss on Done")
         }
     }
@@ -360,7 +360,7 @@ final class SongsTabUITests: XCTestCase {
             XCTFail("Expected the visible Delete button to expose its per-song accessibility identifier")
             return
         }
-        visibleDeleteButton.tap()
+        visibleDeleteButton.click()
 
         // Verify deletion progress indicator appears
         let deletingText = app.staticTexts["Deleting..."]
@@ -394,7 +394,7 @@ final class SongsTabUITests: XCTestCase {
             // neighboring fixture cannot be deleted by mistake.
             if let retryDeleteButton = hittableFooterButton(label: "Delete", identifier: deleteButtonID),
                retryDeleteButton.isEnabled {
-                retryDeleteButton.tap()
+                retryDeleteButton.click()
             }
             let retryExpectation = expectation(
                 for: exactCountPredicate,
@@ -458,7 +458,7 @@ final class SongsTabUITests: XCTestCase {
             return
         }
         let deletedTitle = String(deleteButton.label.dropFirst("Delete ".count))
-        deleteButton.tap()
+        deleteButton.click()
 
         if !waitForStaticText(containing: "7 songs downloaded", in: app, timeout: 10) {
             // The tap may not have landed (or the optimistic removal was
@@ -471,7 +471,7 @@ final class SongsTabUITests: XCTestCase {
                 NSPredicate(format: "label == %@", "Delete \(deletedTitle)")
             ).firstMatch
             if retryDeleteButton.waitForExistence(timeout: 3) {
-                retryDeleteButton.tap()
+                retryDeleteButton.click()
             }
         }
         XCTAssertTrue(

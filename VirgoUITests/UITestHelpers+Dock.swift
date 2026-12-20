@@ -283,7 +283,7 @@ extension XCTestCase {
             return try requireControl(named: "Pause", in: app, timeout: timeout, file: file, line: line)
         }
         let playPause = try requireGameplayPlayPauseControl(in: app, timeout: timeout)
-        playPause.tap()
+        playPause.click()
         return try requireControl(named: "Pause", in: app, timeout: timeout, file: file, line: line)
     }
 

@@ -69,7 +69,7 @@ final class GameplayBGMFailureUITests: XCTestCase {
             dismissButton.waitForExistence(timeout: 5),
             "The BGM failure alert bar should expose a Dismiss button"
         )
-        dismissButton.tap()
+        dismissButton.click()
         XCTAssertTrue(
             alertBar.waitForNonExistence(timeout: 5),
             "The BGM failure alert bar should disappear after tapping Dismiss"
@@ -130,7 +130,7 @@ final class GameplayBGMFailureUITests: XCTestCase {
             doneButton.waitForExistence(timeout: 3),
             "Session results must survive the shortcut attempt"
         )
-        doneButton.tap()
+        doneButton.click()
 
         _ = try requireSongsContent(in: app, timeout: 10)
         XCTAssertTrue(

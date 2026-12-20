@@ -6,6 +6,9 @@
 //
 
 import XCTest
+#if os(macOS)
+import AppKit
+#endif
 
 enum UITestFailure: Error {
     case elementNotFound(String)
@@ -31,7 +34,7 @@ extension XCUIElement {
             return
         }
 
-        self.tap()
+        self.click()
 
         let deleteString = String(repeating: XCUIKeyboardKey.delete.rawValue, count: stringValue.count)
         self.typeText(deleteString)
@@ -101,10 +104,16 @@ extension XCTestCase {
         app.activate()
 
         let deadline = Date().addingTimeInterval(timeout)
+        var reopenSent = false
         repeat {
             if initialAppContentIsVisible(in: app) {
                 return true
             }
+            #if os(macOS)
+            if !reopenSent, !app.windows.firstMatch.exists, app.state != .notRunning {
+                reopenSent = sendReopenEvent(to: app)
+            }
+            #endif
 
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
             app.activate()
@@ -112,6 +121,62 @@ extension XCTestCase {
 
         return initialAppContentIsVisible(in: app) || app.windows.firstMatch.exists
     }
+
+    /// SwiftUI's WindowGroup can leave a relaunched process running with no
+    /// window after rapid launch/terminate cycles. A reopen Apple event makes
+    /// AppKit create its default window again.
+    @discardableResult
+    func ensureAppHasWindow(in app: XCUIApplication, timeout: TimeInterval = 4) -> Bool {
+        if app.windows.firstMatch.waitForExistence(timeout: 1) {
+            return true
+        }
+        guard app.state != .notRunning else { return false }
+        #if os(macOS)
+        app.activate()
+        _ = sendReopenEvent(to: app)
+        #endif
+        return app.windows.firstMatch.waitForExistence(timeout: timeout)
+    }
+
+    /// Launches/relaunches the app if needed and makes sure it has a window.
+    private func ensureAppRunningWithWindow(_ app: XCUIApplication) {
+        if app.state == .notRunning {
+            app.launch()
+        }
+        // Rapid launch/terminate cycles can leave SwiftUI's WindowGroup
+        // running with no window; reopen it, and relaunch only if that
+        // did not produce a window.
+        if !ensureAppHasWindow(in: app) {
+            app.terminate()
+            app.launch()
+            _ = ensureAppHasWindow(in: app)
+        }
+    }
+
+    #if os(macOS)
+    private func sendReopenEvent(to app: XCUIApplication) -> Bool {
+        let snapshot = app.debugDescription
+        let pid: pid_t? = snapshot.range(of: "pid: ").flatMap { range in
+            let digits = snapshot[range.upperBound...].prefix { $0.isNumber }
+            return pid_t(String(digits))
+        }
+        guard let pid else { return false }
+        let target = NSAppleEventDescriptor(processIdentifier: pid)
+        let event = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass),
+            eventID: AEEventID(kAEReopenApplication),
+            targetDescriptor: target,
+            returnID: AEReturnID(kAutoGenerateReturnID),
+            transactionID: AETransactionID(kAnyTransactionID)
+        )
+        do {
+            _ = try event.sendEvent(options: [.noReply], timeout: 2)
+            return true
+        } catch {
+            return false
+        }
+    }
+    #endif
 
     private func initialAppContentIsVisible(in app: XCUIApplication) -> Bool {
         app.buttons["startButton"].exists ||
@@ -124,7 +189,7 @@ extension XCTestCase {
         for label in systemDialogButtonLabels {
             let button = root.buttons[label]
             if button.exists {
-                button.tap()
+                button.click()
                 return true
             }
         }
@@ -133,7 +198,7 @@ extension XCTestCase {
             NSPredicate(format: "label CONTAINS[c] %@", "Continue")
         ).firstMatch
         if continueButton.exists {
-            continueButton.tap()
+            continueButton.click()
             return true
         }
 
@@ -232,6 +297,9 @@ extension XCTestCase {
         return [
             app.staticTexts.matching(predicate).firstMatch,
             stableSongElement(containing: text, in: app),
+            // Combined SwiftUI accessibility elements (e.g. the compact
+            // gameplay header's "title by artist" label) expose as `Other`.
+            app.otherElements.matching(predicate).firstMatch,
             app.cells.matching(predicate).firstMatch
         ]
     }
@@ -414,7 +482,7 @@ extension XCTestCase {
         line: UInt = #line
     ) throws -> XCUIElement {
         let element = try requireControl(named: name, in: app, timeout: timeout, file: file, line: line)
-        element.tap()
+        element.click()
         return element
     }
 
@@ -445,7 +513,7 @@ extension XCTestCase {
         let identifier = "chartScores\(difficulty)"
         let scoresButton = app.buttons[identifier]
         if scoresButton.exists {
-            scoresButton.tap()
+            scoresButton.click()
             return
         }
 
@@ -459,7 +527,7 @@ extension XCTestCase {
 
         difficultyButton.coordinate(withNormalizedOffset: CGVector(dx: 1.0, dy: 0.5))
             .withOffset(CGVector(dx: 26, dy: 0))
-            .tap()
+            .click()
     }
 
     @discardableResult
@@ -520,9 +588,7 @@ extension XCTestCase {
         line: UInt = #line
     ) throws {
         for attempt in 0..<2 {
-            if app.state == .notRunning {
-                app.launch()
-            }
+            ensureAppRunningWithWindow(app)
 
             dismissSetupAssistantIfPresent(timeout: 1, returningTo: app)
 
@@ -540,7 +606,7 @@ extension XCTestCase {
             // destination: return to Songs through the dock (content
             // wait, not dock text).
             if app.buttons["dock.songs"].waitForExistence(timeout: 0.5) {
-                app.buttons["dock.songs"].tap()
+                app.buttons["dock.songs"].click()
                 if songsViewIsLoaded(in: app, timeout: timeout) {
                     return
                 }
@@ -564,13 +630,16 @@ extension XCTestCase {
             // Activate first: a screen-coordinate click on a background
             // app's window only activates it and never reaches the button.
             app.activate()
-            startControl.tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            startControl.click()
 
             if songsViewIsLoaded(in: app, timeout: timeout) {
                 return
             }
 
-            guard attempt == 0, app.state == .notRunning else { break }
+            // A click immediately after launch can be consumed activating the
+            // window. Retry once while the app is still running on Start.
+            guard attempt == 0 else { break }
         }
 
         XCTAssertTrue(
@@ -679,7 +748,7 @@ extension XCTestCase {
             file: file,
             line: line
         )
-        difficultyElement.tap()
+        difficultyElement.click()
 
         try requireGameplayRoot(in: app, timeout: timeout, file: file, line: line)
         try requireStaticText(containing: songTitle, in: app, timeout: timeout, file: file, line: line)
@@ -701,7 +770,7 @@ extension XCTestCase {
             throw UITestFailure.elementNotFound("gameplay back")
         }
 
-        backButton.tap()
+        backButton.click()
     }
 
     /// Wait for multiple elements to exist
@@ -747,7 +816,7 @@ extension XCTestCase {
         ], timeout: timeout) else { return false }
 
         if !controlIsSelected(downloadedTab) {
-            downloadedTab.tap()
+            downloadedTab.click()
         }
 
         return waitForStaticText(containing: "songs available", in: app, timeout: timeout) ||
@@ -762,7 +831,7 @@ extension XCTestCase {
         ], timeout: timeout) else { return false }
 
         if !controlIsSelected(serverTab) {
-            serverTab.tap()
+            serverTab.click()
         }
 
         return app.buttons["refreshServerSongsButton"].waitForExistence(timeout: timeout) ||

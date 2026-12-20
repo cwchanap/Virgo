@@ -64,7 +64,7 @@ final class ServerSongsUITests: XCTestCase {
         XCTAssertTrue(waitForEnabled(refreshButton))
 
         // Test refresh functionality
-        refreshButton.tap()
+        refreshButton.click()
 
         XCTAssertTrue(waitForServerTabState())
     }
@@ -109,7 +109,7 @@ final class ServerSongsUITests: XCTestCase {
         XCTAssertTrue(waitForEnabled(refreshButton))
 
         // Test refresh button tap
-        refreshButton.tap()
+        refreshButton.click()
 
         XCTAssertTrue(waitForServerTabState())
     }
@@ -125,7 +125,7 @@ final class ServerSongsUITests: XCTestCase {
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
         
         // Test search functionality
-        searchField.tap()
+        searchField.click()
         searchField.typeText("test")
         
         // Verify clear button appears
@@ -133,18 +133,18 @@ final class ServerSongsUITests: XCTestCase {
         XCTAssertTrue(clearButton.waitForExistence(timeout: 3))
         
         // Test clear functionality
-        clearButton.tap()
+        clearButton.click()
         XCTAssertTrue(clearButton.waitForNonExistence(timeout: 3))
         
         // Test search in Server tab
         XCTAssertTrue(switchToServerTab(app: app))
         
         // Search should work in server tab too
-        searchField.tap()
+        searchField.click()
         searchField.typeText("server")
         XCTAssertTrue(clearButton.waitForExistence(timeout: 3))
         
-        clearButton.tap()
+        clearButton.click()
         XCTAssertTrue(clearButton.waitForNonExistence(timeout: 3))
     }
     
@@ -155,7 +155,7 @@ final class ServerSongsUITests: XCTestCase {
         // Check Downloaded tab song count
         let downloadedTab = try requireControl(named: "Downloaded", in: app, timeout: 5)
         if !controlIsSelected(downloadedTab) {
-            downloadedTab.tap()
+            downloadedTab.click()
         }
 
         let songCountText = app.staticTexts.matching(textContainsPredicate("songs available")).firstMatch
@@ -163,14 +163,14 @@ final class ServerSongsUITests: XCTestCase {
         
         // Switch to Server tab and check count updates
         let serverTab = try requireControl(named: "Server", in: app, timeout: 5)
-        serverTab.tap()
+        serverTab.click()
 
         // Song count should update when switching tabs
         XCTAssertTrue(songCountText.waitForExistence(timeout: 5))
         let serverCountText = elementText(songCountText)
 
         // Switch back to Downloaded tab
-        downloadedTab.tap()
+        downloadedTab.click()
         let downloadedCountText = elementText(songCountText)
         
         // Assert that counts are tracked separately between tabs

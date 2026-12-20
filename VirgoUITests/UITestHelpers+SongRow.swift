@@ -89,7 +89,7 @@ extension XCTestCase {
             )
             throw UITestFailure.elementNotFound("open/expand control for \(songTitle)")
         }
-        control.tap()
+        control.click()
 
         XCTAssertTrue(
             waitForStaticText(containing: "Select Difficulty", in: app, timeout: timeout),
