@@ -8,7 +8,7 @@
 import SwiftUI
 
 extension GameplayView {
-    var controlsView: some View {
+    func controlsView(verticalSpaceConstrained: Bool) -> some View {
         let isPlayingBinding = Binding(
             get: { self.viewModel?.isPlaying ?? false },
             set: { self.viewModel?.isPlaying = $0 }
@@ -27,12 +27,13 @@ extension GameplayView {
             metronome: viewModel?.metronome ?? metronome,
             practiceSettings: viewModel?.practiceSettings ?? practiceSettings,
             cachedTrackDuration: viewModel?.cachedTrackDuration ?? 0,
+            verticalSpaceConstrained: verticalSpaceConstrained,
             onPlayPause: { self.viewModel?.togglePlayback() },
             onRestart: { self.viewModel?.restartPlayback() },
             onSkipToEnd: { self.viewModel?.skipToEnd() },
             onSpeedChange: { self.viewModel?.updateSpeed($0) }
         )
         .disabled(!isGameplayReady)
-        .padding(.bottom, 26)
+        .padding(.bottom, verticalSpaceConstrained ? 8 : 26)
     }
 }

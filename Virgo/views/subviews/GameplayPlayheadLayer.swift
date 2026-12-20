@@ -100,6 +100,8 @@ struct GameplayPlayheadLayer: View {
     let viewModel: GameplayViewModel
     let colors: GameplayNotationColors
     let width: CGFloat
+    let viewportWidth: CGFloat
+    let horizontalScrollOffset: CGFloat
 
     var body: some View {
         if let position = viewModel.purpleBarPosition {
@@ -117,6 +119,8 @@ struct GameplayPlayheadLayer: View {
                         position: position,
                         band: band,
                         contentWidth: width,
+                        viewportWidth: viewportWidth,
+                        horizontalScrollOffset: horizontalScrollOffset,
                         contentHeight: engraving?.contentHeight,
                         rowInkRects: viewModel.cachedNotationRowInkRectsByRow[viewModel.currentRow] ?? []
                     )
@@ -151,13 +155,17 @@ enum GameplayJudgmentPopGeometry {
         let rowInkRects: [CGRect]
     }
 
-    /// Leading edge: 17pt right of the playhead, clamped inside `contentWidth`.
+    /// Leading edge: 17pt right of the playhead, clamped inside the visible
+    /// horizontal range (defaulting to the whole content width).
     static func leadingX(
         playheadX: CGFloat,
         pillWidth: CGFloat,
-        contentWidth: CGFloat
+        contentWidth: CGFloat,
+        visibleHorizontalRange: ClosedRange<CGFloat>? = nil
     ) -> CGFloat {
-        max(0, min(playheadX + horizontalGap, contentWidth - pillWidth))
+        let lowerBound = visibleHorizontalRange?.lowerBound ?? 0
+        let upperBound = visibleHorizontalRange?.upperBound ?? contentWidth
+        return max(lowerBound, min(playheadX + horizontalGap, upperBound - pillWidth))
     }
 
     /// Top edge in sheet coordinates. With no engraving the legacy fallback
@@ -315,6 +323,8 @@ private struct GameplayJudgmentPop: View {
     let position: (x: Double, y: Double)
     let band: CGRect?
     let contentWidth: CGFloat
+    let viewportWidth: CGFloat
+    let horizontalScrollOffset: CGFloat
     let contentHeight: CGFloat?
     let rowInkRects: [CGRect]
 
@@ -325,6 +335,8 @@ private struct GameplayJudgmentPop: View {
             playheadX: CGFloat(position.x),
             fallbackStaffTop: fallbackStaffTop,
             contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            horizontalScrollOffset: horizontalScrollOffset,
             contentHeight: contentHeight,
             rowInkRects: rowInkRects
         ) {
@@ -353,6 +365,8 @@ private struct GameplayJudgmentPopPlacement: Layout {
     let playheadX: CGFloat
     let fallbackStaffTop: CGFloat
     let contentWidth: CGFloat
+    let viewportWidth: CGFloat
+    let horizontalScrollOffset: CGFloat
     let contentHeight: CGFloat?
     let rowInkRects: [CGRect]
 
@@ -368,10 +382,16 @@ private struct GameplayJudgmentPopPlacement: Layout {
     ) {
         guard let pill = subviews.first else { return }
         let pillSize = pill.sizeThatFits(.unspecified)
+        let visibleMinX = max(0, min(horizontalScrollOffset, contentWidth))
+        let visibleMaxX = max(
+            visibleMinX,
+            min(contentWidth, horizontalScrollOffset + viewportWidth)
+        )
         let x = GameplayJudgmentPopGeometry.leadingX(
             playheadX: playheadX,
             pillWidth: pillSize.width,
-            contentWidth: contentWidth
+            contentWidth: contentWidth,
+            visibleHorizontalRange: visibleMinX...visibleMaxX
         )
         let y = GameplayJudgmentPopGeometry.topY(
             GameplayJudgmentPopGeometry.PlacementInput(

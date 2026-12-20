@@ -408,6 +408,31 @@ struct GameplayNotationInstall: Equatable, Sendable {
         self.engraving = engraving
         self.presentation = presentation
         self.rowAnchorTops = GameplayRowAnchorGeometry.anchorTops(for: engraving)
-        self.rowInkRectsByRow = GameplayJudgmentPopGeometry.rowInkRectsByRow(in: engraving)
+        var inkRows = GameplayJudgmentPopGeometry.rowInkRectsByRow(in: engraving)
+        // Feel marks and rhythm warnings are app ink painted over the row, so
+        // the judgment pop must clear them along with the engraved glyphs.
+        for mark in presentation.annotations.feelMarks {
+            inkRows[mark.rowIndex, default: []].append(
+                GameplayNotationInstall.centeredRect(center: mark.position, size: mark.size)
+            )
+        }
+        for warning in presentation.annotations.rhythmWarnings {
+            guard let rowIndex = warning.rowIndex else { continue }
+            inkRows[rowIndex, default: []].append(
+                GameplayNotationInstall.centeredRect(center: warning.position, size: warning.size)
+            )
+        }
+        self.rowInkRectsByRow = inkRows
+    }
+
+    /// Annotation positions are centers (matches their paint-time layout);
+    /// the collision cache stores frames.
+    private static func centeredRect(center: CGPoint, size: CGSize) -> CGRect {
+        CGRect(
+            x: center.x - size.width / 2,
+            y: center.y - size.height / 2,
+            width: size.width,
+            height: size.height
+        )
     }
 }

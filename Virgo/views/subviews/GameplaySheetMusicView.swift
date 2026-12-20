@@ -13,6 +13,28 @@
 import SwiftUI
 import DrumNotation
 
+/// Tracks horizontal scrolling through the scroll-geometry API: a
+/// GeometryReader preference never re-measures on macOS because AppKit
+/// scrolling moves the clip view, not the SwiftUI layout. Older systems keep
+/// the pre-existing behavior (no horizontal tracking, pill still clamps to
+/// the content width).
+private struct GameplaySheetScrollTracker: ViewModifier {
+    @Binding var horizontalOffset: CGFloat
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, iOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentOffset.x
+            } action: { _, newOffset in
+                horizontalOffset = newOffset
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// Pure sheet-card dimensions shared by the root card and the row-width seed.
 enum GameplaySheetMetrics {
     /// Root horizontal margin on each side of the sheet card.
@@ -150,22 +172,14 @@ extension GameplayView {
             GeometryReader { sheetProxy in
                 ScrollViewReader { proxy in
                     ScrollView([.horizontal, .vertical], showsIndicators: false) {
-                        ZStack(alignment: .topLeading) {
-                            GameplayMeasureWashLayer(viewModel: viewModel, colors: colors)
-                            GameplayStaticNotationView(input: staticInput)
-                                .equatable()
-                            GameplayPlayheadLayer(viewModel: viewModel, colors: colors, width: staticInput.contentWidth)
-                        }
-                        // Fill a narrower viewport: macOS 26 centers scroll content
-                        // smaller than the scroll view, shifting sparse sheets.
-                        .frame(
-                            width: max(staticInput.contentWidth, sheetProxy.size.width),
-                            height: staticInput.scrollContentHeight(
-                                viewportHeight: sheetProxy.size.height
-                            ),
-                            alignment: .topLeading
+                        sheetScrollContent(
+                            viewModel: viewModel,
+                            colors: colors,
+                            staticInput: staticInput,
+                            viewportSize: sheetProxy.size
                         )
                     }
+                    .modifier(GameplaySheetScrollTracker(horizontalOffset: $sheetHorizontalScrollOffset))
                     .background(cardColor)
                     .onChange(of: viewModel.currentRow) { _, newRow in
                         guard shouldAutoScrollSheet(
@@ -194,6 +208,34 @@ extension GameplayView {
         } else {
             GameplayLoadingCard()
         }
+    }
+
+    /// The scroll canvas content: measure wash, static notation, playhead.
+    /// Sized to fill a narrower viewport because macOS 26 centers scroll
+    /// content smaller than the scroll view, shifting sparse sheets.
+    func sheetScrollContent(
+        viewModel: GameplayViewModel,
+        colors: GameplayNotationColors,
+        staticInput: GameplayStaticNotationInput,
+        viewportSize: CGSize
+    ) -> some View {
+        ZStack(alignment: .topLeading) {
+            GameplayMeasureWashLayer(viewModel: viewModel, colors: colors)
+            GameplayStaticNotationView(input: staticInput)
+                .equatable()
+            GameplayPlayheadLayer(
+                viewModel: viewModel,
+                colors: colors,
+                width: staticInput.contentWidth,
+                viewportWidth: viewportSize.width,
+                horizontalScrollOffset: sheetHorizontalScrollOffset
+            )
+        }
+        .frame(
+            width: max(staticInput.contentWidth, viewportSize.width),
+            height: staticInput.scrollContentHeight(viewportHeight: viewportSize.height),
+            alignment: .topLeading
+        )
     }
 
     func staticNotationInput(
