@@ -135,6 +135,30 @@ struct GameplaySheetMetricsTests {
         )
     }
 
+    @Test("judgment pop keeps content-width clamping without scroll tracking")
+    func judgmentPopKeepsContentWidthClampingWithoutScrollTracking() throws {
+        let untrackedRange: ClosedRange<CGFloat>? = GameplayJudgmentPopGeometry.visibleHorizontalRange(
+            contentWidth: 900,
+            viewportWidth: 270,
+            horizontalScrollOffset: nil
+        )
+        #expect(untrackedRange == nil)
+        #expect(
+            GameplayJudgmentPopGeometry.leadingX(
+                playheadX: 650,
+                pillWidth: 76,
+                contentWidth: 900,
+                visibleHorizontalRange: untrackedRange
+            ) == 667
+        )
+        let trackedRange = try #require(GameplayJudgmentPopGeometry.visibleHorizontalRange(
+            contentWidth: 900,
+            viewportWidth: 270,
+            horizontalScrollOffset: 500
+        ))
+        #expect(trackedRange == 500...770)
+    }
+
     private func assertMissingBandCases(
         engraving: EngravedNotation,
         measuresByIndex: [Int: EngravedMeasure]

@@ -101,7 +101,7 @@ struct GameplayPlayheadLayer: View {
     let colors: GameplayNotationColors
     let width: CGFloat
     let viewportWidth: CGFloat
-    let horizontalScrollOffset: CGFloat
+    let horizontalScrollOffset: CGFloat?
 
     var body: some View {
         if let position = viewModel.purpleBarPosition {
@@ -166,6 +166,23 @@ enum GameplayJudgmentPopGeometry {
         let lowerBound = visibleHorizontalRange?.lowerBound ?? 0
         let upperBound = visibleHorizontalRange?.upperBound ?? contentWidth
         return max(lowerBound, min(playheadX + horizontalGap, upperBound - pillWidth))
+    }
+
+    /// The horizontal viewport range in sheet coordinates when scrolling is
+    /// actually tracked; nil preserves the content-width clamp on systems
+    /// without scroll-geometry tracking.
+    static func visibleHorizontalRange(
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat,
+        horizontalScrollOffset: CGFloat?
+    ) -> ClosedRange<CGFloat>? {
+        guard let horizontalScrollOffset else { return nil }
+        let visibleMinX = max(0, min(horizontalScrollOffset, contentWidth))
+        let visibleMaxX = max(
+            visibleMinX,
+            min(contentWidth, horizontalScrollOffset + viewportWidth)
+        )
+        return visibleMinX...visibleMaxX
     }
 
     /// Top edge in sheet coordinates. With no engraving the legacy fallback
@@ -324,7 +341,7 @@ private struct GameplayJudgmentPop: View {
     let band: CGRect?
     let contentWidth: CGFloat
     let viewportWidth: CGFloat
-    let horizontalScrollOffset: CGFloat
+    let horizontalScrollOffset: CGFloat?
     let contentHeight: CGFloat?
     let rowInkRects: [CGRect]
 
@@ -366,7 +383,7 @@ private struct GameplayJudgmentPopPlacement: Layout {
     let fallbackStaffTop: CGFloat
     let contentWidth: CGFloat
     let viewportWidth: CGFloat
-    let horizontalScrollOffset: CGFloat
+    let horizontalScrollOffset: CGFloat?
     let contentHeight: CGFloat?
     let rowInkRects: [CGRect]
 
@@ -382,16 +399,16 @@ private struct GameplayJudgmentPopPlacement: Layout {
     ) {
         guard let pill = subviews.first else { return }
         let pillSize = pill.sizeThatFits(.unspecified)
-        let visibleMinX = max(0, min(horizontalScrollOffset, contentWidth))
-        let visibleMaxX = max(
-            visibleMinX,
-            min(contentWidth, horizontalScrollOffset + viewportWidth)
+        let visibleHorizontalRange = GameplayJudgmentPopGeometry.visibleHorizontalRange(
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            horizontalScrollOffset: horizontalScrollOffset
         )
         let x = GameplayJudgmentPopGeometry.leadingX(
             playheadX: playheadX,
             pillWidth: pillSize.width,
             contentWidth: contentWidth,
-            visibleHorizontalRange: visibleMinX...visibleMaxX
+            visibleHorizontalRange: visibleHorizontalRange
         )
         let y = GameplayJudgmentPopGeometry.topY(
             GameplayJudgmentPopGeometry.PlacementInput(
