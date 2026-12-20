@@ -67,14 +67,14 @@ struct MacWindowFitterTests {
 
     @Test("fullscreen windows are left untouched")
     func fullscreenWindowUntouched() {
-        let frame = NSRect(x: 10, y: 20, width: 320, height: 240)
         let window = makeWindow(
-            contentSize: frame.size,
-            origin: frame.origin,
+            contentSize: NSSize(width: 320, height: 240),
+            origin: NSPoint(x: 10, y: 20),
             styleMask: [.titled, .resizable, .closable, .miniaturizable, .fullScreen]
         )
+        let initialFrame = window.frame
         MacWindowFitter.fit(window: window, visible: NSRect(x: 0, y: 0, width: 1280, height: 832))
-        #expect(window.frame == frame)
+        #expect(window.frame == initialFrame)
     }
 
     private func assertFrame(_ frame: NSRect, inside visible: NSRect) {
