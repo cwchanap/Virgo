@@ -176,8 +176,14 @@ struct GameplayJudgmentPopTests {
                 min(CGFloat(position.x) + 17, contentWidth - pop.frame.width)
             )
             let leading = pop.frame.minX - shown.windowFrame.minX
-            #expect(abs(leading - expectedLeading) <= 2)
-            #expect(pop.frame.maxX - shown.windowFrame.minX <= contentWidth + 1.5)
+            let trailing = pop.frame.maxX - shown.windowFrame.minX
+            let popDiagnostics = "leading \(leading), expected \(expectedLeading), "
+                + "trailing \(trailing), pop \(pop.frame), window \(shown.windowFrame), "
+                + "contentWidth \(contentWidth), position \(position), "
+                + "rowWidth \(viewModel.cachedLayoutRowWidth), "
+                + "engravingWidth \(viewModel.cachedEngravedNotation?.contentWidth ?? -1)"
+            #expect(abs(leading - expectedLeading) <= 2, "\(popDiagnostics)")
+            #expect(trailing <= contentWidth + 1.5, "\(popDiagnostics)")
             let sheetTop = shown.windowFrame.maxY - pop.frame.maxY
             #expect(sheetTop >= -1, "pop must stay inside the sheet top; got \(sheetTop)")
 
@@ -214,13 +220,18 @@ struct GameplayJudgmentPopTests {
             let leading = pop.frame.minX - shown.windowFrame.minX
             let trailing = pop.frame.maxX - shown.windowFrame.minX
             let expectedLeading = contentWidth - pop.frame.width
+            let popDiagnostics = "leading \(leading), trailing \(trailing), "
+                + "expectedLeading \(expectedLeading), pop \(pop.frame), "
+                + "window \(shown.windowFrame), contentWidth \(contentWidth), "
+                + "rowWidth \(viewModel.cachedLayoutRowWidth), "
+                + "engravingWidth \(viewModel.cachedEngravedNotation?.contentWidth ?? -1)"
             #expect(
                 abs(leading - expectedLeading) <= 2,
-                "right-edge pop leading \(leading) != clamped \(expectedLeading)"
+                "right-edge pop leading \(leading) != clamped \(expectedLeading); \(popDiagnostics)"
             )
             #expect(
                 abs(trailing - contentWidth) <= 2 && trailing <= contentWidth + 1.5,
-                "right-edge pop trailing \(trailing) must stay inside \(contentWidth)"
+                "right-edge pop trailing \(trailing) must stay inside \(contentWidth); \(popDiagnostics)"
             )
         }
     }
