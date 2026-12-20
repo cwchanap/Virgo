@@ -19,6 +19,13 @@ import DrumNotation
 /// the pre-existing behavior (no horizontal tracking, pill still clamps to
 /// the content width).
 private struct GameplaySheetScrollTracker: ViewModifier {
+    static var isTrackingAvailable: Bool {
+        if #available(macOS 15.0, iOS 18.0, *) {
+            return true
+        }
+        return false
+    }
+
     @Binding var horizontalOffset: CGFloat
 
     @ViewBuilder
@@ -228,7 +235,9 @@ extension GameplayView {
                 colors: colors,
                 width: staticInput.contentWidth,
                 viewportWidth: viewportSize.width,
-                horizontalScrollOffset: sheetHorizontalScrollOffset
+                horizontalScrollOffset: GameplaySheetScrollTracker.isTrackingAvailable
+                    ? sheetHorizontalScrollOffset
+                    : nil
             )
         }
         .frame(
