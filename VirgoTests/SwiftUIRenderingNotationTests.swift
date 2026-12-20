@@ -304,4 +304,32 @@ struct SwiftUIRenderingNotationTests {
             )
         }
     }
+
+    #if os(macOS)
+    @Test("TimeSignatureSymbol applies the resolved ink to both meter numerals")
+    func timeSignatureSymbolAppliesInk() throws {
+        let size = CGSize(width: 100, height: 100)
+        func darkPixelCount(ink: Color?) throws -> Int {
+            let symbol: AnyView
+            if let ink {
+                symbol = AnyView(TimeSignatureSymbol(timeSignature: .fourFour, ink: ink))
+            } else {
+                symbol = AnyView(TimeSignatureSymbol(timeSignature: .fourFour))
+            }
+            let raster = try rasterizeView(
+                ZStack {
+                    Color.white
+                    symbol
+                },
+                size: size
+            )
+            return raster.count { $0.alpha > 20 && $0.red < 100 && $0.green < 100 && $0.blue < 100 }
+        }
+        let defaultDark = try darkPixelCount(ink: nil)
+        let chalkDark = try darkPixelCount(ink: Palette.chalk)
+        let inkDark = try darkPixelCount(ink: GameplayNotationColors.light.ink)
+        #expect(defaultDark == chalkDark)
+        #expect(inkDark > 50, "resolved ink must paint both meter numerals; got \(inkDark) dark pixels")
+    }
+    #endif
 }

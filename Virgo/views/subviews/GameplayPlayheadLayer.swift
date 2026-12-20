@@ -103,8 +103,9 @@ struct GameplayPlayheadLayer: View {
 
     var body: some View {
         if let position = viewModel.purpleBarPosition {
+            let engraving = viewModel.cachedEngravedNotation
             let band = GameplayPlayheadBand.rect(
-                engraving: viewModel.cachedEngravedNotation,
+                engraving: engraving,
                 measuresByIndex: viewModel.cachedNotationMeasuresByIndex,
                 measureIndex: viewModel.currentMeasureIndex
             )
@@ -116,8 +117,8 @@ struct GameplayPlayheadLayer: View {
                         position: position,
                         band: band,
                         contentWidth: width,
-                        engraving: viewModel.cachedEngravedNotation,
-                        rowIndex: viewModel.currentRow
+                        contentHeight: engraving?.contentHeight,
+                        rowInkRects: viewModel.cachedNotationRowInkRectsByRow[viewModel.currentRow] ?? []
                     )
                 }
             }
@@ -144,8 +145,10 @@ enum GameplayJudgmentPopGeometry {
     struct PlacementInput {
         let pillSize: CGSize
         let fallbackStaffTop: CGFloat
-        let engraving: EngravedNotation?
-        let rowIndex: Int
+        /// `EngravedNotation.contentHeight`; nil on the legacy no-engraving path.
+        let contentHeight: CGFloat?
+        /// Precomputed row ink rects from `GameplayNotationInstall`.
+        let rowInkRects: [CGRect]
     }
 
     /// Leading edge: 17pt right of the playhead, clamped inside `contentWidth`.
@@ -164,11 +167,10 @@ enum GameplayJudgmentPopGeometry {
     static func topY(_ input: PlacementInput) -> CGFloat {
         let pillHeight = max(input.pillSize.height, height)
         let fallbackStaffTop = input.fallbackStaffTop
-        guard let engraving = input.engraving else {
+        guard let contentHeight = input.contentHeight else {
             return max(0, fallbackStaffTop - pillHeight - inkGap)
         }
-        let rowInk = rowInkRects(in: engraving, rowIndex: input.rowIndex)
-        let contentHeight = engraving.contentHeight
+        let rowInk = input.rowInkRects
         let maxTop = max(0, contentHeight - pillHeight)
         guard !rowInk.isEmpty else {
             return min(max(0, fallbackStaffTop - pillHeight - inkGap), maxTop)
@@ -186,10 +188,66 @@ enum GameplayJudgmentPopGeometry {
         return firstClearTop(overlapping: rowInk, height: pillHeight, maxTop: maxTop)
     }
 
-    /// Painted ink of `rowIndex`: furniture plus every primitive that can sit
+    /// Single-pass grouping of `rowInkRects(in:rowIndex:)` for every row,
+    /// computed once when an engraving is installed so playhead ticks never
+    /// rescan the engraving's primitives.
+    static func rowInkRectsByRow(in engraving: EngravedNotation) -> [Int: [CGRect]] {
+        var rectsByRow: [Int: [CGRect]] = [:]
+        func add(_ rect: CGRect, to row: Int) {
+            guard !rect.isNull, !rect.isEmpty else { return }
+            rectsByRow[row, default: []].append(rect)
+        }
+        for row in engraving.rows {
+            add(row.paintedBounds, to: row.index)
+        }
+        addRowIndexedPrimitives(engraving, add: add)
+        addNoteLinkedPrimitives(engraving, add: add)
+        return rectsByRow
+    }
+
+    private static func addRowIndexedPrimitives(
+        _ engraving: EngravedNotation,
+        add: (CGRect, Int) -> Void
+    ) {
+        for head in engraving.noteHeads { add(head.paintedBounds, head.rowIndex) }
+        for rest in engraving.rests { add(rest.paintedBounds, rest.rowIndex) }
+        for ledger in engraving.ledgerLines { add(ledger.paintedBounds, ledger.rowIndex) }
+        for dot in engraving.rhythmDots { add(dot.paintedBounds, dot.rowIndex) }
+        for control in engraving.controls { add(control.paintedBounds, control.rowIndex) }
+        for tuplet in engraving.tuplets { add(tuplet.paintedBounds, tuplet.rowIndex) }
+    }
+
+    private static func addNoteLinkedPrimitives(
+        _ engraving: EngravedNotation,
+        add: (CGRect, Int) -> Void
+    ) {
+        let noteRows = Dictionary(
+            engraving.noteHeads.map { ($0.noteID, $0.rowIndex) },
+            uniquingKeysWith: { _, last in last }
+        )
+        for stem in engraving.stems {
+            for row in Set(stem.noteIDs.compactMap { noteRows[$0] }) {
+                add(stem.paintedBounds, row)
+            }
+        }
+        for beam in engraving.beams {
+            for row in Set(beam.noteIDs.compactMap { noteRows[$0] }) {
+                add(beam.paintedBounds, row)
+            }
+        }
+        for flag in engraving.flags {
+            if let row = noteRows[flag.noteID] { add(flag.paintedBounds, row) }
+        }
+        for articulation in engraving.articulations {
+            if let row = noteRows[articulation.noteID] { add(articulation.paintedBounds, row) }
+        }
+    }
+
+    /// Reference per-row ink scan: furniture plus every primitive that can sit
     /// above, below or across the staff. Stems/beams/flags/articulations
     /// carry note IDs rather than a row index, so they resolve through the
-    /// note heads' row map.
+    /// note heads' row map. Tests compare the install-time grouping against
+    /// this scan; placement reads the cache.
     static func rowInkRects(in engraving: EngravedNotation, rowIndex: Int) -> [CGRect] {
         var rects: [CGRect] = []
         if let row = engraving.row(at: rowIndex) {
@@ -257,8 +315,8 @@ private struct GameplayJudgmentPop: View {
     let position: (x: Double, y: Double)
     let band: CGRect?
     let contentWidth: CGFloat
-    let engraving: EngravedNotation?
-    let rowIndex: Int
+    let contentHeight: CGFloat?
+    let rowInkRects: [CGRect]
 
     var body: some View {
         let theme = ToyboxTheme.resolve(colorScheme)
@@ -267,8 +325,8 @@ private struct GameplayJudgmentPop: View {
             playheadX: CGFloat(position.x),
             fallbackStaffTop: fallbackStaffTop,
             contentWidth: contentWidth,
-            engraving: engraving,
-            rowIndex: rowIndex
+            contentHeight: contentHeight,
+            rowInkRects: rowInkRects
         ) {
             Text(accuracy.toyboxLabel)
                 .font(ToyboxType.rubik(14, weight: .black))
@@ -295,8 +353,8 @@ private struct GameplayJudgmentPopPlacement: Layout {
     let playheadX: CGFloat
     let fallbackStaffTop: CGFloat
     let contentWidth: CGFloat
-    let engraving: EngravedNotation?
-    let rowIndex: Int
+    let contentHeight: CGFloat?
+    let rowInkRects: [CGRect]
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
@@ -319,8 +377,8 @@ private struct GameplayJudgmentPopPlacement: Layout {
             GameplayJudgmentPopGeometry.PlacementInput(
                 pillSize: pillSize,
                 fallbackStaffTop: fallbackStaffTop,
-                engraving: engraving,
-                rowIndex: rowIndex
+                contentHeight: contentHeight,
+                rowInkRects: rowInkRects
             )
         )
         pill.place(

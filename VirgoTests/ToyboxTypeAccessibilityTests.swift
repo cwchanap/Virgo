@@ -224,16 +224,6 @@ struct ToyboxTypeAccessibilityTests {
         )
     }
 
-    /// Element frames read from the scroll content layer (top-origin
-    /// content coordinates, y increasing downward as laid out).
-    private struct LayerFrames {
-        let eyebrow: CGRect
-        let hero: CGRect
-        let tagline: CGRect
-        let pill: CGRect
-        let clear: CGRect
-    }
-
     /// Hosts the real MainMenuView at `viewport`, lays out, then reads
     /// element frames from the layer tree. Throws (fails the test) when
     /// the probe finds nothing — never returns zero frames to compare.
@@ -241,7 +231,7 @@ struct ToyboxTypeAccessibilityTests {
     private func layerFrames(
         viewport: CGSize,
         dynamicTypeSize: DynamicTypeSize
-    ) throws -> LayerFrames {
+    ) throws -> StartScreenLayerFrames {
         let container = TestContainer.ephemeralContainer()
         let canvas = MainMenuView()
             .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
@@ -266,12 +256,12 @@ struct ToyboxTypeAccessibilityTests {
         // Layout settles asynchronously; poll until the probe finds the
         // scroll content layer (bounded, never a fixed sleep).
         let deadline = Date().addingTimeInterval(10)
-        var frames: LayerFrames?
+        var frames: StartScreenLayerFrames?
         while frames == nil, Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
             hostingController.view.layoutIfNeeded()
             window.layoutIfNeeded()
-            frames = Self.measureStartLayerFrames(in: hostingController.view)
+            frames = StartScreenLayerGeometry.measureStartLayerFrames(in: hostingController.view)
         }
         return try #require(
             frames,
@@ -283,80 +273,9 @@ struct ToyboxTypeAccessibilityTests {
         case noWindowScene
     }
 
-    /// Finds the scroll content layer — the layer whose DIRECT sublayers
-    /// include the screen's CGDrawingLayers (text renders are drawing
-    /// layers with contents; decorative ring layers carry none) — and
-    /// maps them, in document order, to eyebrow / hero / tagline /
-    /// Start-label / clear, with the pill from its wide background layer.
-    private static func measureStartLayerFrames(in view: UIView) -> LayerFrames? {
-        guard let contentLayer = firstLayer(in: view.layer, where: { layer in
-            (layer.sublayers ?? []).filter { $0.contents != nil }.count >= 5
-        }) else { return nil }
-        let sublayers = contentLayer.sublayers ?? []
-        let drawingIndices = sublayers.indices.filter { sublayers[$0].contents != nil }
-        guard drawingIndices.count >= 5 else { return nil }
-        // Unrotated drawings: frame == layout rect. The hero TEXT drawing
-        // is not usable as the hero frame: its layer is a rotation
-        // bounding box (−3° sticker) whose bounds also overflow the slab
-        // layout (line-box/ink extent), falsely overlapping neighbours
-        // at accessibility sizes (measured at 520pt AX3). The hero's
-        // LAYOUT rect is its slab layer between the eyebrow and hero-text
-        // drawings — SwiftUI paints the slab twice (fill + outline) at
-        // identical geometry plus an offset shadow once, so the repeated
-        // unrotated rect (bounds size at frame center) is the layout.
-        func unrotatedRect(of layer: CALayer) -> CGRect {
-            CGRect(
-                x: layer.frame.midX - layer.bounds.width / 2,
-                y: layer.frame.midY - layer.bounds.height / 2,
-                width: layer.bounds.width,
-                height: layer.bounds.height
-            )
-        }
-        let eyebrowIndex = drawingIndices[0]
-        let heroTextIndex = drawingIndices[1]
-        let taglineIndex = drawingIndices[2]
-        let slabCandidates = sublayers[(eyebrowIndex + 1)..<taglineIndex]
-            .filter { $0.contents == nil }
-            .map(unrotatedRect)
-        var slabCounts: [String: (rect: CGRect, count: Int)] = [:]
-        for rect in slabCandidates {
-            let key = "\(rect.origin.x):\(rect.origin.y):\(rect.width):\(rect.height)"
-            slabCounts[key, default: (rect, 0)].count += 1
-        }
-        let hero = slabCounts.values.max { $0.count < $1.count }?.rect
-            ?? unrotatedRect(of: sublayers[heroTextIndex])
-        let tagline = sublayers[taglineIndex].frame
-        // Pill: the 300pt-minimum background layer (>=290 wide, >=80 tall)
-        // below the tagline; its shadow sibling shares the size — the
-        // offset shadow sits lower (larger minY) than the resting pill.
-        guard let pill = sublayers
-            .filter({ $0.frame.width >= 290 && $0.frame.height >= 80 && $0.frame.minY > tagline.minY })
-            .min(by: { $0.frame.minY < $1.frame.minY })?.frame else { return nil }
-        return LayerFrames(
-            eyebrow: sublayers[eyebrowIndex].frame,
-            hero: hero,
-            tagline: tagline,
-            pill: pill,
-            clear: sublayers[drawingIndices[4]].frame
-        )
-    }
-
-    /// Breadth-first layer search (parents before children).
-    private static func firstLayer(in layer: CALayer, where matches: (CALayer) -> Bool) -> CALayer? {
-        var queue = [layer]
-        var head = 0
-        while head < queue.count {
-            let current = queue[head]
-            head += 1
-            if matches(current) { return current }
-            queue.append(contentsOf: current.sublayers ?? [])
-        }
-        return nil
-    }
-
     @MainActor
     private func assertStartScreenFits(
-        _ frames: LayerFrames,
+        _ frames: StartScreenLayerFrames,
         viewport: CGSize,
         context: String
     ) {
@@ -403,5 +322,150 @@ struct ToyboxTypeAccessibilityTests {
             "\(context): Start pill must fit at 300pt inside the column; got \(frames.pill.width)pt"
         )
     }
+
+    @MainActor
+    @Test("stacked gameplay transport fits at accessibility text sizes")
+    func stackedGameplayTransportFitsAtAccessibilityTextSizes() throws {
+        func renderedSize(for dynamicTypeSize: DynamicTypeSize) throws -> (width: Int, height: Int) {
+            let controls = GameplayControlsView(
+                track: DrumTrack.sampleData.first!,
+                isPlaying: .constant(false),
+                playbackProgress: .constant(0.3),
+                metronome: MetronomeEngine(),
+                practiceSettings: PracticeSettingsService(),
+                cachedTrackDuration: 180,
+                onPlayPause: {},
+                onRestart: {},
+                onSkipToEnd: {},
+                onSpeedChange: { _ in }
+            )
+            .environment(\.dynamicTypeSize, dynamicTypeSize)
+            let renderer = ImageRenderer(content: controls)
+            renderer.proposedSize = ProposedViewSize(width: 334, height: nil)
+            renderer.scale = 1
+            let image = try #require(renderer.cgImage, "transport probe must render")
+            return (image.width, image.height)
+        }
+        let standard = try renderedSize(for: .large)
+        let accessibility = try renderedSize(for: .accessibility3)
+        #expect(standard.width <= 334, "default transport rendered \(standard.width)pt wide")
+        #expect(
+            accessibility.width <= 334,
+            "accessibility3 transport rendered \(accessibility.width)pt wide"
+        )
+        #expect(accessibility.height > standard.height)
+    }
+
+    @MainActor
+    @Test("compact gameplay header fits at accessibility text sizes")
+    func compactGameplayHeaderFitsAtAccessibilityTextSizes() throws {
+        let chart = Chart(difficulty: .medium, level: 50)
+        let song = Song(
+            title: "Accessibility Song",
+            artist: "Accessibility Artist",
+            bpm: 120,
+            duration: "2:00",
+            genre: "Render Test",
+            charts: [chart]
+        )
+        chart.song = song
+        let header = GameplayHeaderView(
+            track: DrumTrack(chart: chart),
+            viewModel: nil,
+            practiceSettings: PracticeSettingsService(),
+            onDismiss: {}
+        )
+        .environment(\.dynamicTypeSize, .accessibility3)
+        let renderer = ImageRenderer(content: header)
+        renderer.proposedSize = ProposedViewSize(width: 334, height: nil)
+        renderer.scale = 1
+        let image = try #require(renderer.cgImage, "header probe must render")
+        #expect(image.width <= 334, "accessibility3 header rendered \(image.width)pt wide")
+    }
 #endif
 }
+
+#if canImport(UIKit)
+/// Element frames read from the scroll content layer (top-origin
+/// content coordinates, y increasing downward as laid out).
+private struct StartScreenLayerFrames {
+    let eyebrow: CGRect
+    let hero: CGRect
+    let tagline: CGRect
+    let pill: CGRect
+    let clear: CGRect
+}
+
+private enum StartScreenLayerGeometry {
+    /// Finds the scroll content layer — the layer whose DIRECT sublayers
+    /// include the screen's CGDrawingLayers (text renders are drawing
+    /// layers with contents; decorative ring layers carry none) — and
+    /// maps them, in document order, to eyebrow / hero / tagline /
+    /// Start-label / clear, with the pill from its wide background layer.
+    static func measureStartLayerFrames(in view: UIView) -> StartScreenLayerFrames? {
+        guard let contentLayer = firstLayer(in: view.layer, where: { layer in
+            (layer.sublayers ?? []).filter { $0.contents != nil }.count >= 5
+        }) else { return nil }
+        let sublayers = contentLayer.sublayers ?? []
+        let drawingIndices = sublayers.indices.filter { sublayers[$0].contents != nil }
+        guard drawingIndices.count >= 5 else { return nil }
+        // Unrotated drawings: frame == layout rect. The hero TEXT drawing
+        // is not usable as the hero frame: its layer is a rotation
+        // bounding box (−3° sticker) whose bounds also overflow the slab
+        // layout (line-box/ink extent), falsely overlapping neighbours
+        // at accessibility sizes (measured at 520pt AX3). The hero's
+        // LAYOUT rect is its slab layer between the eyebrow and hero-text
+        // drawings — SwiftUI paints the slab twice (fill + outline) at
+        // identical geometry plus an offset shadow once, so the repeated
+        // unrotated rect (bounds size at frame center) is the layout.
+        func unrotatedRect(of layer: CALayer) -> CGRect {
+            CGRect(
+                x: layer.frame.midX - layer.bounds.width / 2,
+                y: layer.frame.midY - layer.bounds.height / 2,
+                width: layer.bounds.width,
+                height: layer.bounds.height
+            )
+        }
+        let eyebrowIndex = drawingIndices[0]
+        let heroTextIndex = drawingIndices[1]
+        let taglineIndex = drawingIndices[2]
+        let slabCandidates = sublayers[(eyebrowIndex + 1)..<taglineIndex]
+            .filter { $0.contents == nil }
+            .map(unrotatedRect)
+        var slabCounts: [String: (rect: CGRect, count: Int)] = [:]
+        for rect in slabCandidates {
+            let key = "\(rect.origin.x):\(rect.origin.y):\(rect.width):\(rect.height)"
+            slabCounts[key, default: (rect, 0)].count += 1
+        }
+        let hero = slabCounts.values.max { $0.count < $1.count }?.rect
+            ?? unrotatedRect(of: sublayers[heroTextIndex])
+        let tagline = sublayers[taglineIndex].frame
+        // Pill: the 300pt-minimum background layer (>=290 wide, >=80 tall)
+        // below the tagline; its shadow sibling shares the size — the
+        // offset shadow sits lower (larger minY) than the resting pill.
+        guard let pill = sublayers
+            .filter({ $0.frame.width >= 290 && $0.frame.height >= 80 && $0.frame.minY > tagline.minY })
+            .min(by: { $0.frame.minY < $1.frame.minY })?.frame else { return nil }
+        return StartScreenLayerFrames(
+            eyebrow: sublayers[eyebrowIndex].frame,
+            hero: hero,
+            tagline: tagline,
+            pill: pill,
+            clear: sublayers[drawingIndices[4]].frame
+        )
+    }
+
+    /// Breadth-first layer search (parents before children).
+    private static func firstLayer(in layer: CALayer, where matches: (CALayer) -> Bool) -> CALayer? {
+        var queue = [layer]
+        var head = 0
+        while head < queue.count {
+            let current = queue[head]
+            head += 1
+            if matches(current) { return current }
+            queue.append(contentsOf: current.sublayers ?? [])
+        }
+        return nil
+    }
+}
+#endif

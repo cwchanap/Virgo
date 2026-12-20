@@ -415,7 +415,7 @@ private struct GameplayClefsAndTimeSignaturesView: View {
                             y: GameplayLayout.StaffLinePosition.line3.absoluteY(for: row)
                         )
 
-                    TimeSignatureSymbol(timeSignature: timeSignature)
+                    TimeSignatureSymbol(timeSignature: timeSignature, ink: colors.ink)
                         .frame(width: GameplayLayout.timeSignatureWidth, height: GameplayLayout.staffHeight)
                         .foregroundColor(colors.ink)
                         .position(

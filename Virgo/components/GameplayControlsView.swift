@@ -59,10 +59,7 @@ struct GameplayControlsView: View {
                 transportButtons
                 progressSection(spacing: 6)
             }
-            HStack(spacing: 6) {
-                speedValue
-                presetControl
-            }
+            stackedSpeedRow
             HStack(spacing: 12) {
                 fineSpeedSection
                 clickToggle
@@ -136,6 +133,21 @@ struct GameplayControlsView: View {
 
     // MARK: - Speed
 
+    /// Speed value and presets share one row at default sizes; at accessibility
+    /// text sizes the row wraps so the presets keep the full bar width.
+    private var stackedSpeedRow: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                speedValue
+                presetControl
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                speedValue
+                flexiblePresetControl
+            }
+        }
+    }
+
     private var speedSection: some View {
         HStack(spacing: 8) {
             speedValue
@@ -169,6 +181,16 @@ struct GameplayControlsView: View {
         // Keep the four preset labels on one horizontal line; the progress
         // bar is the flexible child that yields width in the regular bar.
         .fixedSize(horizontal: true, vertical: false)
+    }
+
+    /// The wrapped stacked row lets the segmented control pick its two-row
+    /// fallback when accessibility text no longer fits one line.
+    private var flexiblePresetControl: some View {
+        ToyboxSegmentedControl(
+            selection: presetSelection,
+            options: presetOptions,
+            accessibilityLabel: "Speed presets"
+        )
     }
 
     private var presetOptions: [ToyboxSegmentOption<Int>] {

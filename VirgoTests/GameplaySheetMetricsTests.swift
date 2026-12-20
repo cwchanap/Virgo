@@ -60,6 +60,34 @@ struct GameplaySheetMetricsTests {
         }
     }
 
+    @Test("install caches per-row ink matching the reference scan")
+    func installCachesRowInkRects() async throws {
+        try await TestSetup.withTestSetup {
+            let rendered = try DrumTabFixtureHarness.render(
+                DrumTabFixtureCatalog.multiRowStableWidths
+            )
+            let viewModel = GameplayViewModel(
+                chart: rendered.chart,
+                metronome: GameplayViewModelTestHarness.createTestMetronome()
+            )
+            await viewModel.loadChartData()
+            await viewModel.setupGameplay(loadPersistedSpeed: false)
+            defer { viewModel.cleanup() }
+            let engraving = try #require(viewModel.cachedEngravedNotation)
+            let cached = viewModel.cachedNotationRowInkRectsByRow
+            #expect(!cached.isEmpty)
+            for row in engraving.rows {
+                #expect(
+                    cached[row.index] == GameplayJudgmentPopGeometry.rowInkRects(
+                        in: engraving,
+                        rowIndex: row.index
+                    ),
+                    "cached row \(row.index) ink differs from reference scan"
+                )
+            }
+        }
+    }
+
     @Test("judgment pop geometry clears row ink and stays inside sheet bounds")
     func judgmentPopGeometryClearsInkAndStaysInBounds() throws {
         let rendered = try DrumTabFixtureHarness.render(
@@ -70,12 +98,13 @@ struct GameplaySheetMetricsTests {
             engraving.noteHeads.min { $0.position.x < $1.position.x }
         )
         let pillSize = CGSize(width: 76, height: 28)
+        let ink = GameplayJudgmentPopGeometry.rowInkRects(in: engraving, rowIndex: head.rowIndex)
         let top = GameplayJudgmentPopGeometry.topY(
             GameplayJudgmentPopGeometry.PlacementInput(
                 pillSize: pillSize,
                 fallbackStaffTop: 92,
-                engraving: engraving,
-                rowIndex: head.rowIndex
+                contentHeight: engraving.contentHeight,
+                rowInkRects: ink
             )
         )
         let leading = GameplayJudgmentPopGeometry.leadingX(
@@ -86,7 +115,6 @@ struct GameplaySheetMetricsTests {
         let pill = CGRect(x: leading, y: top, width: pillSize.width, height: pillSize.height)
         #expect(pill.minY >= -0.001)
         #expect(pill.maxY <= engraving.contentHeight + 0.001)
-        let ink = GameplayJudgmentPopGeometry.rowInkRects(in: engraving, rowIndex: head.rowIndex)
         #expect(!ink.isEmpty)
         for rect in ink {
             #expect(!rect.intersects(pill), "pill \(pill) intersects row ink \(rect)")
@@ -96,8 +124,8 @@ struct GameplaySheetMetricsTests {
             GameplayJudgmentPopGeometry.PlacementInput(
                 pillSize: pillSize,
                 fallbackStaffTop: 110,
-                engraving: nil,
-                rowIndex: 0
+                contentHeight: nil,
+                rowInkRects: []
             )
         )
         #expect(legacyTop == 110 - 28 - GameplayJudgmentPopGeometry.inkGap)

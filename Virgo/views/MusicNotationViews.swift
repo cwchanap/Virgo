@@ -30,18 +30,19 @@ struct DrumClefSymbol: View {
 // MARK: - Time Signature Symbol
 struct TimeSignatureSymbol: View {
     let timeSignature: TimeSignature
+    var ink: Color = Palette.chalk
 
     var body: some View {
         VStack(spacing: 2) {
             // Top number (beats per measure)
             Text("\(timeSignature.beatsPerMeasure)")
                 .font(.system(size: 18, weight: .bold, design: .serif))
-                .foregroundColor(Palette.chalk)
+                .foregroundColor(ink)
 
             // Bottom number (note value)
             Text("\(timeSignature.noteValue)")
                 .font(.system(size: 18, weight: .bold, design: .serif))
-                .foregroundColor(Palette.chalk)
+                .foregroundColor(ink)
         }
         .frame(width: 25, height: 50)
     }

@@ -46,10 +46,9 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
     }
 
     private func shell(theme: ToyboxTheme) -> some View {
-        HStack(spacing: ToyboxMetrics.segmentedGap) {
-            ForEach(options) { option in
-                segment(option, theme: theme)
-            }
+        ViewThatFits(in: .horizontal) {
+            singleRow(theme: theme)
+            wrappedRows(theme: theme)
         }
         // strokeBorder draws INSIDE the frame, so the shell pads by outline +
         // inset: 3pt outline + 4pt inset = the exact 4pt visible gap between
@@ -62,6 +61,30 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
             cornerRadius: ToyboxMetrics.segmentedShellRadius,
             shadowOffset: ToyboxMetrics.noShadow
         )
+    }
+
+    private func singleRow(theme: ToyboxTheme) -> some View {
+        HStack(spacing: ToyboxMetrics.segmentedGap) {
+            ForEach(options) { option in
+                segment(option, theme: theme)
+            }
+        }
+    }
+
+    private func wrappedRows(theme: ToyboxTheme) -> some View {
+        let split = (options.count + 1) / 2
+        return VStack(spacing: ToyboxMetrics.segmentedGap) {
+            HStack(spacing: ToyboxMetrics.segmentedGap) {
+                ForEach(Array(options.prefix(split))) { option in
+                    segment(option, theme: theme)
+                }
+            }
+            HStack(spacing: ToyboxMetrics.segmentedGap) {
+                ForEach(Array(options.dropFirst(split))) { option in
+                    segment(option, theme: theme)
+                }
+            }
+        }
     }
 
     private func segment(
