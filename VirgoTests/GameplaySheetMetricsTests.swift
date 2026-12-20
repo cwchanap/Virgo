@@ -185,9 +185,14 @@ struct GameplaySheetMetricsTests {
                 result.frames.first { $0.identifier == "gameplaySheetCard" }?.frame,
                 "no gameplaySheetCard frame: \(result.frames.map(\.identifier))"
             )
-            #expect(abs((card.minX - result.windowFrame.minX) - 61) <= 1)
-            #expect(abs((result.windowFrame.maxX - card.maxX) - 61) <= 1)
-            #expect(abs(card.width - 1_158) <= 2)
+            let cardDiagnostics = "card \(card), window \(result.windowFrame), "
+                + "rowWidth \(viewModel.cachedLayoutRowWidth), "
+                + "engravingWidth \(viewModel.cachedEngravedNotation?.contentWidth ?? -1), "
+                + "screen \(NSScreen.main?.frame ?? .zero), "
+                + "visible \(NSScreen.main?.visibleFrame ?? .zero)"
+            #expect(abs((card.minX - result.windowFrame.minX) - 61) <= 1, "\(cardDiagnostics)")
+            #expect(abs((result.windowFrame.maxX - card.maxX) - 61) <= 1, "\(cardDiagnostics)")
+            #expect(abs(card.width - 1_158) <= 2, "\(cardDiagnostics)")
         }
     }
     #endif
