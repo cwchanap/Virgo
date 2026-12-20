@@ -29,6 +29,7 @@ struct GameplayView: View {
     @State var viewModel: GameplayViewModel?
     /// Cached fallback track to avoid constructing a new DrumTrack on every render
     @State var cachedFallbackTrack: DrumTrack
+    @State var sheetHorizontalScrollOffset: CGFloat = 0
     @StateObject private var practiceStateLoader: ChartPracticeStateLoader
 
     var practiceState: ChartPracticeState {
@@ -126,6 +127,7 @@ struct GameplayView: View {
         let colors = GameplayNotationColors.resolve(colorScheme)
         let theme = ToyboxTheme.resolve(colorScheme)
         GeometryReader { geometry in
+            let verticalSpaceConstrained = geometry.size.height < 700
             if let fatalPracticeMessage {
                 ZStack {
                     // SwiftUI merges a lone nested `.contain` group into its
@@ -141,12 +143,13 @@ struct GameplayView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("gameplayRoot")
             } else {
-                VStack(spacing: 16) {
+                VStack(spacing: verticalSpaceConstrained ? 8 : 16) {
                     // Header with track info and score (transport lives in the bottom bar)
                     GameplayHeaderView(
                         track: viewModel?.track ?? cachedFallbackTrack,
                         viewModel: viewModel,
                         practiceSettings: practiceSettings,
+                        verticalSpaceConstrained: verticalSpaceConstrained,
                         onDismiss: dismissGameplay
                     )
 
@@ -166,13 +169,13 @@ struct GameplayView: View {
                     }
 
                     // Sheet card - mounted from the first frame; its content switches
-                    sheetCard(colors: colors, theme: theme)
+                    sheetCard(colors: colors, theme: theme, verticalSpaceConstrained: verticalSpaceConstrained)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     // Bottom controls
-                    controlsView
+                    controlsView(verticalSpaceConstrained: verticalSpaceConstrained)
                 }
-                .padding(.top, 20)
+                .padding(.top, verticalSpaceConstrained ? 8 : 20)
                 .padding(.horizontal, GameplaySheetMetrics.horizontalMargin)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("gameplayRoot")
@@ -217,7 +220,11 @@ struct GameplayView: View {
     /// The outlined sheet card: the bare sheet content inset by the card
     /// padding (plus the outline, since `strokeBorder` takes no layout width)
     /// and clipped to the card shape.
-    private func sheetCard(colors: GameplayNotationColors, theme: ToyboxTheme) -> some View {
+    private func sheetCard(
+        colors: GameplayNotationColors,
+        theme: ToyboxTheme,
+        verticalSpaceConstrained: Bool
+    ) -> some View {
         let shape = RoundedRectangle(cornerRadius: ToyboxMetrics.cardRadius, style: .circular)
         return GeometryReader { inner in
             if isGameplayReady {
@@ -226,7 +233,11 @@ struct GameplayView: View {
                 GameplayLoadingCard()
             }
         }
-        .padding(.top, GameplaySheetMetrics.cardTopPadding + ToyboxMetrics.outlineWidth)
+        .padding(
+            .top,
+            (verticalSpaceConstrained ? 4 : GameplaySheetMetrics.cardTopPadding)
+                + ToyboxMetrics.outlineWidth
+        )
         .padding(
             .horizontal,
             GameplaySheetMetrics.cardHorizontalPadding + ToyboxMetrics.outlineWidth

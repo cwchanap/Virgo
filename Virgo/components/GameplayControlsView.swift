@@ -19,15 +19,50 @@ struct GameplayControlsView: View {
     let onRestart: () -> Void
     let onSkipToEnd: () -> Void
     let onSpeedChange: (Double) -> Void
+    private let verticalSpaceConstrained: Bool
+
+    init(
+        track: DrumTrack,
+        isPlaying: Binding<Bool>,
+        playbackProgress: Binding<Double>,
+        metronome: MetronomeEngine,
+        practiceSettings: PracticeSettingsService,
+        cachedTrackDuration: Double,
+        verticalSpaceConstrained: Bool = false,
+        onPlayPause: @escaping () -> Void,
+        onRestart: @escaping () -> Void,
+        onSkipToEnd: @escaping () -> Void,
+        onSpeedChange: @escaping (Double) -> Void
+    ) {
+        self.track = track
+        self._isPlaying = isPlaying
+        self._playbackProgress = playbackProgress
+        self._metronome = ObservedObject(wrappedValue: metronome)
+        self._practiceSettings = ObservedObject(wrappedValue: practiceSettings)
+        self.cachedTrackDuration = cachedTrackDuration
+        self.verticalSpaceConstrained = verticalSpaceConstrained
+        self.onPlayPause = onPlayPause
+        self.onRestart = onRestart
+        self.onSkipToEnd = onSkipToEnd
+        self.onSpeedChange = onSpeedChange
+    }
 
     @Environment(\.colorScheme) private var colorScheme
 
     private var theme: ToyboxTheme { ToyboxTheme.resolve(colorScheme) }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            regularBar
-            stackedBar
+        if verticalSpaceConstrained {
+            ViewThatFits(in: .horizontal) {
+                compactSingleRowBar
+                compactTwoRowBar
+                stackedBar
+            }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                regularBar
+                stackedBar
+            }
         }
     }
 
@@ -110,7 +145,7 @@ struct GameplayControlsView: View {
         }
     }
 
-    private func progressSection(spacing: CGFloat) -> some View {
+    private func progressSection(spacing: CGFloat, minimumBarWidth: CGFloat = 0) -> some View {
         let elapsed = formatTime(playbackProgress, durationSeconds: cachedTrackDuration)
         let total = formatDuration(cachedTrackDuration)
         return HStack(spacing: spacing) {
@@ -120,6 +155,7 @@ struct GameplayControlsView: View {
                 .lineLimit(1)
 
             ToyboxProgressBar(value: playbackProgress, label: "Song progress")
+                .frame(minWidth: minimumBarWidth)
 
             Text(total)
                 .font(ToyboxType.rubik(16, weight: .extraBold).monospacedDigit())
@@ -215,10 +251,20 @@ struct GameplayControlsView: View {
     }
 
     private var fineSpeedSection: some View {
+        fineSpeedSection(showsRangeLabels: true)
+    }
+
+    private var compactFineSpeedSection: some View {
+        fineSpeedSection(showsRangeLabels: false)
+    }
+
+    private func fineSpeedSection(showsRangeLabels: Bool) -> some View {
         HStack(spacing: 8) {
-            Text("25")
-                .font(ToyboxType.rubik(12, weight: .bold))
-                .foregroundStyle(theme.mutedText)
+            if showsRangeLabels {
+                Text("25")
+                    .font(ToyboxType.rubik(12, weight: .bold))
+                    .foregroundStyle(theme.mutedText)
+            }
 
             ToyboxSlider(
                 value: speedSliderBinding,
@@ -229,9 +275,11 @@ struct GameplayControlsView: View {
             )
             .frame(width: 96)
 
-            Text("150")
-                .font(ToyboxType.rubik(12, weight: .bold))
-                .foregroundStyle(theme.mutedText)
+            if showsRangeLabels {
+                Text("150")
+                    .font(ToyboxType.rubik(12, weight: .bold))
+                    .foregroundStyle(theme.mutedText)
+            }
         }
     }
 
@@ -297,4 +345,49 @@ struct GameplayControlsView: View {
     )
     .padding(28)
     .toyboxSurface()
+}
+
+/// Short-window transport layouts, split out of the main type body.
+private extension GameplayControlsView {
+    private var compactSingleRowBar: some View {
+        HStack(spacing: 8) {
+            transportButtons
+            progressSection(spacing: 6, minimumBarWidth: 56)
+            speedSection
+            compactFineSpeedSection
+            clickToggle
+        }
+        .padding(.horizontal, 10)
+        .frame(minWidth: 900, minHeight: 80)
+        .fixedSize(horizontal: false, vertical: true)
+        .toyboxSlab(
+            fill: theme.card,
+            outlineWidth: ToyboxMetrics.outlineWidth,
+            cornerRadius: 40,
+            shadowOffset: ToyboxMetrics.cardShadow
+        )
+    }
+
+    private var compactTwoRowBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                transportButtons
+                progressSection(spacing: 6, minimumBarWidth: 72)
+            }
+            HStack(spacing: 8) {
+                speedSection
+                compactFineSpeedSection
+                clickToggle
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(minWidth: 620, maxWidth: .infinity, alignment: .leading)
+        .toyboxSlab(
+            fill: theme.card,
+            outlineWidth: ToyboxMetrics.outlineWidth,
+            cornerRadius: 32,
+            shadowOffset: ToyboxMetrics.cardShadow
+        )
+    }
 }

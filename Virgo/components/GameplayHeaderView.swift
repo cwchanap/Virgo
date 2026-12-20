@@ -23,16 +23,19 @@ struct GameplayHeaderView: View {
     /// Observed so the tempo chip reflects speed changes while playing.
     @ObservedObject var practiceSettings: PracticeSettingsService
     let onDismiss: () -> Void
+    private let verticalSpaceConstrained: Bool
 
     init(
         track: DrumTrack,
         viewModel: GameplayViewModel?,
         practiceSettings: PracticeSettingsService,
+        verticalSpaceConstrained: Bool = false,
         onDismiss: @escaping () -> Void
     ) {
         self.track = track
         self.viewModel = viewModel
         self._practiceSettings = ObservedObject(wrappedValue: practiceSettings)
+        self.verticalSpaceConstrained = verticalSpaceConstrained
         self.onDismiss = onDismiss
     }
 
@@ -65,11 +68,20 @@ struct GameplayHeaderView: View {
         // Score display reads a snapshot here so score observation stays scoped
         // to this compact HUD instead of the full gameplay view tree.
         let snapshot = viewModel?.liveScoreSnapshot ?? .empty
-        ViewThatFits(in: .horizontal) {
-            regularHeader(snapshot: snapshot)
-                .frame(minWidth: 620)
+        if verticalSpaceConstrained {
+            ViewThatFits(in: .horizontal) {
+                shortHeightHeader(snapshot: snapshot)
+                    .frame(minWidth: 700)
 
-            compactHeader(snapshot: snapshot)
+                compactHeader(snapshot: snapshot)
+            }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                regularHeader(snapshot: snapshot)
+                    .frame(minWidth: 620)
+
+                compactHeader(snapshot: snapshot)
+            }
         }
     }
 
@@ -100,6 +112,25 @@ struct GameplayHeaderView: View {
         }
         .frame(minHeight: 64)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func shortHeightHeader(snapshot: LiveScoreSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                backButton
+                drumRing
+                titleBlock
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                difficultyChip
+                tempoChip
+            }
+
+            HStack(spacing: 10) {
+                scoreTiles(snapshot)
+                comboSticker(snapshot, alignment: .leading, cappedToAvailableWidth: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func compactHeader(snapshot: LiveScoreSnapshot) -> some View {
