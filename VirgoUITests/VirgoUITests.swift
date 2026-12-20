@@ -46,14 +46,18 @@ final class VirgoUITests: XCTestCase {
         // `logoText` identifier rather than a VIRGO static text.
         XCTAssertTrue(app.descendants(matching: .any)["logoText"].waitForExistence(timeout: 10))
         XCTAssertTrue(waitForStaticText(containing: "Read the notes. Hit the drums. Get a score.", in: app))
-        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["startButton"].exists)
+        let startControl = waitForFirstExisting(
+            [app.buttons["startButton"], app.buttons["Start"]],
+            timeout: 5
+        )
+        XCTAssertNotNil(startControl)
 
         // Tap start button to navigate to content view. Activate first: a
         // screen-coordinate click on a background app's window only activates
         // it and never reaches the button.
         app.activate()
-        try tapControl(named: "Start", in: app)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        try XCTUnwrap(startControl).click()
 
         // Wait for navigation to complete and verify Songs CONTENT (not
         // dock text) is shown, with the shell and dock mounted.
@@ -79,7 +83,7 @@ final class VirgoUITests: XCTestCase {
         // from the AX tree until the filter brings it in.
         let searchField = app.textFields["searchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
-        searchField.tap()
+        searchField.click()
         searchField.typeText("Thunder")
         app.typeKey("\u{1B}", modifierFlags: [])
 
@@ -124,7 +128,7 @@ final class VirgoUITests: XCTestCase {
         // Test search by title. Filter first: the seeded grid is lazy and
         // its fetch order is unspecified, so Thunder Beat may sit below the
         // fold and be absent from the AX tree until the filter brings it in.
-        searchField.tap()
+        searchField.click()
         searchField.typeText("Thunder")
 
         // Unfocus the search field so XCUITest doesn't block on app
@@ -139,12 +143,12 @@ final class VirgoUITests: XCTestCase {
 
         // Clear search - try different approaches
         if app.buttons["Clear text"].exists {
-            app.buttons["Clear text"].tap()
+            app.buttons["Clear text"].click()
         } else {
             // Use the clear button with accessibility identifier
             let clearButton = app.buttons["clearSearchButton"]
             if clearButton.waitForExistence(timeout: 2) {
-                clearButton.tap()
+                clearButton.click()
             } else {
                 searchField.clearAndEnterText("")
             }
@@ -158,7 +162,7 @@ final class VirgoUITests: XCTestCase {
         )
 
         // Test search by artist - search for "Smooth" which exists in Jazz Groove
-        searchField.tap()
+        searchField.click()
         searchField.typeText("Smooth")
         app.typeKey("\u{1B}", modifierFlags: [])
 
@@ -262,7 +266,7 @@ final class VirgoUITests: XCTestCase {
         // Typed search in Songs.
         let searchField = app.textFields["searchField"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
-        searchField.tap()
+        searchField.click()
         searchField.typeText("Thunder")
         app.typeKey("\u{1B}", modifierFlags: [])
 
@@ -308,7 +312,7 @@ final class VirgoUITests: XCTestCase {
         #if os(macOS)
         _ = try tapControl(named: "Back", in: app, timeout: 5)
         #else
-        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.click()
         #endif
         _ = try requireSettingsContent(in: app, timeout: 5)
         XCTAssertTrue(
@@ -335,7 +339,7 @@ final class VirgoUITests: XCTestCase {
         }
         let plus10Button = app.buttons["+10"]
         XCTAssertTrue(plus10Button.waitForExistence(timeout: 5), "Metronome +10 button should exist")
-        plus10Button.tap()
+        plus10Button.click()
         XCTAssertTrue(
             waitForStaticText(containing: "130", in: app, timeout: 10),
             "BPM should show the non-default 130 after +10"
@@ -363,7 +367,7 @@ final class VirgoUITests: XCTestCase {
         // center lands on empty row space over the LedgerRow slab and
         // does not activate the NavigationLink on iOS (observed on the
         // iPad simulator: synthesized center tap, no push).
-        inputRow.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        inputRow.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).click()
         _ = try requireActiveStaticText(
             "dock.settings", containing: "Keyboard Mapping", in: app, timeout: 5
         )

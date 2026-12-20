@@ -100,7 +100,7 @@ final class GameplayViewUITests: XCTestCase {
 
         // Dismissing results (Done -> dismissGameplay) returns exactly
         // one shell — never two, never zero.
-        doneButton.tap()
+        doneButton.click()
         _ = try requireSongsContent(in: app, timeout: 10)
         XCTAssertTrue(
             waitForSingleShell(in: app, timeout: 5),
@@ -116,7 +116,7 @@ final class GameplayViewUITests: XCTestCase {
         // 1. Tap Play on the hittable play/pause control.
         let playButton = try requirePlaybackButton()
         XCTAssertTrue(playButton.isHittable, "The play/pause control should be hittable while the session is paused")
-        playButton.tap()
+        playButton.click()
 
         // 2. Verify the session is playing: the control exposes its Pause label.
         try requireControl(named: "Pause", in: app, timeout: 3)
@@ -127,7 +127,7 @@ final class GameplayViewUITests: XCTestCase {
         // and proves nothing.
         let restartButton = try requireGameplayRestartControl(in: app)
         XCTAssertTrue(restartButton.isHittable)
-        restartButton.tap()
+        restartButton.click()
         let resumedControl = try requireControl(named: "Pause", in: app, timeout: 3)
         XCTAssertTrue(resumedControl.isHittable, "Play should restart and keep playing after restart")
 
