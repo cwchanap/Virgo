@@ -351,9 +351,11 @@ private struct MetronomeClickGlyph: View {
             .frame(width: 24, height: 24)
             .overlay {
                 if !isOn {
+                    // 45° rotation widens a 3×h capsule's bounds to
+                    // (3 + h)/√2; trim the height so the slash fits 24pt.
                     Capsule(style: .circular)
                         .fill(theme.ink)
-                        .frame(width: 3, height: 24 * CGFloat(2).squareRoot())
+                        .frame(width: 3, height: 24 * CGFloat(2).squareRoot() - 3)
                         .rotationEffect(.degrees(45))
                 }
             }
