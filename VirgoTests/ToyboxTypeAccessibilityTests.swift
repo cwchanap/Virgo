@@ -372,7 +372,6 @@ struct ToyboxTypeAccessibilityTests {
         let header = GameplayHeaderView(
             track: DrumTrack(chart: chart),
             viewModel: nil,
-            practiceSettings: PracticeSettingsService(),
             onDismiss: {}
         )
         .environment(\.dynamicTypeSize, .accessibility3)

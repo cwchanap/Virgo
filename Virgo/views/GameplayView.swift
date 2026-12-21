@@ -203,7 +203,6 @@ struct GameplayView: View {
             GameplayHeaderView(
                 track: viewModel?.track ?? cachedFallbackTrack,
                 viewModel: viewModel,
-                practiceSettings: practiceSettings,
                 verticalSpaceConstrained: verticalSpaceConstrained,
                 onDismiss: dismissGameplay
             )

@@ -10,30 +10,7 @@ import Testing
 @Suite("Gameplay header", .serialized)
 @MainActor
 struct GameplayHeaderViewTests {
-    // MARK: - Pure formatting and state
-
-    @Test("tempoText keeps full speed bare and names slower or faster runs")
-    func tempoTextFormatsFullAndScaledTempos() {
-        #expect(GameplayHeaderView.tempoText(baseBPM: 140, speed: 1.0) == "140 BPM")
-        #expect(GameplayHeaderView.tempoText(baseBPM: 140, speed: 0.75) == "105 BPM at 75%")
-        #expect(GameplayHeaderView.tempoText(baseBPM: 140, speed: 1.25) == "175 BPM at 125%")
-    }
-
-    @Test("tempoText multiplies fractional BPM before rounding and survives out-of-range values")
-    func tempoTextHandlesFractionalAndOutOfRangeBPM() {
-        #expect(GameplayHeaderView.tempoText(baseBPM: 140.4, speed: 1.0) == "140 BPM")
-        #expect(GameplayHeaderView.tempoText(baseBPM: 140.4, speed: 1.5) == "211 BPM at 150%")
-        #expect(GameplayHeaderView.tempoText(baseBPM: 140.4, speed: 0.75) == "105 BPM at 75%")
-
-        for bpm in [1e20, Double.greatestFiniteMagnitude] {
-            let full = GameplayHeaderView.tempoText(baseBPM: bpm, speed: 1.0)
-            let scaled = GameplayHeaderView.tempoText(baseBPM: bpm, speed: 1.5)
-            #expect(full.hasSuffix(" BPM"))
-            #expect(scaled.hasSuffix(" BPM at 150%"))
-        }
-        #expect(!GameplayHeaderView.tempoText(baseBPM: .infinity, speed: 1.0).isEmpty)
-        #expect(!GameplayHeaderView.tempoText(baseBPM: .nan, speed: 1.5).isEmpty)
-    }
+    // MARK: - Pure state
 
     @Test("header renders fractional and out-of-range chart BPM without trapping")
     func headerRendersOutOfRangeChartBPM() async throws {
@@ -52,7 +29,6 @@ struct GameplayHeaderViewTests {
                 let header = GameplayHeaderView(
                     track: DrumTrack(chart: chart),
                     viewModel: nil,
-                    practiceSettings: GameplayViewModelTestSupport.makeSettings(),
                     onDismiss: {}
                 )
                 #if os(macOS)
@@ -61,9 +37,8 @@ struct GameplayHeaderViewTests {
                     viewport: CGSize(width: 1_280, height: 120)
                 ).frames
                 let labels = frames.map(\.label)
-                let expected = GameplayHeaderView.tempoText(baseBPM: bpm, speed: 1.0)
+                let expected = "\(PracticeSettingsService.roundedBPMText(bpm)) BPM"
                 #expect(labels.contains(expected), "missing tempo label '\(expected)'; got \(labels)")
-                #expect(labels.contains("\(PracticeSettingsService.roundedBPMText(bpm)) BPM"))
                 #else
                 _ = header
                 #endif
@@ -96,7 +71,6 @@ struct GameplayHeaderViewTests {
             let header = GameplayHeaderView(
                 track: DrumTrack(chart: chart),
                 viewModel: nil,
-                practiceSettings: GameplayViewModelTestSupport.makeSettings(),
                 onDismiss: {}
             )
             .toyboxSurface()
@@ -108,7 +82,7 @@ struct GameplayHeaderViewTests {
             )
             let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
             for string in [
-                "Header Song", "Header Artist", "Hard 70", "160 BPM",
+                "Header Song", "Header Artist", "Hard 70",
                 "SCORE", "ACCURACY", "TIMING", "0", "0%"
             ] {
                 #expect(texts.contains(string), "Expected header texts to include '\(string)', got \(texts)")
@@ -124,8 +98,8 @@ struct GameplayHeaderViewTests {
         }
     }
 
-    @Test("header tempo chip reflects the slowed practice speed")
-    func headerTempoChipReflectsSlowedSpeed() async throws {
+    @Test("header shows no tempo chip")
+    func headerShowsNoTempoChip() async throws {
         try await TestSetup.withTestSetup {
             let chart = Chart(difficulty: .medium, level: 50)
             let song = Song(
@@ -137,22 +111,19 @@ struct GameplayHeaderViewTests {
                 charts: [chart]
             )
             chart.song = song
-            let practiceSettings = GameplayViewModelTestSupport.makeSettings()
-            practiceSettings.setSpeed(0.75)
 
             let header = GameplayHeaderView(
                 track: DrumTrack(chart: chart),
                 viewModel: nil,
-                practiceSettings: practiceSettings,
                 onDismiss: {}
             )
 #if os(macOS)
-            let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
-                header,
-                size: CGSize(width: 1_280, height: 120)
-            )
-            let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
-            #expect(texts.contains("105 BPM at 75%"), "Expected slowed tempo chip; got \(texts)")
+            let labels = hostedAccessibilityLabels(
+                of: header,
+                viewport: CGSize(width: 1_280, height: 120)
+            ).labels
+            #expect(labels.contains("Medium 50"), "Expected difficulty chip; got \(labels)")
+            #expect(!labels.contains { $0.contains("BPM at") || $0.contains(" · ") })
 #else
             _ = header
 #endif
@@ -169,7 +140,6 @@ struct GameplayHeaderViewTests {
             let header = GameplayHeaderView(
                 track: track,
                 viewModel: vm,
-                practiceSettings: vm.practiceSettings,
                 onDismiss: {}
             )
 
