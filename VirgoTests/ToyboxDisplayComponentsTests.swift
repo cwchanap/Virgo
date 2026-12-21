@@ -270,10 +270,54 @@ struct ToyboxDisplayComponentsTests {
         )
     }
 
+    // MARK: - Confetti (deterministic, decorative)
+
+    @MainActor
+    @Test("confetti is decorative: exposes no accessibility labels")
+    func confettiExposesNoAccessibilityLabels() {
+        let size = CGSize(width: 400, height: 240)
+        let dump = hostedAccessibilityLabels(
+            of: ToyboxConfetti()
+                .frame(width: size.width, height: size.height)
+                .toyboxSurface(),
+            viewport: size
+        )
+        #expect(
+            dump.labels.isEmpty,
+            "confetti must expose no accessibility labels; got \(dump.labels)"
+        )
+    }
+
+    @MainActor
+    @Test("confetti renders all six candies and the mode outline in Light and Dark")
+    func confettiRendersCandiesAndOutline() throws {
+        let size = CGSize(width: 400, height: 240)
+        for (scheme, outlineHex) in [
+            (ColorScheme.light, ToyboxThemeHex.light.outline),
+            (ColorScheme.dark, ToyboxThemeHex.dark.outline)
+        ] {
+            let bitmap = try rasterizeHostedView(
+                ToyboxConfetti().toyboxSurface(),
+                size: size,
+                colorScheme: scheme
+            )
+            for candy in ToyboxCandy.allCases {
+                #expect(
+                    bitmap.count { matchesHex($0, hex: candy.hex) } > 0,
+                    "\(scheme) confetti is missing \(candy.displayName) fill"
+                )
+            }
+            #expect(
+                bitmap.count { matchesHex($0, hex: outlineHex) } > 0,
+                "\(scheme) confetti is missing the mode outline"
+            )
+        }
+    }
+
 #if DEBUG
     // MARK: - Display gallery (references the DEBUG-only gallery section)
 
-    private static let gallerySize = CGSize(width: 1280, height: 1200)
+    private static let gallerySize = CGSize(width: 1280, height: 1520)
 
     @MainActor
     @Test("display gallery renders light and dark and writes labeled PNGs")
@@ -330,7 +374,7 @@ struct ToyboxDisplayComponentsTests {
     @MainActor
     @Test("hosted accessibility exposes sticker, badge, tile, bar and header labels")
     func hostedAccessibilityExposesDisplayLabels() {
-        let viewport = CGSize(width: 1280, height: 1200)
+        let viewport = Self.gallerySize
         let dump = hostedAccessibilityLabels(
             of: ToyboxDisplayGallerySection().padding(24).toyboxSurface(),
             viewport: viewport
@@ -423,5 +467,12 @@ private func isOutlineInk(_ pixel: RasterPixel) -> Bool {
 /// Light-theme card track (#FFFFFF) with rasterization tolerance.
 private func isCardTrack(_ pixel: RasterPixel) -> Bool {
     pixel.red >= 235 && pixel.green >= 235 && pixel.blue >= 235
+}
+
+/// Exact sRGB match with ±2 per-channel tolerance for rasterization rounding.
+private func matchesHex(_ pixel: RasterPixel, hex: UInt32, tolerance: Int = 2) -> Bool {
+    abs(Int(pixel.red) - Int((hex >> 16) & 0xFF)) <= tolerance
+        && abs(Int(pixel.green) - Int((hex >> 8) & 0xFF)) <= tolerance
+        && abs(Int(pixel.blue) - Int(hex & 0xFF)) <= tolerance
 }
 #endif

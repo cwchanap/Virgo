@@ -128,6 +128,15 @@ struct ToyboxActionsGallerySection: View {
                         previewPressed: true
                     ) {}
                 }
+                stateTile("Custom icon") {
+                    ToyboxRoundIconButton(
+                        accessibilityLabel: "Metronome click",
+                        diameter: 52,
+                        prominent: true,
+                        action: {},
+                        icon: { Image(systemName: "metronome.fill") }
+                    )
+                }
             }
         }
     }

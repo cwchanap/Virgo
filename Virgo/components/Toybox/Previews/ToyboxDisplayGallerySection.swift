@@ -2,10 +2,10 @@
 import SwiftUI
 
 /// Task 7 display & header gallery section: screen headers (full + narrow),
-/// the decorative sticker family, judgment badges, flat stat tiles, and
-/// progress bars at min/mid/max. Rendered by `ToyboxGallery` and rasterized
-/// by `ToyboxDisplayComponentsTests`. Deterministic: fixed strings, no-op
-/// actions, no audio.
+/// the decorative sticker family, confetti, judgment badges, flat stat tiles,
+/// and progress bars at min/mid/max. Rendered by `ToyboxGallery` and
+/// rasterized by `ToyboxDisplayComponentsTests`. Deterministic: fixed strings,
+/// no-op actions, no audio.
 struct ToyboxDisplayGallerySection: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -15,6 +15,7 @@ struct ToyboxDisplayGallerySection: View {
         VStack(alignment: .leading, spacing: ToyboxMetrics.defaultColumnSpacing) {
             headersSection
             stickersSection
+            confettiSection
             judgmentSection
             statTilesSection
             progressSection
@@ -49,6 +50,15 @@ struct ToyboxDisplayGallerySection: View {
                 }
             }
             .padding(.vertical, ToyboxMetrics.smallShadow + 2)
+        }
+    }
+
+    // MARK: - Confetti
+
+    private var confettiSection: some View {
+        displayCard("Confetti — six fixed candy shapes") {
+            ToyboxConfetti()
+                .frame(width: 400, height: 240)
         }
     }
 

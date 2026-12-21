@@ -227,9 +227,10 @@ struct ToyboxRoundIconButtonStyle: ButtonStyle {
 }
 
 /// Convenience round icon button. The explicit `accessibilityLabel` is
-/// required — icon-only buttons must never reach VoiceOver unnamed.
-struct ToyboxRoundIconButton: View {
-    private let systemImage: String
+/// required — icon-only buttons must never reach VoiceOver unnamed, and on
+/// macOS the same string is the hover tooltip (AXHelp).
+struct ToyboxRoundIconButton<Icon: View>: View {
+    private let icon: Icon
     private let accessibilityLabel: String
     private let diameter: CGFloat
     private let prominent: Bool
@@ -237,14 +238,14 @@ struct ToyboxRoundIconButton: View {
     private let action: () -> Void
 
     init(
-        systemImage: String,
         accessibilityLabel: String,
         diameter: CGFloat = ToyboxMetrics.pillHeight,
         prominent: Bool = false,
         previewPressed: Bool = false,
-        action: @escaping () -> Void
+        action: @escaping () -> Void,
+        @ViewBuilder icon: () -> Icon
     ) {
-        self.systemImage = systemImage
+        self.icon = icon()
         self.accessibilityLabel = accessibilityLabel
         self.diameter = diameter
         self.prominent = prominent
@@ -254,7 +255,7 @@ struct ToyboxRoundIconButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
+            icon
         }
         .buttonStyle(
             ToyboxRoundIconButtonStyle(
@@ -264,6 +265,30 @@ struct ToyboxRoundIconButton: View {
             )
         )
         .accessibilityLabel(accessibilityLabel)
+        #if os(macOS)
+            .help(accessibilityLabel)
+        #endif
+    }
+}
+
+extension ToyboxRoundIconButton where Icon == Image {
+    init(
+        systemImage: String,
+        accessibilityLabel: String,
+        diameter: CGFloat = ToyboxMetrics.pillHeight,
+        prominent: Bool = false,
+        previewPressed: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.init(
+            accessibilityLabel: accessibilityLabel,
+            diameter: diameter,
+            prominent: prominent,
+            previewPressed: previewPressed,
+            action: action
+        ) {
+            Image(systemName: systemImage)
+        }
     }
 }
 

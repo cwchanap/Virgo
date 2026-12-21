@@ -176,6 +176,9 @@ struct ToyboxDrumRing: View {
                 // The ring is hidden from accessibility, so the button value
                 // is the only place the BPM survives in every preview state.
                 .accessibilityValue("\(bpmText) BPM")
+                #if os(macOS)
+                    .help(preview.accessibilityLabel)
+                #endif
             }
             .overlay(alignment: .bottomTrailing) {
                 // No offset: the 90×90 layout box already ends where the
