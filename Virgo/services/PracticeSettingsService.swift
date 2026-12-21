@@ -28,8 +28,8 @@ final class PracticeSettingsService: ObservableObject {
     /// Threshold below which speed changes are considered redundant
     private static let speedChangeThreshold: Double = 0.001
 
-    /// Preset speed options for quick selection
-    static let speedPresets: [Double] = [0.50, 0.75, 1.00, 1.25]
+    /// Tick mark speeds on the speed slider
+    static let speedTickMarks: [Double] = [0.50, 0.75, 1.00, 1.25]
 
     // MARK: - Published State
 

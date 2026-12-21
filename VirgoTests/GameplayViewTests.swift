@@ -582,8 +582,7 @@ private extension GameplayViewTests {
             assertNoHeaderTransportControls(in: identifiers)
             #expect(frames.map(\.label).contains("Getting the chart ready…"))
             let disabledLabels = [
-                "Speed 50 percent", "Speed 75 percent", "Speed 100 percent", "Speed 125 percent",
-                "Fine speed, 25 to 150 percent", "Click off"
+                "Speed", "Speed, 25 to 150 percent", "Metronome click"
             ]
             for label in disabledLabels {
                 #expect(frames.contains { $0.label == label && $0.isEnabled == false }, "'\(label)' disabled")

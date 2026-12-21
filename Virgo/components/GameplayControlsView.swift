@@ -72,9 +72,8 @@ struct GameplayControlsView: View {
         HStack(spacing: 16) {
             transportButtons
             progressSection(spacing: 12)
-            speedSection
-            fineSpeedSection
-            clickToggle
+            speedSection(sliderWidth: 230)
+            clickButton
         }
         .padding(.leading, 12)
         .padding(.trailing, 16)
@@ -94,10 +93,10 @@ struct GameplayControlsView: View {
                 transportButtons
                 progressSection(spacing: 6)
             }
-            stackedSpeedRow
+            speedReadout(reserved: false)
             HStack(spacing: 12) {
-                fineSpeedSection
-                clickToggle
+                flexibleSpeedSlider
+                clickButton
             }
         }
         .padding(.horizontal, 6)
@@ -169,118 +168,70 @@ struct GameplayControlsView: View {
 
     // MARK: - Speed
 
-    /// Speed value and presets share one row at default sizes; at accessibility
-    /// text sizes the row wraps so the presets keep the full bar width.
-    private var stackedSpeedRow: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) {
-                speedValue
-                presetControl
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                speedValue
-                flexiblePresetControl
-            }
-        }
-    }
-
-    private var speedSection: some View {
+    private func speedSection(sliderWidth: CGFloat) -> some View {
         HStack(spacing: 8) {
-            speedValue
-            presetControl
+            speedReadout(reserved: true)
+            speedSlider(width: sliderWidth)
         }
     }
 
-    private var speedValue: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text("Speed")
-                .toyboxUppercaseLabel(ToyboxType.statLabel, tracking: ToyboxType.statLabelTracking)
-                .foregroundStyle(theme.mutedText)
-            Text(practiceSettings.formattedSpeed)
-                .font(ToyboxType.rubik(17, weight: .black).monospacedDigit())
-                .foregroundStyle(theme.ink)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(practiceSettings.formattedSpeed)
-                .accessibilityIdentifier("gameplaySpeedValue")
-        }
-        .frame(minWidth: 50, alignment: .leading)
-    }
-
-    private var presetControl: some View {
-        ToyboxSegmentedControl(
-            selection: presetSelection,
-            options: presetOptions,
-            accessibilityLabel: "Speed presets"
+    private func speedReadout(reserved: Bool) -> some View {
+        let text = PracticeSettingsService.speedReadout(
+            speed: practiceSettings.speedMultiplier,
+            baseBPM: track.bpm
         )
-        // Keep the four preset labels on one horizontal line; the progress
-        // bar is the flexible child that yields width in the regular bar.
-        .fixedSize(horizontal: true, vertical: false)
-    }
-
-    /// The wrapped stacked row lets the segmented control pick its two-row
-    /// fallback when accessibility text no longer fits one line.
-    private var flexiblePresetControl: some View {
-        ToyboxSegmentedControl(
-            selection: presetSelection,
-            options: presetOptions,
-            accessibilityLabel: "Speed presets"
-        )
-    }
-
-    private var presetOptions: [ToyboxSegmentOption<Int>] {
-        PracticeSettingsService.speedPresets.map { preset in
-            let percent = Int((preset * 100).rounded())
-            return ToyboxSegmentOption(
-                value: percent,
-                label: "\(percent)",
-                accessibilityLabel: "Speed \(percent) percent"
-            )
-        }
-    }
-
-    /// Integer percent so a slider value that matches no preset selects none.
-    private var presetSelection: Binding<Int> {
-        Binding(
-            get: { Int((practiceSettings.speedMultiplier * 100).rounded()) },
-            set: { percent in
-                onSpeedChange(Double(percent) / 100)
-            }
-        )
-    }
-
-    private var fineSpeedSection: some View {
-        fineSpeedSection(showsRangeLabels: true)
-    }
-
-    private var compactFineSpeedSection: some View {
-        fineSpeedSection(showsRangeLabels: false)
-    }
-
-    private func fineSpeedSection(showsRangeLabels: Bool) -> some View {
-        HStack(spacing: 8) {
-            if showsRangeLabels {
-                Text("25")
-                    .font(ToyboxType.rubik(12, weight: .bold))
-                    .foregroundStyle(theme.mutedText)
-            }
-
-            ToyboxSlider(
-                value: speedSliderBinding,
-                range: PracticeSettingsService.minSpeed...PracticeSettingsService.maxSpeed,
-                step: PracticeSettingsService.speedIncrement,
-                label: "Fine speed, 25 to 150 percent",
-                valueText: { "\(Int(($0 * 100).rounded()))%" }
-            )
-            .frame(width: 96)
-
-            if showsRangeLabels {
-                Text("150")
-                    .font(ToyboxType.rubik(12, weight: .bold))
-                    .foregroundStyle(theme.mutedText)
+        let font = ToyboxType.rubik(19, weight: .black).monospacedDigit()
+        return HStack(spacing: 8) {
+            Image(systemName: "gauge.with.needle")
+                .font(.system(size: 26))
+                .accessibilityHidden(true)
+            if reserved {
+                // Reserve the widest 3-digit-BPM readout so the slider never
+                // moves under the pointer while the readout text changes.
+                ZStack(alignment: .leading) {
+                    Text("99.99% · 888 BPM")
+                        .font(font)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .hidden()
+                    Text(text)
+                        .font(font)
+                        .foregroundStyle(theme.ink)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                // ponytail: a 4-digit effective BPM overflows this reserve;
+                // widen the template if such charts appear.
+            } else {
+                Text(text)
+                    .font(font)
+                    .foregroundStyle(theme.ink)
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Speed")
+        .accessibilityValue(text)
+        .accessibilityIdentifier("gameplaySpeedValue")
+    }
+
+    private func speedSlider(width: CGFloat) -> some View {
+        speedSliderControl
+            .frame(width: width)
+    }
+
+    private var flexibleSpeedSlider: some View {
+        speedSliderControl
+            .frame(maxWidth: 230)
+    }
+
+    private var speedSliderControl: some View {
+        ToyboxSlider(
+            value: speedSliderBinding,
+            range: PracticeSettingsService.minSpeed...PracticeSettingsService.maxSpeed,
+            step: PracticeSettingsService.speedIncrement,
+            ticks: PracticeSettingsService.speedTickMarks,
+            label: "Speed, 25 to 150 percent",
+            valueText: { "\(Int(($0 * 100).rounded()))%" }
+        )
     }
 
     private var speedSliderBinding: Binding<Double> {
@@ -296,24 +247,22 @@ struct GameplayControlsView: View {
 
     // MARK: - Click
 
-    private var clickToggle: some View {
-        ToyboxToggle(
-            onLabel: "Click on",
-            offLabel: "Click off",
-            systemImage: "metronome",
-            isOn: clickBinding
-        )
+    private var clickButton: some View {
+        ToyboxRoundIconButton(
+            accessibilityLabel: "Metronome click",
+            diameter: 52,
+            prominent: metronome.isEnabled,
+            action: toggleClick
+        ) {
+            MetronomeClickGlyph(isOn: metronome.isEnabled)
+        }
+        .accessibilityValue(metronome.isEnabled ? "On" : "Off")
+        .accessibilityIdentifier("gameplayClickButton")
     }
 
-    private var clickBinding: Binding<Bool> {
-        Binding(
-            get: { metronome.isEnabled },
-            set: { newValue in
-                guard newValue != metronome.isEnabled else { return }
-                let effectiveBPM = practiceSettings.effectiveBPM(baseBPM: track.bpm)
-                metronome.toggle(bpm: effectiveBPM, timeSignature: track.timeSignature)
-            }
-        )
+    private func toggleClick() {
+        let effectiveBPM = practiceSettings.effectiveBPM(baseBPM: track.bpm)
+        metronome.toggle(bpm: effectiveBPM, timeSignature: track.timeSignature)
     }
 
     // MARK: - Time Formatting
@@ -353,9 +302,8 @@ private extension GameplayControlsView {
         HStack(spacing: 8) {
             transportButtons
             progressSection(spacing: 6, minimumBarWidth: 56)
-            speedSection
-            compactFineSpeedSection
-            clickToggle
+            speedSection(sliderWidth: 96)
+            clickButton
         }
         .padding(.horizontal, 10)
         .frame(minWidth: 900, minHeight: 80)
@@ -375,9 +323,8 @@ private extension GameplayControlsView {
                 progressSection(spacing: 6, minimumBarWidth: 72)
             }
             HStack(spacing: 8) {
-                speedSection
-                compactFineSpeedSection
-                clickToggle
+                speedSection(sliderWidth: 96)
+                clickButton
             }
         }
         .padding(.horizontal, 10)
@@ -389,5 +336,26 @@ private extension GameplayControlsView {
             cornerRadius: 32,
             shadowOffset: ToyboxMetrics.cardShadow
         )
+    }
+}
+
+/// 24pt metronome glyph with a drawn ink slash when the click is off; SF
+/// Symbols has no `metronome.slash`.
+private struct MetronomeClickGlyph: View {
+    let isOn: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        Image(systemName: isOn ? "metronome.fill" : "metronome")
+            .frame(width: 24, height: 24)
+            .overlay {
+                if !isOn {
+                    Capsule(style: .circular)
+                        .fill(theme.ink)
+                        .frame(width: 3, height: 24 * CGFloat(2).squareRoot())
+                        .rotationEffect(.degrees(45))
+                }
+            }
     }
 }

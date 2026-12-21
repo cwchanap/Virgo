@@ -326,34 +326,24 @@ struct ToyboxTypeAccessibilityTests {
     @MainActor
     @Test("stacked gameplay transport fits at accessibility text sizes")
     func stackedGameplayTransportFitsAtAccessibilityTextSizes() throws {
-        func renderedSize(for dynamicTypeSize: DynamicTypeSize) throws -> (width: Int, height: Int) {
-            let controls = GameplayControlsView(
-                track: DrumTrack.sampleData.first!,
-                isPlaying: .constant(false),
-                playbackProgress: .constant(0.3),
-                metronome: MetronomeEngine(),
-                practiceSettings: PracticeSettingsService(),
-                cachedTrackDuration: 180,
-                onPlayPause: {},
-                onRestart: {},
-                onSkipToEnd: {},
-                onSpeedChange: { _ in }
-            )
-            .environment(\.dynamicTypeSize, dynamicTypeSize)
-            let renderer = ImageRenderer(content: controls)
-            renderer.proposedSize = ProposedViewSize(width: 334, height: nil)
-            renderer.scale = 1
-            let image = try #require(renderer.cgImage, "transport probe must render")
-            return (image.width, image.height)
-        }
-        let standard = try renderedSize(for: .large)
-        let accessibility = try renderedSize(for: .accessibility3)
+        let standard = try gameplayTransportRenderedSize(for: .large)
+        let accessibility = try gameplayTransportRenderedSize(for: .accessibility3)
         #expect(standard.width <= 334, "default transport rendered \(standard.width)pt wide")
         #expect(
             accessibility.width <= 334,
             "accessibility3 transport rendered \(accessibility.width)pt wide"
         )
         #expect(accessibility.height > standard.height)
+        let fastStandard = try gameplayTransportRenderedSize(for: .large, speed: 1.5)
+        let fastAccessibility = try gameplayTransportRenderedSize(for: .accessibility3, speed: 1.5)
+        #expect(
+            fastStandard.width <= 334,
+            "150% transport rendered \(fastStandard.width)pt wide at large text"
+        )
+        #expect(
+            fastAccessibility.width <= 334,
+            "150% transport rendered \(fastAccessibility.width)pt wide at accessibility3"
+        )
     }
 
     @MainActor
@@ -382,6 +372,33 @@ struct ToyboxTypeAccessibilityTests {
         #expect(image.width <= 334, "accessibility3 header rendered \(image.width)pt wide")
     }
 #endif
+}
+
+@MainActor
+private func gameplayTransportRenderedSize(
+    for dynamicTypeSize: DynamicTypeSize,
+    speed: Double = 1.0
+) throws -> (width: Int, height: Int) {
+    let settings = PracticeSettingsService()
+    settings.setSpeed(speed)
+    let controls = GameplayControlsView(
+        track: DrumTrack.sampleData.first!,
+        isPlaying: .constant(false),
+        playbackProgress: .constant(0.3),
+        metronome: MetronomeEngine(),
+        practiceSettings: settings,
+        cachedTrackDuration: 180,
+        onPlayPause: {},
+        onRestart: {},
+        onSkipToEnd: {},
+        onSpeedChange: { _ in }
+    )
+    .environment(\.dynamicTypeSize, dynamicTypeSize)
+    let renderer = ImageRenderer(content: controls)
+    renderer.proposedSize = ProposedViewSize(width: 334, height: nil)
+    renderer.scale = 1
+    let image = try #require(renderer.cgImage, "transport probe must render")
+    return (image.width, image.height)
 }
 
 #if canImport(UIKit)
