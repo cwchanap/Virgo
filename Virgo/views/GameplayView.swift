@@ -235,19 +235,21 @@ struct GameplayView: View {
     }
 
     /// Height the sheet viewport needs at scroll offset zero for the first
-    /// staff's bottom line to remain visible, with room for the judgment pill
-    /// below notes that paint under the staff (notably kick noteheads).
-    /// Engraved coordinates already include any normalization inset; the
-    /// legacy fallback uses its staff formula. One extra point covers the
-    /// stroked line edge.
-    private var minimumFirstRowSheetViewportHeight: CGFloat {
-        let staffMinimum: CGFloat
+    /// staff's bottom line to remain visible. Engraved coordinates already
+    /// include any normalization inset; the legacy fallback uses its staff
+    /// formula. One extra point covers the stroked line edge.
+    private var minimumFirstRowStaffViewportHeight: CGFloat {
         if let row = viewModel?.cachedEngravedNotation?.row(at: 0),
            let staffBottom = row.staffLineYs.max() {
-            staffMinimum = staffBottom + 1
-        } else {
-            staffMinimum = GameplayLayout.StaffLinePosition.line1.absoluteY(for: 0) + 1
+            return staffBottom + 1
         }
+        return GameplayLayout.StaffLinePosition.line1.absoluteY(for: 0) + 1
+    }
+
+    /// Height the sheet viewport needs for the first staff and the judgment
+    /// pill below notes that paint under it (notably kick noteheads).
+    private var minimumFirstRowSheetViewportHeight: CGFloat {
+        let staffMinimum = minimumFirstRowStaffViewportHeight
         guard let rowInk = viewModel?.cachedNotationRowInkRectsByRow[0],
               let inkBottom = rowInk.map(\.maxY).max() else {
             return staffMinimum
@@ -274,7 +276,9 @@ struct GameplayView: View {
                 GameplayLoadingCard()
             }
         }
-        .frame(minHeight: minimumFirstRowSheetViewportHeight)
+        .frame(minHeight: verticalSpaceConstrained
+            ? minimumFirstRowStaffViewportHeight
+            : minimumFirstRowSheetViewportHeight)
         .padding(
             .top,
             (verticalSpaceConstrained ? 4 : GameplaySheetMetrics.cardTopPadding)
