@@ -106,8 +106,9 @@ struct GameplayHeaderViewTests {
             vm.practiceSettings.setSpeed(0.75)
             #expect(vm.practiceSettings.speedMultiplier == 0.75)
 
+            let track = try #require(vm.track)
             let header = GameplayHeaderView(
-                track: try #require(vm.track),
+                track: track,
                 viewModel: vm,
                 onDismiss: {}
             )
@@ -117,6 +118,12 @@ struct GameplayHeaderViewTests {
                 viewport: CGSize(width: 1_280, height: 120)
             ).labels
             #expect(labels.contains("Medium 50"), "Expected difficulty chip; got \(labels)")
+            let bpmLabels = labels.filter { $0.contains("BPM") }
+            let ringLabel = "\(PracticeSettingsService.roundedBPMText(track.chart.bpm)) BPM"
+            #expect(
+                bpmLabels == [ringLabel],
+                "Expected only the drum ring BPM label '\(ringLabel)'; got \(labels)"
+            )
             #expect(!labels.contains { $0.contains("BPM at") || $0.contains(" · ") })
 #else
             _ = header
