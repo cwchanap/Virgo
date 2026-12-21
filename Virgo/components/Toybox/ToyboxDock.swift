@@ -38,11 +38,12 @@ struct ToyboxDock: View {
             ForEach(AppDestination.allCases) { destination in
                 dockButton(destination, theme: theme) {
                     HStack(spacing: ToyboxMetrics.dockIconLabelGap) {
-                        symbol(destination)
+                        symbol(destination, theme: theme)
                         Text(destination.title)
                             .font(ToyboxType.button)
                     }
-                    .padding(.horizontal, ToyboxMetrics.dockLabelHorizontalPadding)
+                    .padding(.leading, ToyboxMetrics.dockLabelLeadingPadding)
+                    .padding(.trailing, ToyboxMetrics.dockLabelTrailingPadding)
                     .frame(minHeight: ToyboxMetrics.dockButtonHeight)
                 }
             }
@@ -53,7 +54,7 @@ struct ToyboxDock: View {
         HStack(spacing: ToyboxMetrics.dockGap) {
             ForEach(AppDestination.allCases) { destination in
                 dockButton(destination, theme: theme) {
-                    symbol(destination)
+                    symbol(destination, theme: theme)
                         .frame(
                             minWidth: ToyboxMetrics.dockIconButtonWidth,
                             minHeight: ToyboxMetrics.dockButtonHeight
@@ -63,9 +64,15 @@ struct ToyboxDock: View {
         }
     }
 
-    private func symbol(_ destination: AppDestination) -> some View {
+    private func symbol(_ destination: AppDestination, theme: ToyboxTheme) -> some View {
         Image(systemName: destination.systemImage)
             .font(ToyboxType.rubik(ToyboxMetrics.dockIconSize, weight: .extraBold))
+            .foregroundStyle(theme.textOnCandy)
+            .frame(width: ToyboxMetrics.dockIconTileSize, height: ToyboxMetrics.dockIconTileSize)
+            .background(
+                RoundedRectangle(cornerRadius: ToyboxMetrics.chipRadius)
+                    .fill(destination.toyboxCandy.color)
+            )
             .accessibilityHidden(true)
     }
 
@@ -98,6 +105,7 @@ struct ToyboxDock: View {
         .accessibilityLabel(destination.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         #if os(macOS)
+            .help(destination.title)
             .keyboardShortcut(
                 KeyEquivalent(Character(String(destination.shortcutDigit))),
                 modifiers: .command

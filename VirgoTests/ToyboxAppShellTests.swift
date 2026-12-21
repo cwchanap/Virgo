@@ -26,11 +26,17 @@ struct ToyboxAppShellTests {
         #expect(ToyboxMetrics.dockButtonRadius == ToyboxMetrics.dockButtonHeight / 2)
         #expect(ToyboxMetrics.dockPadding == 8, "3pt outline + 5pt breathing = 8 from the edge")
         #expect(ToyboxMetrics.dockBottomOffset == 20)
+        #expect(ToyboxMetrics.dockIconTileSize == 34)
+        #expect(ToyboxMetrics.dockIconSize == 21)
+        #expect(ToyboxMetrics.dockLabelLeadingPadding == 9)
+        #expect(ToyboxMetrics.dockLabelTrailingPadding == 18)
         let iconRowTotal = 4 * ToyboxMetrics.dockIconButtonWidth
             + 3 * ToyboxMetrics.dockGap
             + 2 * ToyboxMetrics.dockPadding
         #expect(iconRowTotal == 284)
         #expect(iconRowTotal <= 320, "icon row must fit a 320pt split")
+        #expect(ToyboxMetrics.dockIconTileSize <= ToyboxMetrics.dockIconButtonWidth)
+        #expect(ToyboxMetrics.dockIconTileSize <= ToyboxMetrics.dockButtonHeight)
     }
 
 #if os(macOS)
@@ -418,6 +424,69 @@ struct ToyboxAppShellTests {
             unrelatedWindow.firstResponder === responderBefore,
             "dock switch resigned a responder in an unrelated window"
         )
+    }
+
+    @MainActor
+    @Test("hosted dock: tiles paint their destination candy in light and dark, labelled and icon-only")
+    func hostedDockTilesUseDestinationCandy() throws {
+        for (scheme, schemeLabel) in [(ColorScheme.light, "light"), (ColorScheme.dark, "dark")] {
+            for (width, rowLabel) in [(CGFloat(1280), "labelled"), (CGFloat(320), "icon-only")] {
+                let bitmap = try rasterizeHostedView(
+                    ToyboxAppShell { _ in Color.clear.appSurface() },
+                    size: CGSize(width: width, height: 832),
+                    colorScheme: scheme
+                )
+                for destination in AppDestination.allCases {
+                    let context = "\(schemeLabel) \(rowLabel) \(destination.title)"
+                    let bounds = try #require(
+                        candyTileBounds(hex: destination.toyboxCandy.hex, in: bitmap),
+                        "\(context): no tile painted in \(destination.toyboxCandy)"
+                    )
+                    // Antialiased edge pixels sit just outside the ±2 candy
+                    // match, so the detected interior runs a few points short.
+                    #expect(
+                        abs(bounds.width - ToyboxMetrics.dockIconTileSize) <= 4
+                            && abs(bounds.height - ToyboxMetrics.dockIconTileSize) <= 4,
+                        "\(context): tile bounds \(bounds) not \(ToyboxMetrics.dockIconTileSize)pt square"
+                    )
+                    // Songs is selected by default, so its tile sits over the
+                    // ink pill. 14pt toward the leading edge is 3pt inside the
+                    // tile edge, clear of the 21pt glyph and the 11pt corner arc.
+                    let x = Int(bounds.midX.rounded()) - 14
+                    let y = Int(bounds.midY.rounded())
+                    let pixel = bitmap.pixel(at: y * bitmap.width + x)
+                    let expected = rasterPixel(hex: destination.toyboxCandy.hex)
+                    let hex = String(destination.toyboxCandy.hex, radix: 16)
+                    #expect(
+                        abs(Int(pixel.red) - Int(expected.red)) <= 2
+                            && abs(Int(pixel.green) - Int(expected.green)) <= 2
+                            && abs(Int(pixel.blue) - Int(expected.blue)) <= 2
+                            && pixel.alpha > 200,
+                        "\(context): sample \(pixel) at (\(x), \(y)) is not #\(hex)"
+                    )
+                }
+            }
+        }
+    }
+
+    @MainActor
+    @Test("hosted dock: every button exposes its title as accessibility help in both rows")
+    func hostedDockButtonsExposeTitleAsHelp() throws {
+        for (width, rowLabel) in [(CGFloat(1280), "labelled"), (CGFloat(320), "icon-only")] {
+            let frames = hostedAccessibilityFramesAndWindow(
+                of: ToyboxDock(selection: .songs, onSelect: { _ in }),
+                viewport: CGSize(width: width, height: 100)
+            ).frames
+            for destination in AppDestination.allCases {
+                let context = "\(rowLabel) \(destination.title)"
+                let button = try #require(
+                    frames.first { $0.identifier == destination.accessibilityIdentifier },
+                    "\(context): missing from frame walk: \(frames.map(\.label))"
+                )
+                #expect(button.label == destination.title, "\(context): label \(button.label)")
+                #expect(button.help == destination.title, "\(context): AXHelp \(button.help ?? "nil")")
+            }
+        }
     }
 #endif
 }
@@ -822,5 +891,29 @@ private extension ToyboxAppShellTests {
         #expect(state.songsDraft == "typed-in-songs", "\(context): child draft lost: \(state.songsDraft)")
         #expect(state.appearCounts[.songs] == 1, "\(context): Songs remounted")
     }
+}
+
+/// Bounding box of the pixels painted in `hex` (±2 per channel) — locates a
+/// dock tile in a hosted raster without assuming text widths.
+private func candyTileBounds(hex: UInt32, in bitmap: RasterBitmap) -> CGRect? {
+    let expected = rasterPixel(hex: hex)
+    var minX = bitmap.width
+    var minY = bitmap.height
+    var maxX = -1
+    var maxY = -1
+    for y in 0..<bitmap.height {
+        for x in 0..<bitmap.width {
+            let pixel = bitmap.pixel(at: y * bitmap.width + x)
+            guard abs(Int(pixel.red) - Int(expected.red)) <= 2,
+                  abs(Int(pixel.green) - Int(expected.green)) <= 2,
+                  abs(Int(pixel.blue) - Int(expected.blue)) <= 2 else { continue }
+            minX = min(minX, x)
+            maxX = max(maxX, x)
+            minY = min(minY, y)
+            maxY = max(maxY, y)
+        }
+    }
+    guard maxX >= minX else { return nil }
+    return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
 }
 #endif
