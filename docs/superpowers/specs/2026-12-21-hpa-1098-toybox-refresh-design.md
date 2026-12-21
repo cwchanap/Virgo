@@ -71,7 +71,11 @@ Roles that change between modes go into `ToyboxThemeHex` / `ToyboxTheme`, so uni
 
 `ToyboxTheme` exposes `paleTint(_:) -> Color`, `tintedCardOutline` and `tick`.
 
-**`ToyboxCard(tint:)`.** `ToyboxCard` replaces its unused `fill: Color?` with `tint: ToyboxCandy? = nil`. A tinted card resolves `fill: theme.paleTint(tint)` and `outlineColor: theme.tintedCardOutline` together. Pale tint and its outline are one invariant, and this makes it impossible for a screen to pass the pale fill and silently keep the failing Dark outline. `isDashed` still wins the outline when both are set.
+**`ToyboxCard(tint:)`.** `ToyboxCard` replaces its unused `fill: Color?` with `tint: ToyboxCandy? = nil`. A tinted card resolves `fill: theme.paleTint(tint)` and `outlineColor: theme.tintedCardOutline` together. Pale tint and its outline are one invariant, and this makes it impossible for a screen to pass the pale fill and silently keep the failing Dark outline. The two inputs are kept separate:
+
+- A tint always picks the outline **colour** (`tintedCardOutline`), dashed or not.
+- `isDashed` only picks the dash pattern and width (`dashedOutlineWidth`). `.toyboxSlab` already takes colour, width and dash separately.
+- `unavailableOutline` stays the colour only for an *untinted* dashed card. A dashed tinted card in Dark would otherwise fall back to `#7D72A3`, which is 1.91:1 on sun.
 
 **Tinted-card outline.** The Dark board draws tinted cards with the normal Dark outline `#7D72A3`. Against the six Dark pale tints that gives only 1.91 to 2.39 : 1, below the ticket's 3:1 floor. Following the ticket ("lighten the outline there"), `tintedCardOutline` in Dark is `#A99FCF`. Its worst case is 3.40 : 1 against sun `5A4B41`, and it is 5.89 : 1 against the plain Dark card. Light keeps ink (15.5 : 1 or more). The role is defined and tested here. HPA-1015 is the first screen that draws tinted cards.
 
@@ -129,15 +133,21 @@ Consumers decide its frame and z-order. Size it in their tickets. The preview li
 One formatter is shared with results (HPA-1021 shows the same wording on its speed chip):
 
 ```swift
+nonisolated static func isFullSpeed(_ multiplier: Double) -> Bool   // moved from GameplayViewModel.isFullSpeed, body unchanged
 nonisolated static func roundedBPMText(_ value: Double) -> String   // moved from GameplayHeaderView.roundedTempoText
 nonisolated static func speedReadout(speed: Double, baseBPM: Double) -> String
-// speed.isFinite && Int(exactly: (speed * 100).rounded()) == 100 → "100%"
-// otherwise "\(roundedBPMText(speed * 100))% · \(roundedBPMText(baseBPM * speed)) BPM"
+// isFullSpeed(speed) → "100%"
+// otherwise "\(percent)% · \(roundedBPMText(baseBPM * speed)) BPM", where percent is
+//   roundedBPMText(speed * 100), unless that reads "100": then the percent is
+//   formatted with up to two decimals, trailing zeros trimmed (0.996 → "99.6")
 ```
 
-- Both functions are `nonisolated`. They are pure, and `PracticeSettingsService` is `@MainActor`.
-- **One rule for "at 100%":** the speed is finite and its rounded percent is exactly 100. The old chip's `abs(speed − 1) < 0.0001` test is dropped. It disagreed with the rounded percent for `0.995 ≤ speed < 0.9999`.
-- Both the percent and the BPM go through `roundedBPMText`, so NaN, infinity and out-of-range values never trap. `formattedSpeed`'s `Int(...)` would trap, so it is not used here.
+- All three functions are `nonisolated`. They are pure, and `PracticeSettingsService` is `@MainActor`.
+- **One full-speed rule, shared with gameplay.** `isFullSpeed` (`abs(multiplier − 1) < 0.0001`) moves from `GameplayViewModel` to `PracticeSettingsService`, with its body unchanged. Its three callers in `GameplayViewModel+Playback` and `+SpeedControl` and its test change with it.
+  - The readout says "100%" exactly when gameplay treats the run as full speed (best-score eligibility, BGM rate). Scoring does not change.
+  - Speeds such as 0.996 are not quantized to the slider grid on load or `setSpeed`, so they can be saved. They show the tempo actually played: "99.6% · 139 BPM", while the ring keeps the chart's 140.
+  - Two decimals are always enough. Any speed that is not full speed differs from 1 by at least 0.0001, which is 0.01 percentage points.
+- The percent and the BPM go through `roundedBPMText` (the two-decimal case uses a POSIX `%.2f`), so NaN, infinity and out-of-range values never trap. `formattedSpeed`'s `Int(...)` would trap, so it is not used here.
 - `formattedEffectiveBPM` is deleted. Only a test called it, and its `Int(...)` traps on non-finite input.
 - `speedPresets` is renamed to `speedTickMarks` (same values: 0.50, 0.75, 1.00, 1.25), because there are no presets any more.
 
@@ -160,7 +170,7 @@ The layout ladder from HPA-1018 stays (regular, stacked, compact single row, com
 - **Readout:**
   - Shows `speedReadout(speed:baseBPM: track.bpm)`.
   - Accessibility label "Speed", value = readout text, identifier `gameplaySpeedValue` (kept).
-  - In the single-row layouts the slider sits right after the readout. There the readout reserves the width of the hidden template `"150% · 888 BPM"` (leading aligned, same font), so the slider never moves under the pointer while the readout grows from "100%" to "75% · 105 BPM". The cost is a gap after "100%" at full speed, which the board does not show.
+  - In the single-row layouts the slider sits right after the readout. There the readout reserves the width of the hidden template `"99.99% · 888 BPM"` (leading aligned, same font), the widest readout the formatter can produce for a 3-digit effective BPM, so the slider never moves under the pointer while the readout grows from "100%" to "75% · 105 BPM". The cost is a gap after "100%" at full speed, which the board does not show.
   - The stacked bar has no reserve, because its slider is on its own row.
   - `ponytail:` a 4-digit effective BPM overflows the reserve. Widen the template if such charts appear.
 - **Slider:**
@@ -182,7 +192,8 @@ The layout ladder from HPA-1018 stays (regular, stacked, compact single row, com
   - The 30pt knob (y 7–37) covers the active tick except for 2pt tips above and below it. That matches the board: ticks `top:5px; height:34px`, knob `top:7px; height:30px`.
 - Two pure helpers on `ToyboxSliderMath`, unit-tested directly:
   - `visibleTicks(_:in:)` keeps only finite ticks inside `range`.
-  - `isActiveTick(_:value:in:step:)` is true when `abs(tick − value) ≤ resolvedStep / 2`. `resolvedStep` is the same fallback `adjusted` uses: the finite `step > 0`, else a tenth of the range. `adjusted` and the tick check share one private `resolvedStep(_:in:)` helper.
+  - `isActiveTick(_:value:in:step:)` is true when `value` lies in the closed interval `(tick − half)...(tick + half)`, where `half` is half of the finite `step > 0`, else half of a tenth of the range. An interval test is used because `abs(0.775 − 0.75)` is `0.025000000000000022` in Double, so an `abs(…) ≤ 0.025` check would reject the boundary.
+  - These are painting helpers only. `adjusted` and the drag, keyboard and VoiceOver maths are not touched.
 - Colour is `theme.ink` for the active tick, otherwise `theme.tick`. This matches the board, where the active tick is ink and the others are grey.
 - Ticks are decorative. The slider already ignores children for accessibility.
 - Keyboard, drag and VoiceOver maths are unchanged.
@@ -199,13 +210,14 @@ The layout ladder from HPA-1018 stays (regular, stacked, compact single row, com
 | `Virgo/components/Toybox/ToyboxButtons.swift` | generic round icon `Icon`, `.help` |
 | `Virgo/components/Toybox/ToyboxCard.swift` | `fill:` → `tint:` |
 | `Virgo/components/Toybox/ToyboxDrumRing.swift` | preview `.help` |
-| `Virgo/components/Toybox/ToyboxSlider.swift` | `ticks`; `visibleTicks`, `isActiveTick`, shared `resolvedStep` |
+| `Virgo/components/Toybox/ToyboxSlider.swift` | `ticks`; `visibleTicks`, `isActiveTick` |
 | `Virgo/components/Toybox/ToyboxConfetti.swift` | new |
 | `Virgo/components/Toybox/Previews/ToyboxColorRolesGallerySection.swift` | new: level, drum, destination and pale-tint swatches, tinted cards |
-| `Virgo/components/Toybox/Previews/*` (existing) | pads, ticks, confetti (display section), click button; `ToyboxGallery` lists the new section |
+| `Virgo/components/Toybox/Previews/*` (existing) | pads, ticks, confetti (display section), click button; the feedback gallery's chips use `Difficulty.medium.toyboxCandy` and `speedReadout`; `ToyboxGallery` lists the new section |
 | `Virgo/components/GameplayHeaderView.swift` | tempo chip removed, level chip |
 | `Virgo/components/GameplayControlsView.swift` | presets out, readout, ticks, click button |
-| `Virgo/services/PracticeSettingsService.swift` | `roundedBPMText`, `speedReadout`, `speedTickMarks` |
+| `Virgo/services/PracticeSettingsService.swift` | `isFullSpeed`, `roundedBPMText`, `speedReadout`, `speedTickMarks` |
+| `Virgo/viewmodels/GameplayViewModel+Playback.swift`, `+SpeedControl.swift` | call `PracticeSettingsService.isFullSpeed` |
 | `Virgo/views/GameplayView.swift` | header call drops `practiceSettings` |
 | `CLAUDE.md` | Toybox section |
 
@@ -225,16 +237,16 @@ All tests are unit tests on macOS (Swift Testing). No golden, `DrumNotation` pac
   - exact hex for `paleTint` (12 values above), `tintedCardOutline` and `tick`
   - the full level, drum and destination maps
   - dark `tintedCardOutline` ≥ 3:1 against all six Dark pale tints, using WCAG relative luminance in the test
-  - `ToyboxCard(tint: .sun)` in Dark rasterizes its outline as `#A99FCF` and its fill as `5A4B41`
+  - `ToyboxCard(tint: .sun)` in Dark rasterizes its outline as `#A99FCF` and its fill as `5A4B41`. The dashed variant (`tint: .sun, isDashed: true`) paints its dashes in `#A99FCF` too.
   - the new colour-roles gallery rasterizes in Light and Dark (`toybox-roles-light.png` and `toybox-roles-dark.png`) on its own canvas with ground-only borders; the foundations canvas is unchanged
 - `ToyboxSongPiecesTests`:
-  - pads render only present charts, with no "…, unavailable" label
-  - a raster samples each pad centre equal to its level candy
+  - pads render only present charts, with no "…, unavailable" label. The two-button check uses the dictionary initializer with a non-nil `onSelect`, because the set initializer makes one combined summary element. The summary label ("Charts: Hard, Expert") is asserted separately.
+  - a raster samples a small interior patch about 13pt above each pad's centre, clear of the letter and the rounded corners, equal to its level candy
   - gallery calls drop `tint:`
 - `ToyboxControlsTests`:
   - `visibleTicks` drops NaN, ±infinity and out-of-range values.
-  - `isActiveTick` with `step: nil` falls back to a tenth of the range.
-  - A raster of the ticked slider at value 1.0, scale 2, samples tick-tip row y = 5.5pt (above the knob's top at 7pt and the track at 13pt): ink at the 1.0 tick x and `tick` at the 0.5 tick x, in Light and Dark.
+  - `isActiveTick` at step 0.05 holds at both closed ends (0.725 and 0.775 for the 0.75 tick) and fails just outside (0.72 and 0.78). With `step: nil` it falls back to a tenth of the range.
+  - A raster of the ticked slider at value 1.0, on a 230 × 44pt canvas at 1× (the raster helpers give one pixel per point), samples pixel row 6. That row is inside the tick tip (5–7pt), above the knob's top at 7pt and the track at 13pt. Expect ink at the 1.0 tick's centre column and `tick` at the 0.5 tick's, in Light and Dark.
   - Keyboard and VoiceOver steps are unchanged.
 - `ToyboxActionsTests`:
   - **Every** hosted round icon button exposes AXHelp equal to its label. The gallery repeats "Restart" and "Pause", so the test walks every element rather than taking the first label match.
@@ -252,16 +264,22 @@ All tests are unit tests on macOS (Swift Testing). No golden, `DrumNotation` pac
   - the slider frame is identical at 100% and 75% speed in the regular bar
   - `speedValueRoundsNearStepSpeeds` (speed 1.15 − 0.0005) expects "115% · 161 BPM" for the 140 BPM sample track
   - the 390pt containment test uses the new labels and row order: transport, then readout, then slider and click
-- `GameplayControlsPresetLayoutTests`: deleted. The readout-stability test above replaces it.
+- `GameplayControlsPresetLayoutTests` is renamed to `GameplayControlsReadoutLayoutTests`. It keeps its hosted reference-text measuring helper (retargeted to Rubik 19 black) and replaces the preset assertions with:
+  - At 1280 wide, the readout is single-line and not squeezed for both "100%" and "75% · 105 BPM".
+  - At 334pt with `.accessibility3` and speed 1.5 ("150% · 210 BPM"), the readout frame's height is at least the height of the complete text wrapped at the readout's width, so it is not truncated. Its frame sits fully above the slider and click row, with no overlap, and everything stays inside 334pt. An accessibility value alone cannot catch visual truncation.
 - `GameplayHeaderViewTests`:
-  - tempo tests move to `PracticeSettingsServiceTests` as `speedReadout` and `roundedBPMText` tests, keeping the NaN, infinity and fractional cases, plus `speed` NaN and infinity and 0.996 (→ "100%")
+  - tempo tests move to `PracticeSettingsServiceTests` as `speedReadout` and `roundedBPMText` tests, keeping the NaN, infinity and fractional cases, plus `speed` NaN and infinity. They also pin `(0.996, 140)` → "99.6% · 139 BPM" and the `isFullSpeed` drift case `(1.00005, 140)` → "100%".
+- `GameplayViewModelSpeedTests`' `isFullSpeed` test calls `PracticeSettingsService.isFullSpeed`, with the same cases.
   - the header at 75% has no "BPM at" and no "· BPM" label
   - the difficulty chip label is unchanged
   - the rendered-text list at line 111 drops "160 BPM". The drum ring paints bare "160" and puts "160 BPM" only on its accessibility label.
 - `SwiftUIRenderingSettingsAndHeaderTests` lines 242, 301 and 360: drop "160 BPM" / "120 BPM" from the **rendered-text** lists. The accessibility-label checks at 256 and 315 still pass from the drum ring.
 - `PracticeSettingsServiceTests`: `formattedEffectiveBPM` tests deleted; presets test renamed for `speedTickMarks`.
-- `ToyboxTypeAccessibilityTests.stackedGameplayTransportFitsAtAccessibilityTextSizes` stays as is and must pass (≤ 334pt at `.large` and `.accessibility3`).
-- `ComponentRefactoringTests` and `GameplayViewTests`: expected label and string lists are updated ("SPEED", "50", "75", "125", "25", "150", "Speed presets", "Click off" out; "Speed", "Metronome click" in).
+- `ToyboxTypeAccessibilityTests.stackedGameplayTransportFitsAtAccessibilityTextSizes` keeps its default-speed case and adds the same ≤ 334pt check at speed 1.5 (long readout), at `.large` and `.accessibility3`.
+- `ComponentRefactoringTests`:
+  - Lines 183–202: the visible-text list uses "100%" and drops "SPEED", "50", "75", "125", "25", "150" and "Click off". The accessibility list drops "Speed presets", "Fine speed, …" and "Click off", and gains "Speed", "Speed, 25 to 150 percent" and "Metronome click".
+  - Lines 216–242: the 0.5-speed test expects the full "50% · 70 BPM" for the 140 BPM sample track and keeps its "3:00" duration check.
+- `GameplayViewTests` line 586: the same label swap.
 - Gallery screenshot suites keep writing Light and Dark PNGs for parity checks:
   - `ToyboxDesignSystemTests`, `ToyboxControlsTests`, `ToyboxActionsTests` and `ToyboxSongPiecesTests` write to `TOYBOX_ARTIFACT_DIR`, passed as `TEST_RUNNER_TOYBOX_ARTIFACT_DIR`.
   - `GameplayStateGalleryTests` writes to `VIRGO_SCREENSHOT_DIR`, passed as `TEST_RUNNER_VIRGO_SCREENSHOT_DIR`.
