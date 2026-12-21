@@ -246,6 +246,20 @@ struct GameplayView: View {
         return GameplayLayout.StaffLinePosition.line1.absoluteY(for: 0) + 1
     }
 
+    /// Height the sheet viewport needs at scroll offset zero for every first-row
+    /// notehead below the staff to remain visible. Stems can extend farther and
+    /// remain scrollable; the compact fallback only promises the playable heads.
+    private var minimumFirstRowNoteViewportHeight: CGFloat {
+        let staffMinimum = minimumFirstRowStaffViewportHeight
+        guard let noteBottom = viewModel?.cachedEngravedNotation?.noteHeads
+            .filter({ $0.rowIndex == 0 })
+            .map(\.paintedBounds.maxY)
+            .max() else {
+            return staffMinimum
+        }
+        return max(staffMinimum, noteBottom + 1)
+    }
+
     /// Height the sheet viewport needs for the first staff and the judgment
     /// pill below notes that paint under it (notably kick noteheads).
     private var minimumFirstRowSheetViewportHeight: CGFloat {
@@ -277,7 +291,7 @@ struct GameplayView: View {
             }
         }
         .frame(minHeight: verticalSpaceConstrained
-            ? minimumFirstRowStaffViewportHeight
+            ? minimumFirstRowNoteViewportHeight
             : minimumFirstRowSheetViewportHeight)
         .padding(
             .top,
