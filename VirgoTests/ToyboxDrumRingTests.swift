@@ -1,0 +1,256 @@
+// VirgoTests/ToyboxDrumRingTests.swift
+import SwiftUI
+import Testing
+#if os(macOS)
+import AppKit
+#endif
+@testable import Virgo
+
+@Suite("Toybox drum ring")
+struct ToyboxDrumRingTests {
+#if os(macOS)
+    // MARK: - Hosted renders (RenderRasterProbe is AppKit-backed)
+
+    @MainActor
+    @Test("drum ring idle, playing and disabled render distinct bitmaps")
+    func previewStatesRenderDistinctBitmaps() throws {
+        let size = CGSize(width: 140, height: 140)
+        func ring(state: ToyboxPreviewState) -> some View {
+            ToyboxDrumRing(
+                bpm: 140,
+                tint: .tomato,
+                preview: ToyboxPreviewAction(
+                    state: state,
+                    accessibilityLabel: "Preview",
+                    action: {}
+                )
+            )
+            .padding(24) // badge overflow clearance
+            .frame(width: size.width, height: size.height)
+            .toyboxSurface()
+        }
+        let idle = try rasterizeHostedView(ring(state: .idle), size: size, colorScheme: .light)
+        let playing = try rasterizeHostedView(ring(state: .playing), size: size, colorScheme: .light)
+        let disabled = try rasterizeHostedView(ring(state: .disabled), size: size, colorScheme: .light)
+        #expect(differingPixelFraction(idle, playing) > 0.005, "idle and playing badges must differ")
+        #expect(differingPixelFraction(idle, disabled) > 0.005, "idle and disabled badges must differ")
+        #expect(differingPixelFraction(playing, disabled) > 0.005, "playing and disabled badges must differ")
+    }
+
+    @MainActor
+    @Test("decorative ring paints dot/62% white head, no BPM, and exposes no accessibility label")
+    func decorativeRingPaintsDotAndExposesNoLabel() throws {
+        let size = CGSize(width: 220, height: 220)
+        func canvas() -> some View {
+            ToyboxDrumRing(tint: .sky, decorativeDiameter: 160)
+                .padding(24) // hard-shadow clearance
+                .frame(width: size.width, height: size.height)
+                .toyboxSurface()
+        }
+        let bitmap = try rasterizeHostedView(canvas(), size: size, colorScheme: .light)
+        func pixel(_ x: Int, _ y: Int) -> RasterPixel {
+            bitmap.pixel(at: y * bitmap.width + x)
+        }
+        // Ring is centered: (30, 30) origin, 160 diameter, center (110, 110).
+        // Center: the 16% dark dot (#17131F textOnCandy in Light).
+        #expect(
+            channelDelta(pixel(110, 110), RasterPixel(red: 0x17, green: 0x13, blue: 0x1F, alpha: 255)) <= 24,
+            "decorative ring center must be the dark dot, not BPM text"
+        )
+        // 40pt right of center: inside the 62% white head (radius 49.6), outside the dot.
+        let headPixel = pixel(150, 110)
+        #expect(
+            headPixel.red >= 235 && headPixel.green >= 235 && headPixel.blue >= 235,
+            "decorative ring sample inside the white head must be white; got \(headPixel)"
+        )
+        // 70pt right of center: candy rim band (head radius 49.6 < 70 < outer radius 80).
+        #expect(
+            channelDelta(pixel(180, 110), RasterPixel(red: 0x6B, green: 0xB2, blue: 0xFF, alpha: 255)) <= 40,
+            "decorative ring sample on the rim must be sky candy"
+        )
+
+        // Decorative means no accessibility stop and no BPM label at all.
+        let dump = hostedAccessibilityLabels(of: canvas(), viewport: size)
+        #expect(
+            dump.labels.isEmpty,
+            "decorative ring must expose no accessibility labels; got \(dump.labels)"
+        )
+    }
+
+    @MainActor
+    @Test("disabled preview keeps the candy rim crisp — only the badge dims")
+    func disabledPreviewKeepsRingRimCrisp() throws {
+        let size = CGSize(width: 140, height: 140)
+        func ring(state: ToyboxPreviewState) -> some View {
+            ToyboxDrumRing(
+                bpm: 140,
+                tint: .tomato,
+                preview: ToyboxPreviewAction(
+                    state: state,
+                    accessibilityLabel: "Preview",
+                    action: {}
+                )
+            )
+            .padding(24)
+            .frame(width: size.width, height: size.height)
+            .toyboxSurface()
+        }
+        let idle = try rasterizeHostedView(ring(state: .idle), size: size, colorScheme: .light)
+        let disabled = try rasterizeHostedView(ring(state: .disabled), size: size, colorScheme: .light)
+        // Ring spans (25, 25)-(109, 109) inside the 90pt preview layout box;
+        // both samples sit on the tomato tint band (radius 36 from the ring
+        // center at (67, 67), between the 53pt drum head and the outline).
+        // The disabled state may dim ONLY the badge — rim stays full color.
+        for point in [(31, 67), (103, 67)] {
+            let index = Int(point.1) * idle.width + Int(point.0)
+            #expect(isTomatoTint(idle.pixel(at: index)), "rim sample \(point) must be on the tint band")
+            #expect(
+                channelDelta(idle.pixel(at: index), disabled.pixel(at: index)) <= 6,
+                "disabled state washed out the candy rim at \(point)"
+            )
+        }
+    }
+
+    // MARK: - Hosted accessibility
+
+    @MainActor
+    @Test("preview button keeps label and exposes BPM value in every preview state")
+    func previewButtonExposesBPMValue() throws {
+        let viewport = CGSize(width: 200, height: 200)
+        // The ring and badge are accessibility-hidden, so the button value is
+        // the only place the BPM survives — in idle, playing and disabled.
+        for state in [ToyboxPreviewState.idle, .playing, .disabled] {
+            let canvas = ToyboxDrumRing(
+                bpm: 140,
+                tint: .tomato,
+                preview: ToyboxPreviewAction(
+                    state: state,
+                    accessibilityLabel: "Preview of Thunder Beat",
+                    action: {}
+                )
+            )
+            .frame(width: viewport.width, height: viewport.height)
+            let node = try #require(
+                hostedAccessibilityNode(
+                    of: canvas,
+                    viewport: viewport,
+                    targetLabel: "Preview of Thunder Beat"
+                ),
+                "no preview button in \(state) state"
+            )
+            #expect(node.label == "Preview of Thunder Beat")
+            #expect(
+                node.value == "140 BPM",
+                "preview button in \(state) must expose BPM; got \(node.value ?? "nil")"
+            )
+        }
+    }
+
+    // MARK: - Hosted hit regions (real posted-event dispatch)
+
+    /// Mutable hit log shared with component action closures.
+    private final class HitLog {
+        var hits: [String] = []
+    }
+
+    @MainActor
+    @Test("press at the ring's 84×84 corner invokes the preview action")
+    func ringCornerPressInvokesPreviewAction() throws {
+        let log = HitLog()
+        let viewport = CGSize(width: 120, height: 120)
+        let canvas = ToyboxDrumRing(
+            bpm: 140,
+            tint: .tomato,
+            preview: ToyboxPreviewAction(
+                state: .idle,
+                accessibilityLabel: "Preview of Thunder Beat",
+                action: { log.hits.append("preview") }
+            )
+        )
+        .frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
+
+        try withMountedWindow(of: canvas, viewport: viewport) { window in
+            // Self-validation: the drum-head center is on the ring.
+            dispatchClick(at: NSPoint(x: 42, y: 78), in: window)
+            #expect(log.hits == ["preview"], "drum-head click must fire preview; got \(log.hits)")
+
+            // Corner: inside the 84×84 square, outside the circular artwork.
+            log.hits.removeAll()
+            dispatchClick(at: NSPoint(x: 2, y: 118), in: window)
+            #expect(log.hits == ["preview"], "corner click must still fire preview; got \(log.hits)")
+
+            // Badge overhang: past the 84×84 ring edge (through 90×90) but
+            // inside the visible badge — view (87, 70), window-flipped y.
+            log.hits.removeAll()
+            dispatchClick(at: NSPoint(x: 87, y: 120 - 70), in: window)
+            #expect(log.hits == ["preview"], "badge-overhang click must fire preview; got \(log.hits)")
+
+            // Outside the 90×90 hit region nothing is tappable.
+            log.hits.removeAll()
+            dispatchClick(at: NSPoint(x: 100, y: 118), in: window)
+            #expect(log.hits.isEmpty, "click outside the hit region must not fire; got \(log.hits)")
+        }
+    }
+
+    @MainActor
+    @Test("badge-center click reaches the preview button in idle and stays inert in disabled")
+    func badgeCenterPressInvokesPreviewAction() throws {
+        let log = HitLog()
+        let viewport = CGSize(width: 120, height: 120)
+        func canvas(state: ToyboxPreviewState) -> some View {
+            ToyboxDrumRing(
+                bpm: 140,
+                tint: .tomato,
+                preview: ToyboxPreviewAction(
+                    state: state,
+                    accessibilityLabel: "Preview of Thunder Beat",
+                    action: { log.hits.append("preview") }
+                )
+            )
+            .frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
+        }
+
+        // The 31pt badge sits bottom-trailing of the 84×84 ring at offset
+        // (6, 6): spans (59, 59)–(90, 90), so its center is (74.5, 74.5) in
+        // view coordinates — window points are flipped (120 − view y).
+        let badgeCenter = NSPoint(x: 74.5, y: 120 - 74.5)
+
+        try withMountedWindow(of: canvas(state: .idle), viewport: viewport) { window in
+            // The decorative badge must not swallow clicks aimed at the
+            // Button underneath it.
+            dispatchClick(at: badgeCenter, in: window)
+            #expect(log.hits == ["preview"], "badge-center click must fire preview; got \(log.hits)")
+        }
+
+        log.hits.removeAll()
+        try withMountedWindow(of: canvas(state: .disabled), viewport: viewport) { window in
+            // The Button is natively disabled: the badge center stays inert.
+            dispatchClick(at: badgeCenter, in: window)
+            #expect(log.hits.isEmpty, "disabled preview must stay inert at the badge center; got \(log.hits)")
+        }
+    }
+#endif // os(macOS)
+}
+
+#if os(macOS)
+// MARK: - Pixel comparison helpers (file-private)
+
+private func channelDelta(_ a: RasterPixel, _ b: RasterPixel) -> Int {
+    abs(Int(a.red) - Int(b.red))
+        + abs(Int(a.green) - Int(b.green))
+        + abs(Int(a.blue) - Int(b.blue))
+}
+
+private func differingPixelFraction(_ a: RasterBitmap, _ b: RasterBitmap) -> Double {
+    guard a.pixelCount == b.pixelCount, a.pixelCount > 0 else { return 1 }
+    let differing = (0..<a.pixelCount).filter { channelDelta(a.pixel(at: $0), b.pixel(at: $0)) > 24 }.count
+    return Double(differing) / Double(a.pixelCount)
+}
+
+/// Tomato candy rim (#FF6B4A) with rasterization tolerance.
+private func isTomatoTint(_ pixel: RasterPixel) -> Bool {
+    abs(Int(pixel.red) - 0xFF) <= 40
+        && abs(Int(pixel.green) - 0x6B) <= 40
+        && abs(Int(pixel.blue) - 0x4A) <= 40
+}
+#endif
