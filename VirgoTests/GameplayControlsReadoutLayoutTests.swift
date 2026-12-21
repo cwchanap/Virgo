@@ -100,6 +100,22 @@ struct GameplayControlsReadoutLayoutTests {
         }
     }
 
+    private func gaugeReferenceWidth() throws -> CGFloat {
+        let reference = Image(systemName: "gauge.with.needle")
+            .font(.system(size: 26))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("gaugeReference")
+            .accessibilityIdentifier("gaugeReference")
+        let frames = hostedAccessibilityFramesAndWindow(
+            of: reference,
+            viewport: CGSize(width: 80, height: 80)
+        ).frames
+        return try #require(
+            frames.first { $0.identifier == "gaugeReference" }?.frame.width,
+            "missing gauge reference"
+        )
+    }
+
     private func wrappedReadoutHeight(_ text: String, width: CGFloat) throws -> CGFloat {
         let reference = Text(text)
             .font(ToyboxType.rubik(19, weight: .black).monospacedDigit())
@@ -144,9 +160,13 @@ struct GameplayControlsReadoutLayoutTests {
             "missing metronome click button"
         )
 
-        // Complete readout text wrapped at the readout's width: the mounted
+        // Complete readout text wrapped at the text column's width (the
+        // readout HStack minus its gauge and the 8pt spacing): the mounted
         // readout must be at least as tall, so it is not truncated.
-        let referenceHeight = try wrappedReadoutHeight(expected, width: readout.frame.width)
+        let gaugeWidth = try gaugeReferenceWidth()
+        #expect(gaugeWidth > 0, "gauge reference measured empty")
+        let textColumnWidth = readout.frame.width - gaugeWidth - 8
+        let referenceHeight = try wrappedReadoutHeight(expected, width: textColumnWidth)
         #expect(
             readout.frame.height >= referenceHeight - 1,
             "readout height \(readout.frame.height) is shorter than wrapped text \(referenceHeight)"

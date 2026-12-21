@@ -344,6 +344,10 @@ struct ToyboxTypeAccessibilityTests {
             fastAccessibility.width <= 334,
             "150% transport rendered \(fastAccessibility.width)pt wide at accessibility3"
         )
+        try assertSpeedReadoutGrowth(
+            standardHeight: accessibility.height,
+            fastHeight: fastAccessibility.height
+        )
     }
 
     @MainActor
@@ -402,6 +406,55 @@ private func gameplayTransportRenderedSize(
 }
 
 #if canImport(UIKit)
+/// Between speeds 1.0 and 1.5 only the readout text and the single-line
+/// slider value change (same character count), so the bar height delta is the
+/// readout row's growth. A line-limited readout would grow ~0 and fail.
+@MainActor
+private func assertSpeedReadoutGrowth(standardHeight: Int, fastHeight: Int) throws {
+    // Text column = 334pt stacked bar minus stackedBar's 2×6pt horizontal
+    // padding, the readout's gauge symbol and its 8pt HStack spacing.
+    let fastBPM = Int((DrumTrack.sampleData.first!.bpm * 1.5).rounded())
+    let gaugeWidth = try renderedSymbolWidth("gauge.with.needle", pointSize: 26)
+    let textColumnWidth = 334 - 2 * 6 - gaugeWidth - 8
+    let singleLineHeight = try renderedReadoutHeight("100%", width: textColumnWidth)
+    let wrappedHeight = try renderedReadoutHeight(
+        "150% · \(fastBPM) BPM",
+        width: textColumnWidth
+    )
+    #expect(
+        wrappedHeight > singleLineHeight + 1,
+        "150% readout must wrap at \(textColumnWidth)pt: \(singleLineHeight) vs \(wrappedHeight)"
+    )
+    let growth = CGFloat(fastHeight - standardHeight)
+    #expect(
+        growth >= wrappedHeight - singleLineHeight - 1,
+        "150% bar grew \(growth)pt; wrapped readout needs \(wrappedHeight - singleLineHeight)pt"
+    )
+}
+
+@MainActor
+private func renderedSymbolWidth(_ systemName: String, pointSize: CGFloat) throws -> CGFloat {
+    let renderer = ImageRenderer(
+        content: Image(systemName: systemName).font(.system(size: pointSize))
+    )
+    renderer.scale = 1
+    let image = try #require(renderer.cgImage, "symbol probe must render")
+    return CGFloat(image.width)
+}
+
+@MainActor
+private func renderedReadoutHeight(_ text: String, width: CGFloat) throws -> CGFloat {
+    let reference = Text(text)
+        .font(ToyboxType.rubik(19, weight: .black).monospacedDigit())
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: width, alignment: .leading)
+        .environment(\.dynamicTypeSize, .accessibility3)
+    let renderer = ImageRenderer(content: reference)
+    renderer.scale = 1
+    let image = try #require(renderer.cgImage, "readout reference must render")
+    return CGFloat(image.height)
+}
+
 /// Element frames read from the scroll content layer (top-origin
 /// content coordinates, y increasing downward as laid out).
 private struct StartScreenLayerFrames {
