@@ -59,8 +59,8 @@ struct ToyboxSongPiecesGallerySection: View {
     // MARK: - Difficulty pads
 
     private var summaryPadsSection: some View {
-        songPiecesCard("Summary pads — present H/EX, dashed E/M") {
-            ToyboxDifficultyPads(available: [.hard, .expert], tint: .mint)
+        songPiecesCard("Summary pads — present H/EX only") {
+            ToyboxDifficultyPads(available: [.hard, .expert])
         }
     }
 
@@ -68,7 +68,6 @@ struct ToyboxSongPiecesGallerySection: View {
         songPiecesCard("Interactive pads with levels") {
             ToyboxDifficultyPads(
                 available: [.easy: 30, .medium: 50, .hard: 70],
-                tint: .grape,
                 onSelect: { _ in }
             )
         }
