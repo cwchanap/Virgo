@@ -34,6 +34,6 @@ extension GameplayView {
             onSpeedChange: { self.viewModel?.updateSpeed($0) }
         )
         .disabled(!isGameplayReady)
-        .padding(.bottom, verticalSpaceConstrained ? 8 : 26)
+        .padding(.bottom, verticalSpaceConstrained ? 4 : 26)
     }
 }

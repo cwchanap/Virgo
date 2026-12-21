@@ -124,7 +124,10 @@ struct GameplayLayoutSwitchTests {
         pumpHostedLayout(host.hostingView)
     }
 
-    @Test("the next kick notehead stays visible and clear of the first-row Miss pill", arguments: [700.0, 725.0])
+    @Test(
+        "the next kick notehead stays visible and clear of the first-row Miss pill",
+        arguments: [500.0, 540.0, 700.0, 725.0]
+    )
     func upcomingKickStaysVisibleAndClearOfMissPill(height: CGFloat) async throws {
         guard #available(macOS 15.0, *) else { return }
         try await TestSetup.withTestSetup {
