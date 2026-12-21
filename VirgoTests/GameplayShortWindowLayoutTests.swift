@@ -25,7 +25,7 @@ struct GameplayShortWindowLayoutTests {
             (viewportHeight: CGFloat(700), showsBGMAlert: true)
         ]
     )
-    func activeStaffStaysVisibleAtMacMinimum(
+    func activeStaffStaysVisibleInShortWindows(
         viewportHeight: CGFloat,
         showsBGMAlert: Bool
     ) async throws {
