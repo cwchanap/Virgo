@@ -25,7 +25,7 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
   - Add `paleTintOpacity` (0.16 / 0.22), `tintedCardOutline` (`0x17131F` / `0xA99FCF`) and `tick` (`0xB9B2C9` / `0x5B5178`) to `ToyboxThemeHex`.
   - Add `ToyboxThemeHex.paleTint(_:) -> UInt32`, which rounds per channel over `card`.
   - Mirror the new roles on `ToyboxTheme` and add `paleTint(_:) -> Color`.
-- [ ] `ToyboxCard`: replace `fill: Color?` with `tint: ToyboxCandy? = nil`. A tint resolves `theme.paleTint(tint)` as the fill and `theme.tintedCardOutline` as the outline; `isDashed` still wins the outline. No caller passes `fill:` today; confirm with `grep -rn "ToyboxCard(" Virgo VirgoTests`.
+- [ ] `ToyboxCard`: replace `fill: Color?` with `tint: ToyboxCandy? = nil`. A tint resolves `theme.paleTint(tint)` as the fill and `theme.tintedCardOutline` as the outline colour, **also when dashed**. `isDashed` only selects the dash pattern and `dashedOutlineWidth`; `unavailableOutline` is the colour only for an untinted dashed card. No caller passes `fill:` today; confirm with `grep -rn "ToyboxCard(" Virgo VirgoTests`.
 - [ ] New `Virgo/components/Toybox/Previews/ToyboxColorRolesGallerySection.swift`:
   - level, drum and destination swatch rows
   - the six pale tints as `ToyboxCard(tint:)` samples next to one plain card
@@ -39,6 +39,7 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
   - Every Dark pale tint against `tintedCardOutline` reaches at least 3.0 : 1 (WCAG luminance computed in the test).
   - A guard that the old Dark `outline` would fail (< 3.0 : 1 for at least one tint). This documents why the role exists.
   - `ToyboxCard(tint: .sun)` in Dark: the raster samples outline `#A99FCF` and fill `5A4B41` (±2).
+  - `ToyboxCard(tint: .sun, isDashed: true)` in Dark: a painted dash on the top edge samples `#A99FCF`, not `#7D72A3`. Scan the top-edge row for the first non-ground pixel rather than hard-coding a dash phase.
   - The colour-roles section rasterizes in Light and Dark to `toybox-roles-{light,dark}.png` under `TOYBOX_ARTIFACT_DIR`. It gets its own canvas size, sized to fit, with the same ground-only border and minimum-ink checks as the foundations gallery.
 
 ## Step 2 — Difficulty pads
@@ -50,8 +51,8 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
   - Delete `missingPad`.
 - [ ] Update the gallery (`ToyboxSongPiecesGallerySection`) and `ToyboxSongPiecesTests`:
   - Drop the "Expert, unavailable" expectations.
-  - `[.hard, .expert]` renders exactly 2 pad nodes.
-  - Rasterize `[.easy, .medium, .hard, .expert]` in Light and Dark and sample each pad centre equal to its level candy (±2 per channel).
+  - Two-button check: the **dictionary** initializer with `[.hard: 8, .expert: 9]` and a non-nil `onSelect` renders exactly 2 pad buttons. The set initializer collapses into one summary element, so assert separately that `available: [.hard, .expert]` exposes the single label "Charts: Hard, Expert".
+  - Rasterize `[.easy, .medium, .hard, .expert]` in Light and Dark. For each pad, average a 3 × 3pt patch about 13pt above the pad's centre, clear of the letter (whose crossbar sits at the centre) and the 11pt corner arcs. It must equal the level candy (±2 per channel).
   - The 44 × 44 corner-press test still passes for a present pad.
 
 ## Step 3 — Dock tiles and tooltips
@@ -88,28 +89,32 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
 
 ## Step 5 — Speed readout text and slider ticks
 
+Every sub-step leaves the app and test targets building. Each moved API switches all of its callers in the same step, with no shims. The `speedPresets` rename waits for Step 7, where its last consumer is removed.
+
 - [ ] `PracticeSettingsService`:
-  - Add `nonisolated static roundedBPMText(_:)`, a verbatim move of `GameplayHeaderView.roundedTempoText`.
-  - Add `nonisolated static speedReadout(speed:baseBPM:)` with the spec's single rule: finite speed with `Int(exactly: (speed * 100).rounded()) == 100` → `"100%"`. Otherwise `"\(roundedBPMText(speed * 100))% · \(roundedBPMText(baseBPM * speed)) BPM"`. Never use `Int(...)` on unvalidated input.
-  - Rename `speedPresets` to `speedTickMarks`.
+  - Move `GameplayViewModel.isFullSpeed` here as `nonisolated static isFullSpeed(_:)`, body unchanged. Switch its callers in `GameplayViewModel+Playback.swift` (lines 109, 312) and `+SpeedControl.swift` (line 110), and `GameplayViewModelSpeedTests.testIsFullSpeedTolerance`. Scoring does not change.
+  - Move `GameplayHeaderView.roundedTempoText` here as `nonisolated static roundedBPMText(_:)`, verbatim. Switch the header's own calls (`tempoText` body and `baseBPMText`) and `GameplayHeaderViewTests` line 66 in this step.
+  - Add `nonisolated static speedReadout(speed:baseBPM:)`. `isFullSpeed(speed)` → `"100%"`. Otherwise `"\(percent)% · \(roundedBPMText(baseBPM * speed)) BPM"`, where `percent` is `roundedBPMText(speed * 100)`. If that reads `"100"`, `percent` is `String(format: "%.2f", locale: POSIX, speed * 100)` with trailing zeros and dot trimmed. Never use `Int(...)` on unvalidated input.
   - Delete `formattedEffectiveBPM`.
 - [ ] `PracticeSettingsServiceTests`:
   - Move the header `tempoText` cases and adapt them to the new wording: `(1.0, 140)` → `"100%"`, `(0.75, 140)` → `"75% · 105 BPM"`, `(1.25, 140)` → `"125% · 175 BPM"`, `(1.5, 140.4)` → `"150% · 211 BPM"`, `(0.75, 140.4)` → `"75% · 105 BPM"`.
   - NaN and ±infinity BPM return non-empty strings without trapping.
   - NaN and ±infinity **speed** return non-empty strings without trapping.
-  - `(0.996, 140)` → `"100%"`, which pins the single rounding rule.
+  - `(0.996, 140)` → `"99.6% · 139 BPM"` (not full speed, so the played tempo shows).
+  - `(1.00005, 140)` → `"100%"` (the existing `isFullSpeed` drift case).
+  - `(0.9999, 140)` → `"99.99% · 140 BPM"`.
   - `roundedBPMText` keeps its existing cases.
-  - Delete the `formattedEffectiveBPM` test and rename the presets test.
-- [ ] `ToyboxSliderMath`:
-  - Extract the step fallback in `adjusted` into `private static func resolvedStep(_ step: Double?, in range:) -> Double`. `adjusted` calls it, with unchanged behaviour.
-  - Add `visibleTicks(_:in:)` (finite and inside `range`) and `isActiveTick(_:value:in:step:)` (`abs(tick − value) ≤ resolvedStep / 2`).
+  - Delete the `formattedEffectiveBPM` test. The presets test is renamed in Step 7.
+- [ ] `ToyboxSliderMath` (painting helpers only; `adjusted` and the drag, keyboard and VoiceOver maths stay untouched):
+  - `visibleTicks(_:in:)`: finite and inside `range`.
+  - `isActiveTick(_:value:in:step:)`: `half` is half of the finite `step > 0`, else half of a tenth of the range. Returns `((tick - half)...(tick + half)).contains(value)`. Use a closed interval, not `abs(tick - value) <= half`: `abs(0.775 - 0.75)` is `0.025000000000000022`.
 - [ ] `ToyboxSlider`: add `ticks: [Double] = []`. Draw `visibleTicks` as 3 × 34pt capsules behind the track at the knob-centre x for each value. Colour is `theme.ink` when `isActiveTick`, else `theme.tick`.
 - [ ] `ToyboxControlsTests`:
   - Pure tests:
     - `visibleTicks` drops NaN, ±infinity and out-of-range ticks.
-    - `isActiveTick` with step 0.05 is true at ±0.025 and false at ±0.03.
+    - `isActiveTick` for the 0.75 tick at step 0.05 is true at 0.725 and 0.775 (both closed ends) and false at 0.72 and 0.78.
     - `isActiveTick` with `step: nil` uses a tenth of the range.
-  - Raster: render a 230pt slider at value 1.0 with the four tick marks at **scale 2**, in Light and Dark. Sample pixel row y = 11 (5.5pt). That is the 2pt tick tip above the knob, whose top is at 7pt, and above the track at 13pt. Expect `ink` at the 1.0 tick x and `tick` at the 0.5 tick x (±2).
+  - Raster: render the slider at value 1.0 with the four tick marks on a 230 × 44pt canvas with `rasterizeHostedView`, in Light and Dark. That helper is one pixel per point. Sample row 6, inside the tick tip (5–7pt), above the knob's top at 7pt and the track at 13pt. Use each tick's centre column, from the knob-centre maths. Expect `ink` at the 1.0 tick and `tick` at the 0.5 tick (±2).
   - The existing keyboard and VoiceOver step tests pass unchanged.
 - [ ] Add a ticked slider to the controls gallery.
 
@@ -120,7 +125,8 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
   - `difficultyChip` uses `.candy(chart.difficulty.toyboxCandy)`.
   - `baseBPMText` uses `PracticeSettingsService.roundedBPMText`.
   - Remove the tempo chip slot from all three layouts. The compact layout's chip row keeps only the difficulty chip.
-- [ ] Remove the argument at the `GameplayView.swift` header call site and in every test that builds a header: `GameplayHeaderViewTests`, `SwiftUIRenderingSettingsAndHeaderTests` and `ToyboxTypeAccessibilityTests`. Find them with `grep -rn "GameplayHeaderView(" VirgoTests Virgo`.
+- [ ] Remove the argument at the `GameplayView.swift` header call site, in the header's own `#Preview` (lines 255–261), and in every test that builds a header: `GameplayHeaderViewTests`, `SwiftUIRenderingSettingsAndHeaderTests` and `ToyboxTypeAccessibilityTests`. Find them with `grep -rn "GameplayHeaderView(" VirgoTests Virgo`.
+- [ ] `ToyboxFeedbackGallerySection` chips (lines 29–31): "Medium 50" uses `.candy(Difficulty.medium.toyboxCandy)` instead of grape. The `"105 BPM at 75%"` chip becomes `PracticeSettingsService.speedReadout(speed: 0.75, baseBPM: 140)`, so the gallery matches gameplay.
 - [ ] `GameplayHeaderViewTests`:
   - Delete the tempo-text tests (moved in Step 5).
   - Change "header tempo chip reflects the slowed practice speed" into "header shows no tempo chip". At speed 0.75 the hosted labels contain the "<Difficulty> <level>" chip, and none of them contains "BPM at" or " · ".
@@ -133,7 +139,8 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
 
 - [ ] `GameplayControlsView`:
   - Delete the preset members and range labels listed in the spec.
-  - Add `speedReadout(reserved: Bool)` (gauge icon + readout, with the `"150% · 888 BPM"` width reserve only when `reserved`) and `speedSlider(width:)` (ticked `ToyboxSlider`, label "Speed, 25 to 150 percent").
+  - Rename `PracticeSettingsService.speedPresets` to `speedTickMarks`, now that the preset row (its last consumer, lines 232–240) is gone, and rename its test in `PracticeSettingsServiceTests`.
+  - Add `speedReadout(reserved: Bool)` (gauge icon + readout, with the `"99.99% · 888 BPM"` width reserve only when `reserved`) and `speedSlider(width:)` (ticked `ToyboxSlider`, label "Speed, 25 to 150 percent").
   - Regular bar: `[transport][progress][speedReadout(reserved: true) + speedSlider(230)][click]`.
   - Compact single-row and two-row bars: the same speed group with `speedSlider(96)` in the old speed and fine-speed slots.
   - **Stacked bar:**
@@ -148,9 +155,17 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
   - New test: in the regular bar the slider frame's minX is identical at speed 1.0 and 0.75, so the readout reserve holds.
   - `speedValueRoundsNearStepSpeeds` (line 209, speed 1.15 − 0.0005) expects `"115% · 161 BPM"`, derived from the sample track's 140 BPM.
   - Regular-width and 390pt containment tests use the new label sets. The 390pt test's row-order checks become: Restart above "Speed" (readout), and readout above the slider. The slider and "Metronome click" share a row.
-  - `ToyboxTypeAccessibilityTests.stackedGameplayTransportFitsAtAccessibilityTextSizes` must pass unchanged (≤ 334pt at `.large` and `.accessibility3`).
-- [ ] Delete `GameplayControlsPresetLayoutTests.swift`, including its pbxproj entry if the test target lists files explicitly. Check with `grep -n GameplayControlsPresetLayoutTests Virgo.xcodeproj/project.pbxproj`.
-- [ ] Update the expected label and string lists in `ComponentRefactoringTests` (lines 183–200) and `GameplayViewTests` (line 586).
+- [ ] `ToyboxTypeAccessibilityTests.stackedGameplayTransportFitsAtAccessibilityTextSizes`: keep the default case and add the same ≤ 334pt check with `practiceSettings.setSpeed(1.5)`, at `.large` and `.accessibility3`.
+- [ ] Rename `GameplayControlsPresetLayoutTests.swift` to `GameplayControlsReadoutLayoutTests.swift`. The pbxproj has no entry for it, so the synchronized group picks up the rename.
+  - Keep `idealSpeedWidth`, retargeted to `ToyboxType.rubik(19, weight: .black)`, and `assertSpeedReadoutSingleLine`, which now checks the AX value rather than the label. Delete `assertPresetsSingleLine`.
+  - At 1280 × 832, the readout is single-line and not squeezed at both 1.0 ("100%") and 0.75 ("75% · 105 BPM").
+  - At 334pt and `.accessibility3`, speed 1.5:
+    - Measure the complete `"150% · 210 BPM"` in the same font, wrapped at the readout frame's width, using a hosted reference text with `fixedSize(horizontal: false, vertical: true)`. The readout frame's height must be ≥ that height − 1, so it is not truncated.
+    - The readout frame's `minY` must be above the slider's and the click button's `maxY` (bottom-left origin), with no overlap, and every frame stays within 334pt.
+- [ ] `ComponentRefactoringTests`:
+  - Lines 183–202: the rendered-text list becomes `["100%", "0:45", "3:00"]`. The label list drops "Speed presets", the four "Speed N percent", "Fine speed, …" and "Click off", and gains "Speed", "Speed, 25 to 150 percent" and "Metronome click".
+  - Lines 216–242: at speed 0.5, assert the full `"50% · 70 BPM"` for Thunder Beat (140 BPM; derive it from the track), and keep the `"3:00"` check.
+- [ ] `GameplayViewTests` line 586: the same label swap.
 - [ ] `GameplayStateGalleryTests` still passes. Its PNGs now show the new bar and header.
 
 ## Step 8 — Guidance
@@ -164,8 +179,21 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
 
 ## Verification commands
 
+Run these in order and sequentially, with one `xcodebuild` at a time on `./DerivedData`. The focused hosted suites come first, so layout and raster failures show up before the long serial runs.
+
 ```sh
 swiftlint lint
+# 1. Focused hosted suites touched by this ticket
+xcodebuild test -project Virgo.xcodeproj -scheme Virgo -destination 'platform=macOS' -configuration Debug \
+  -only-testing:VirgoTests/ToyboxDesignSystemTests -only-testing:VirgoTests/ToyboxSongPiecesTests \
+  -only-testing:VirgoTests/ToyboxControlsTests -only-testing:VirgoTests/ToyboxActionsTests \
+  -only-testing:VirgoTests/ToyboxDisplayComponentsTests -only-testing:VirgoTests/ToyboxTypeAccessibilityTests \
+  -only-testing:VirgoTests/GameplayControlsViewTests -only-testing:VirgoTests/GameplayControlsReadoutLayoutTests \
+  -only-testing:VirgoTests/GameplayHeaderViewTests -only-testing:VirgoTests/PracticeSettingsServiceTests \
+  -only-testing:VirgoTests/GameplayViewModelSpeedTests -only-testing:VirgoTests/ComponentRefactoringTests \
+  -parallel-testing-enabled NO ONLY_ACTIVE_ARCH=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+  -derivedDataPath ./DerivedData
+# 2. Full serial suites
 xcodebuild test -project Virgo.xcodeproj -scheme Virgo -destination 'platform=macOS' -configuration Debug \
   -only-testing:VirgoTests -parallel-testing-enabled NO ONLY_ACTIVE_ARCH=NO CODE_SIGNING_REQUIRED=NO \
   CODE_SIGNING_ALLOWED=NO -derivedDataPath ./DerivedData
@@ -211,7 +239,7 @@ The change is shared SwiftUI. The only platform-specific code is the macOS toolt
    - Labels sit beside the tiles.
    - The selected destination is an ink pill with white text and its tile still coloured.
 5. `tap` `dock.metronome`, then `screenshot`. The ink pill moves to Metronome and every tile keeps its colour.
-6. `stop_app_sim`, then `launch_app_sim` with `"-appearanceMode", "dark"`. Repeat 3–5 against **Songs grid · Dark**:
+6. `stop_app_sim`, then `launch_app_sim` with `["-UITesting", "-appearanceMode", "dark"]`. The relaunch builds a fresh `MainMenuView` on the start screen, so `tap` `startButton` again and `wait_for_ui` until `dockCard` appears. Then repeat 3–5 against **Songs grid · Dark**:
    - The dock card is `#2C2542` with a `#7D72A3` outline.
    - The selected pill is light (`#F7F3FF`) with dark text.
    - Tiles have the same candy colours as Light.
@@ -220,7 +248,7 @@ The change is shared SwiftUI. The only platform-specific code is the macOS toolt
 
 These steps use the regular single-row bar, which needs a full-width landscape iPad window. The stacked 334pt layout is covered by the hosted containment tests in gate A2.
 
-1. Relaunch with `"-appearanceMode", "light"`. Navigate with `snapshot_ui` + `tap` / `type_text`: Start → Songs → search "Thunder Beat" → expand the row → pick the **Medium** chart, or the first chart the row offers.
+1. Relaunch with `["-UITesting", "-appearanceMode", "light"]`. `-UITesting` seeds Thunder Beat if it is missing on a fresh simulator; `-ResetState` is not needed. Navigate with `snapshot_ui` + `tap` / `type_text`: Start → Songs → search "Thunder Beat" → expand the row → pick the **Medium** chart, or the first chart the row offers.
 2. `snapshot_ui` must show:
    - `gameplayRoot`, `gameplayBackButton` and the "<Difficulty> <level>" chip.
    - `gameplaySpeedValue` labelled "Speed" with value "100%".
@@ -243,7 +271,7 @@ These steps use the regular single-row bar, which needs a full-width landscape i
 
 ### D. Gameplay, Dark
 
-1. Relaunch with `"-appearanceMode", "dark"` and repeat C1–C6 against **Gameplay · Dark**:
+1. Relaunch with `["-UITesting", "-appearanceMode", "dark"]` and repeat C1–C6 against **Gameplay · Dark**:
    - The level chip keeps its candy colour.
    - Inactive ticks are `#5B5178` and the active tick is light (`#F7F3FF`).
    - The click button when on is a light fill with a dark glyph.
