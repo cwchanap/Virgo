@@ -63,7 +63,7 @@ struct GameplayHeaderViewTests {
                 let labels = frames.map(\.label)
                 let expected = GameplayHeaderView.tempoText(baseBPM: bpm, speed: 1.0)
                 #expect(labels.contains(expected), "missing tempo label '\(expected)'; got \(labels)")
-                #expect(labels.contains("\(GameplayHeaderView.roundedTempoText(bpm)) BPM"))
+                #expect(labels.contains("\(PracticeSettingsService.roundedBPMText(bpm)) BPM"))
                 #else
                 _ = header
                 #endif

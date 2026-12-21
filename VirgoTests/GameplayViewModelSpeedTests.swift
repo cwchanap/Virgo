@@ -136,10 +136,10 @@ struct GameplayViewModelSpeedTests {
 
     @Test("isFullSpeed allows tiny floating point drift around 1x")
     func testIsFullSpeedTolerance() {
-        #expect(GameplayViewModel.isFullSpeed(1.0))
-        #expect(GameplayViewModel.isFullSpeed(1.00005))
-        #expect(!GameplayViewModel.isFullSpeed(0.9998))
-        #expect(!GameplayViewModel.isFullSpeed(1.25))
+        #expect(PracticeSettingsService.isFullSpeed(1.0))
+        #expect(PracticeSettingsService.isFullSpeed(1.00005))
+        #expect(!PracticeSettingsService.isFullSpeed(0.9998))
+        #expect(!PracticeSettingsService.isFullSpeed(1.25))
     }
 
     // MARK: - clampedBGMRate(for:)

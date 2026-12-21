@@ -8,11 +8,6 @@ import Foundation
 extension GameplayViewModel {
     // MARK: - Speed Control
 
-    /// True when a speed multiplier is effectively 1.0x.
-    static func isFullSpeed(_ multiplier: Double) -> Bool {
-        abs(multiplier - 1.0) < 0.0001
-    }
-
     /// Calculates the effective BPM based on current speed multiplier.
     /// This should be used for all timing calculations instead of track.bpm directly.
     func effectiveBPM() -> Double {
@@ -107,7 +102,7 @@ extension GameplayViewModel {
         let currentSpeed = practiceSettings.speedMultiplier
         guard abs(previousSpeed - currentSpeed) > 0.0001 else { return }
         lastAppliedSpeedMultiplier = currentSpeed
-        if isPlaying && !Self.isFullSpeed(currentSpeed) {
+        if isPlaying && !PracticeSettingsService.isFullSpeed(currentSpeed) {
             sessionAtFullSpeed = false
         }
         let effectiveBPMValue = effectiveBPM()
