@@ -25,12 +25,21 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
   - Add `paleTintOpacity` (0.16 / 0.22), `tintedCardOutline` (`0x17131F` / `0xA99FCF`) and `tick` (`0xB9B2C9` / `0x5B5178`) to `ToyboxThemeHex`.
   - Add `ToyboxThemeHex.paleTint(_:) -> UInt32`, which rounds per channel over `card`.
   - Mirror the new roles on `ToyboxTheme` and add `paleTint(_:) -> Color`.
+- [ ] `ToyboxCard`: replace `fill: Color?` with `tint: ToyboxCandy? = nil`. A tint resolves `theme.paleTint(tint)` as the fill and `theme.tintedCardOutline` as the outline; `isDashed` still wins the outline. No caller passes `fill:` today; confirm with `grep -rn "ToyboxCard(" Virgo VirgoTests`.
+- [ ] New `Virgo/components/Toybox/Previews/ToyboxColorRolesGallerySection.swift`:
+  - level, drum and destination swatch rows
+  - the six pale tints as `ToyboxCard(tint:)` samples next to one plain card
+  - listed in `ToyboxGallery`
+
+  Do **not** grow `ToyboxFoundationsGallerySection`. It is at 273 lines, near the 300-line type-body limit, and its test uses a fixed 1280 × 1840 canvas.
 - [ ] `ToyboxDesignSystemTests`:
   - The 12 pale-tint hex values from the spec.
   - The new hex roles.
   - All three candy maps.
   - Every Dark pale tint against `tintedCardOutline` reaches at least 3.0 : 1 (WCAG luminance computed in the test).
   - A guard that the old Dark `outline` would fail (< 3.0 : 1 for at least one tint). This documents why the role exists.
+  - `ToyboxCard(tint: .sun)` in Dark: the raster samples outline `#A99FCF` and fill `5A4B41` (±2).
+  - The colour-roles section rasterizes in Light and Dark to `toybox-roles-{light,dark}.png` under `TOYBOX_ARTIFACT_DIR`. It gets its own canvas size, sized to fit, with the same ground-only border and minimum-ink checks as the foundations gallery.
 
 ## Step 2 — Difficulty pads
 
@@ -55,36 +64,52 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
 - [ ] Add `#if os(macOS) .help(destination.title) #endif` on each dock button.
 - [ ] `ToyboxAppShellTests`:
   - Update the metrics test. The 320pt icon-row fit must still pass.
-  - Add a hosted raster test in Light and Dark at 1280 wide (labelled) and 320 wide (icon-only). The pixel at each tile centre offset by 12pt toward the leading edge, clear of the glyph, equals the destination candy. This holds for the selected button too.
+  - Add a hosted raster test in Light and Dark at 1280 wide (labelled) and 320 wide (icon-only). Sample 14pt toward the leading edge from each tile centre: 3pt inside the 34pt tile's edge, vertically centred, clear of the 21pt glyph's antialiasing and the 11pt corner arc. The pixel equals the destination candy (±2). This holds for the selected button too.
   - Dock buttons expose AXHelp equal to their title.
-- [ ] `HostedAccessibilityProbe`: add `help: String?` to `HostedAccessibilityNodeInfo`, read with `performAXString(object, NSSelectorFromString("accessibilityHelp"))`.
+- [ ] `HostedAccessibilityProbe`: add `help: String?` to both `HostedAccessibilityNodeInfo` and `HostedAccessibilityElementFrameInfo`, read with `performAXString(object, NSSelectorFromString("accessibilityHelp"))`. The frame walk returns every element, which the tooltip tests need, because galleries repeat labels.
 
 ## Step 4 — Round icon tooltip, drum ring tooltip, confetti
 
-- [ ] `ToyboxRoundIconButton.body`: add `#if os(macOS) .help(accessibilityLabel) #endif`.
-- [ ] `ToyboxDrumRing`: add the same on the preview `Button`, using `preview.accessibilityLabel`.
-- [ ] `ToyboxActionsTests`: each gallery round icon button node has `help == label`.
+- [ ] `ToyboxRoundIconButton` → `ToyboxRoundIconButton<Icon: View>`:
+  - Store `icon: Icon` and add `init(accessibilityLabel:diameter:prominent:previewPressed:action:icon:)` with `@ViewBuilder icon`.
+  - Keep `init(systemImage:…) where Icon == Image`, so no existing caller changes.
+  - The body adds `#if os(macOS) .help(accessibilityLabel) #endif`.
+- [ ] `ToyboxDrumRing`: add the same `.help` on the preview `Button`, using `preview.accessibilityLabel`.
+- [ ] `ToyboxActionsTests`:
+  - Use `hostedAccessibilityFramesAndWindow` and assert **every** element whose label is a round icon label in the gallery ("Restart" ×3, "Pause" ×2, …) has `help == label`. The first-match node probe would miss duplicates.
+  - Add a custom-icon `ToyboxRoundIconButton` to the actions gallery, and assert it exposes its label and help.
+- [ ] `ToyboxSongPiecesTests`: the drum ring preview button exposes `help == label`.
 - [ ] New `Virgo/components/Toybox/ToyboxConfetti.swift`, as the spec describes:
   - fixed shapes and positions
   - `.accessibilityHidden(true)` and `.allowsHitTesting(false)`
-- [ ] Add a confetti tile to the foundations gallery, plus Light and Dark `#Preview`s.
+  - fixed point sizes (28 to 44pt); unit-space centres inside `0.08...0.92`
+- [ ] Add a confetti tile to `ToyboxDisplayGallerySection`, next to the stickers, plus Light and Dark `#Preview`s. If the display gallery's border check fails, grow `ToyboxDisplayComponentsTests.gallerySize` (1280 × 1200) to fit.
 - [ ] Test (in `ToyboxDisplayComponentsTests`): hosted confetti in a 400 × 240 frame exposes **no** accessibility labels. Its Light and Dark rasters each contain all six candy colours (±2) and the mode's `outline` colour.
 
 ## Step 5 — Speed readout text and slider ticks
 
 - [ ] `PracticeSettingsService`:
-  - Add `static roundedBPMText(_:)`, a verbatim move of `GameplayHeaderView.roundedTempoText`.
-  - Add `static speedReadout(speed:baseBPM:)`.
+  - Add `nonisolated static roundedBPMText(_:)`, a verbatim move of `GameplayHeaderView.roundedTempoText`.
+  - Add `nonisolated static speedReadout(speed:baseBPM:)` with the spec's single rule: finite speed with `Int(exactly: (speed * 100).rounded()) == 100` → `"100%"`. Otherwise `"\(roundedBPMText(speed * 100))% · \(roundedBPMText(baseBPM * speed)) BPM"`. Never use `Int(...)` on unvalidated input.
   - Rename `speedPresets` to `speedTickMarks`.
   - Delete `formattedEffectiveBPM`.
 - [ ] `PracticeSettingsServiceTests`:
   - Move the header `tempoText` cases and adapt them to the new wording: `(1.0, 140)` → `"100%"`, `(0.75, 140)` → `"75% · 105 BPM"`, `(1.25, 140)` → `"125% · 175 BPM"`, `(1.5, 140.4)` → `"150% · 211 BPM"`, `(0.75, 140.4)` → `"75% · 105 BPM"`.
   - NaN and ±infinity BPM return non-empty strings without trapping.
+  - NaN and ±infinity **speed** return non-empty strings without trapping.
+  - `(0.996, 140)` → `"100%"`, which pins the single rounding rule.
   - `roundedBPMText` keeps its existing cases.
   - Delete the `formattedEffectiveBPM` test and rename the presets test.
-- [ ] `ToyboxSlider`: add `ticks: [Double] = []`, drawn behind the track at the knob-centre x for each value. Colour is `theme.ink` when within `step / 2` of `value`, else `theme.tick`.
+- [ ] `ToyboxSliderMath`:
+  - Extract the step fallback in `adjusted` into `private static func resolvedStep(_ step: Double?, in range:) -> Double`. `adjusted` calls it, with unchanged behaviour.
+  - Add `visibleTicks(_:in:)` (finite and inside `range`) and `isActiveTick(_:value:in:step:)` (`abs(tick − value) ≤ resolvedStep / 2`).
+- [ ] `ToyboxSlider`: add `ticks: [Double] = []`. Draw `visibleTicks` as 3 × 34pt capsules behind the track at the knob-centre x for each value. Colour is `theme.ink` when `isActiveTick`, else `theme.tick`.
 - [ ] `ToyboxControlsTests`:
-  - Rasterize a 230pt slider at value 1.0 with the four tick marks, in Light and Dark. The pixel 4pt above the track at the 1.0 tick x is `ink`, and at the 0.5 tick x it is `tick`.
+  - Pure tests:
+    - `visibleTicks` drops NaN, ±infinity and out-of-range ticks.
+    - `isActiveTick` with step 0.05 is true at ±0.025 and false at ±0.03.
+    - `isActiveTick` with `step: nil` uses a tenth of the range.
+  - Raster: render a 230pt slider at value 1.0 with the four tick marks at **scale 2**, in Light and Dark. Sample pixel row y = 11 (5.5pt). That is the 2pt tick tip above the knob, whose top is at 7pt, and above the track at 13pt. Expect `ink` at the 1.0 tick x and `tick` at the 0.5 tick x (±2).
   - The existing keyboard and VoiceOver step tests pass unchanged.
 - [ ] Add a ticked slider to the controls gallery.
 
@@ -100,21 +125,30 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
   - Delete the tempo-text tests (moved in Step 5).
   - Change "header tempo chip reflects the slowed practice speed" into "header shows no tempo chip". At speed 0.75 the hosted labels contain the "<Difficulty> <level>" chip, and none of them contains "BPM at" or " · ".
   - The fractional and out-of-range BPM render test now asserts the ring label `"\(roundedBPMText(bpm)) BPM"`.
+  - Line 111: drop `"160 BPM"` from the **rendered-text** list. `ToyboxDrumRing` paints bare `"160"`, and "160 BPM" was only the tempo chip's text.
+- [ ] `SwiftUIRenderingSettingsAndHeaderTests` lines 242, 301 and 360: drop `"160 BPM"` / `"120 BPM"` from the rendered-text lists. Keep the accessibility-label checks at 256 and 315; the drum ring still provides them.
   - The 390pt header containment test still passes.
 
 ## Step 7 — Gameplay transport bar
 
 - [ ] `GameplayControlsView`:
   - Delete the preset members and range labels listed in the spec.
-  - `speedSection` = gauge icon + reserved-width readout + `ToyboxSlider(ticks: PracticeSettingsService.speedTickMarks, label: "Speed, 25 to 150 percent")`. The slider is 230pt wide in the regular and stacked bars; the compact bars keep 96pt.
-  - Replace `clickToggle` with `clickButton`, as the spec describes. The slash is drawn only when off.
-  - Each layout variant keeps its structure: `speedSection` and `clickButton` take the old speed, fine-speed and click slots.
+  - Add `speedReadout(reserved: Bool)` (gauge icon + readout, with the `"150% · 888 BPM"` width reserve only when `reserved`) and `speedSlider(width:)` (ticked `ToyboxSlider`, label "Speed, 25 to 150 percent").
+  - Regular bar: `[transport][progress][speedReadout(reserved: true) + speedSlider(230)][click]`.
+  - Compact single-row and two-row bars: the same speed group with `speedSlider(96)` in the old speed and fine-speed slots.
+  - **Stacked bar:**
+    - Row 1: transport and progress (unchanged).
+    - Row 2: `speedReadout(reserved: false)`. Let it wrap; no `fixedSize` and no reserve.
+    - Row 3: `speedSlider` flexible with `maxWidth: 230`, plus `clickButton`.
+  - Replace `clickToggle` with `clickButton`, built on `ToyboxRoundIconButton(accessibilityLabel: "Metronome click", diameter: 52, prominent: isOn) { MetronomeClickGlyph(isOn:) }`. The private glyph view is framed 24 × 24pt. When off, it overlays a 3pt `theme.ink` diagonal capsule corner to corner inside that frame. Add `.accessibilityValue(isOn ? "On" : "Off")` and the `gameplayClickButton` identifier.
 - [ ] `GameplayControlsViewTests`:
   - Preset tests (71, 123) become readout tests. The node labelled "Speed" with identifier `gameplaySpeedValue` has value "100%" at 1.0 and "75% · 105 BPM" at 0.75 (sample track BPM 140; derive it from `DrumTrack.sampleData.first!.bpm` and do not hard-code it).
   - The slider label is "Speed, 25 to 150 percent" and its value text is "75%".
   - Click: the node labelled "Metronome click" has value "Off" and AXHelp "Metronome click". A press enables the metronome at `effectiveBPM`, and the re-render reads "On".
-  - New test: the slider frame's minX is identical at speed 1.0 and 0.75, so the readout reserve holds.
-  - Regular-width and 390pt containment tests use the new label sets.
+  - New test: in the regular bar the slider frame's minX is identical at speed 1.0 and 0.75, so the readout reserve holds.
+  - `speedValueRoundsNearStepSpeeds` (line 209, speed 1.15 − 0.0005) expects `"115% · 161 BPM"`, derived from the sample track's 140 BPM.
+  - Regular-width and 390pt containment tests use the new label sets. The 390pt test's row-order checks become: Restart above "Speed" (readout), and readout above the slider. The slider and "Metronome click" share a row.
+  - `ToyboxTypeAccessibilityTests.stackedGameplayTransportFitsAtAccessibilityTextSizes` must pass unchanged (≤ 334pt at `.large` and `.accessibility3`).
 - [ ] Delete `GameplayControlsPresetLayoutTests.swift`, including its pbxproj entry if the test target lists files explicitly. Check with `grep -n GameplayControlsPresetLayoutTests Virgo.xcodeproj/project.pbxproj`.
 - [ ] Update the expected label and string lists in `ComponentRefactoringTests` (lines 183–200) and `GameplayViewTests` (line 586).
 - [ ] `GameplayStateGalleryTests` still passes. Its PNGs now show the new bar and header.
@@ -155,7 +189,8 @@ The change is shared SwiftUI. The only platform-specific code is the macOS toolt
 
 1. `swiftlint lint` reports no new errors.
 2. `VirgoTests` on macOS is green, apart from the Step 0 baseline flakes. This includes:
-   - the new theme, pad, dock, tooltip, confetti, tick, readout and click tests
+   - the new theme, card tint, pad, dock, tooltip, confetti, tick, readout and click tests
+   - `ToyboxTypeAccessibilityTests` (stacked transport ≤ 334pt at `.accessibility3`)
    - `GameplayHeaderViewTests` and `GameplayStateGalleryTests`
    - `DrumTabGoldenTests` and `DrumTabPlayheadAlignmentTests`
 3. `VirgoUITests` on macOS is green, unchanged.
@@ -182,6 +217,8 @@ The change is shared SwiftUI. The only platform-specific code is the macOS toolt
    - Tiles have the same candy colours as Light.
 
 ### C. Gameplay, Light (XcodeBuildMCP, iPad simulator)
+
+These steps use the regular single-row bar, which needs a full-width landscape iPad window. The stacked 334pt layout is covered by the hosted containment tests in gate A2.
 
 1. Relaunch with `"-appearanceMode", "light"`. Navigate with `snapshot_ui` + `tap` / `type_text`: Start → Songs → search "Thunder Beat" → expand the row → pick the **Medium** chart, or the first chart the row offers.
 2. `snapshot_ui` must show:
@@ -216,18 +253,18 @@ The change is shared SwiftUI. The only platform-specific code is the macOS toolt
 
 Difficulty pads, pale song tints, the tinted-card outline and confetti are not mounted on any built screen yet. Their parity is checked from the gallery PNGs.
 
-1. Run `xcodebuild test … -only-testing:VirgoTests/ToyboxSongPiecesTests -only-testing:VirgoTests/ToyboxDesignSystemTests -only-testing:VirgoTests/ToyboxControlsTests` with `TEST_RUNNER_TOYBOX_ARTIFACT_DIR=<scratchpad>/toybox`. All pass.
+1. Run `xcodebuild test … -only-testing:VirgoTests/ToyboxSongPiecesTests -only-testing:VirgoTests/ToyboxDesignSystemTests -only-testing:VirgoTests/ToyboxControlsTests -only-testing:VirgoTests/ToyboxDisplayComponentsTests` with `TEST_RUNNER_TOYBOX_ARTIFACT_DIR=<scratchpad>/toybox`. All pass.
 2. Open `song-pieces-light.png` and `song-pieces-dark.png`. Compare the pads with the Songs grid boards:
    - flat rounded squares with no outline
    - E mint, M sky, H sun, EX tomato
    - dark letters
    - only present charts shown, with no dashed pad
-3. Open `toybox-foundations-light.png` and `toybox-foundations-dark.png`:
-   - The six pale tint swatches match the board card fills listed in the spec.
-   - The Dark tinted swatches carry the lighter `#A99FCF` outline, visibly brighter than the plain `#7D72A3` card outline next to them.
+3. Open `toybox-roles-light.png` and `toybox-roles-dark.png`:
+   - The six `ToyboxCard(tint:)` samples match the board card fills listed in the spec.
+   - In Dark they carry the lighter `#A99FCF` outline, visibly brighter than the plain card's `#7D72A3` outline next to them.
    - Level, drum and destination swatch rows match the spec tables.
-   - The confetti tile shows six outlined candy shapes.
-4. Open `controls-light.png` and `controls-dark.png`. The ticked slider matches the gameplay board's slider.
+4. Open `display-light.png` and `display-dark.png`. The confetti tile shows six outlined candy shapes, unclipped, with strokes of even width.
+5. Open `controls-light.png` and `controls-dark.png`. The ticked slider matches the gameplay board's slider: grey ticks taller than the track, and the active tick showing only as ink tips above and below the knob.
 
 ## Handoff
 
