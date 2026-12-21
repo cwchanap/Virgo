@@ -21,10 +21,18 @@ struct GameplayShortWindowLayoutTests {
     }
 
     @Test(
-        "the active staff stays inside the real sheet viewport at the Mac minimum",
-        arguments: [false, true]
+        "the active staff stays inside the real sheet viewport at short window heights",
+        arguments: [
+            (viewportHeight: CGFloat(540), showsBGMAlert: false),
+            (viewportHeight: CGFloat(540), showsBGMAlert: true),
+            (viewportHeight: CGFloat(699), showsBGMAlert: true),
+            (viewportHeight: CGFloat(700), showsBGMAlert: true)
+        ]
     )
-    func activeStaffStaysVisibleAtMacMinimum(showsBGMAlert: Bool) async throws {
+    func activeStaffStaysVisibleAtMacMinimum(
+        viewportHeight: CGFloat,
+        showsBGMAlert: Bool
+    ) async throws {
         try await TestSetup.withTestSetup {
             let rendered = try DrumTabFixtureHarness.render(
                 DrumTabFixtureCatalog.mixedEighthSixteenth
@@ -41,8 +49,12 @@ struct GameplayShortWindowLayoutTests {
                 viewModel.bgmLoadingError = "Failed to load BGM: short-window probe"
             }
 
-            let host = try hostFullGameplay(viewModel: viewModel, viewport: CGSize(width: 1_024, height: 540))
+            let host = try hostFullGameplay(
+                viewModel: viewModel,
+                viewport: CGSize(width: 1_024, height: viewportHeight)
+            )
             defer { host.window.orderOut(nil) }
+            try assertChromeInsideWindow(host: host)
 
             let viewport = host.scrollView.contentView.bounds
             #expect(
@@ -105,6 +117,69 @@ struct GameplayShortWindowLayoutTests {
         }
     }
 
+    @Test(
+        "the first-row judgment pill stays inside the full gameplay viewport",
+        arguments: [
+            (width: CGFloat(1_024), height: CGFloat(540)),
+            (width: CGFloat(390), height: CGFloat(832))
+        ]
+    )
+    func firstRowJudgmentPillStaysInsideFullGameplayViewport(
+        width: CGFloat,
+        height: CGFloat
+    ) async throws {
+        guard #available(macOS 15.0, *) else { return }
+        try await TestSetup.withTestSetup {
+            let song = try #require(Song.sampleData.first { $0.title == "Thunder Beat" })
+            let chart = try #require(song.chart(for: .easy))
+            let viewModel = GameplayViewModel(
+                chart: chart,
+                metronome: GameplayViewModelTestHarness.createTestMetronome()
+            )
+            await viewModel.loadChartData()
+            await viewModel.setupGameplay(loadPersistedSpeed: false)
+            defer { viewModel.cleanup() }
+            viewModel.updateRowWidth(GameplaySheetMetrics.rowWidth(containerWidth: width))
+            viewModel.isPlaying = true
+            viewModel.updateContinuousVisualsForTesting(elapsedTime: 0.5)
+            #expect(viewModel.latestJudgment == .miss)
+
+            let host = try hostFullGameplay(
+                viewModel: viewModel,
+                viewport: CGSize(width: width, height: height)
+            )
+            defer { host.window.orderOut(nil) }
+            #expect(
+                abs(host.scrollView.contentView.bounds.origin.y) < 0.5,
+                "first-row probe must start at scroll offset zero, not \(host.scrollView.contentView.bounds.origin.y)"
+            )
+            try assertJudgmentPillInsideClipFrame(host: host)
+        }
+    }
+
+    private func assertChromeInsideWindow(host: HostedGameplay) throws {
+        let frames = hostedAccessibilityFrames(in: host.window, hostingView: host.hostingView)
+        let windowBounds = host.hostingView.convert(host.hostingView.bounds, to: nil)
+        let windowScreenRect = host.window.convertToScreen(windowBounds)
+        for identifier in [
+            "gameplayBackButton",
+            "gameplayMainRestartButton",
+            "gameplayMainPlayPauseButton",
+            "gameplaySkipToEndButton"
+        ] {
+            let matches = frames.filter { $0.identifier == identifier }
+            #expect(matches.count == 1, "expected one \(identifier), got \(matches.count)")
+            let element = try #require(matches.first)
+            #expect(
+                element.frame.minX >= windowScreenRect.minX - 1
+                    && element.frame.maxX <= windowScreenRect.maxX + 1
+                    && element.frame.minY >= windowScreenRect.minY - 1
+                    && element.frame.maxY <= windowScreenRect.maxY + 1,
+                "\(identifier) frame \(element.frame) escapes window \(windowScreenRect)"
+            )
+        }
+    }
+
     private func assertJudgmentPillInsideVisibleRange(host: HostedGameplay) throws {
         let frames = hostedAccessibilityFrames(in: host.window, hostingView: host.hostingView)
         let pill = try #require(
@@ -128,6 +203,34 @@ struct GameplayShortWindowLayoutTests {
         #expect(
             pillDocumentRect.maxX <= visibleDocumentRect.maxX + 0.5,
             "pill \(pillDocumentRect) ends after visible range \(visibleDocumentRect)"
+        )
+    }
+
+    private func assertJudgmentPillInsideClipFrame(host: HostedGameplay) throws {
+        let frames = hostedAccessibilityFrames(in: host.window, hostingView: host.hostingView)
+        let pill = try #require(
+            frames.first { $0.identifier == "gameplayJudgment" },
+            "missing gameplayJudgment in full-gameplay layout"
+        )
+        #expect(pill.label == "Miss")
+        let clip = host.scrollView.contentView
+        let viewportWindowRect = clip.convert(clip.bounds, to: nil)
+        let viewportScreenRect = host.window.convertToScreen(viewportWindowRect)
+        #expect(
+            pill.frame.minX >= viewportScreenRect.minX - 0.5,
+            "pill \(pill.frame) starts before viewport \(viewportScreenRect)"
+        )
+        #expect(
+            pill.frame.maxX <= viewportScreenRect.maxX + 0.5,
+            "pill \(pill.frame) ends after viewport \(viewportScreenRect)"
+        )
+        #expect(
+            pill.frame.minY >= viewportScreenRect.minY - 0.5,
+            "pill \(pill.frame) starts above viewport \(viewportScreenRect)"
+        )
+        #expect(
+            pill.frame.maxY <= viewportScreenRect.maxY + 0.5,
+            "pill \(pill.frame) ends below viewport \(viewportScreenRect)"
         )
     }
 

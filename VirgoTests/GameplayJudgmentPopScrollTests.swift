@@ -83,7 +83,8 @@ struct GameplayJudgmentPopScrollTests {
                 pillSize: CGSize(width: 80, height: GameplayJudgmentPopGeometry.height),
                 fallbackStaffTop: row.staffCenterY - engraving.style.rowHeight / 2,
                 contentHeight: engraving.contentHeight,
-                rowInkRects: GameplayJudgmentPopGeometry.rowInkRects(in: engraving, rowIndex: targetRow)
+                rowInkRects: GameplayJudgmentPopGeometry.rowInkRects(in: engraving, rowIndex: targetRow),
+                visibleVerticalRange: nil
             )
         )
         let input = gameplayView.staticNotationInput(viewModel: viewModel, colors: .dark)
@@ -178,7 +179,8 @@ struct GameplayJudgmentPopScrollTests {
                         rowInkRects: GameplayJudgmentPopGeometry.rowInkRects(
                             in: engraving,
                             rowIndex: row.index
-                        )
+                        ),
+                        visibleVerticalRange: nil
                     )
                 )
                 #expect(adjusted[row.index] >= 0)

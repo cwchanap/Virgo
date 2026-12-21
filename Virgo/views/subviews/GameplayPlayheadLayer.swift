@@ -101,7 +101,9 @@ struct GameplayPlayheadLayer: View {
     let colors: GameplayNotationColors
     let width: CGFloat
     let viewportWidth: CGFloat
+    let viewportHeight: CGFloat
     let horizontalScrollOffset: CGFloat?
+    let verticalScrollOffset: CGFloat?
 
     var body: some View {
         if let position = viewModel.purpleBarPosition {
@@ -120,7 +122,9 @@ struct GameplayPlayheadLayer: View {
                         band: band,
                         contentWidth: width,
                         viewportWidth: viewportWidth,
+                        viewportHeight: viewportHeight,
                         horizontalScrollOffset: horizontalScrollOffset,
+                        verticalScrollOffset: verticalScrollOffset,
                         contentHeight: engraving?.contentHeight,
                         rowInkRects: viewModel.cachedNotationRowInkRectsByRow[viewModel.currentRow] ?? []
                     )
@@ -133,9 +137,9 @@ struct GameplayPlayheadLayer: View {
 /// Placement geometry for the judgment pop. Horizontal placement stays 17pt
 /// right of the playhead clamped inside the content width. Vertical placement
 /// is row-wide: it uses the full current row's ink extents so the pill never
-/// jumps while the playhead crosses a beam or notehead, and stays clear of
-/// every ink rect on the row. It prefers above the row's ink, falls back
-/// below when the sheet top leaves no room above, and stays inside the sheet.
+/// jumps while the playhead crosses a beam or notehead. It prefers above the
+/// row's ink, falls back below, then uses the first clear visible gap; when no
+/// clear gap exists, staying visible takes precedence over clearing the ink.
 enum GameplayJudgmentPopGeometry {
     static let height: CGFloat = 28
     static let horizontalGap: CGFloat = 17
@@ -153,6 +157,9 @@ enum GameplayJudgmentPopGeometry {
         let contentHeight: CGFloat?
         /// Precomputed row ink rects from `GameplayNotationInstall`.
         let rowInkRects: [CGRect]
+        /// The tracked vertical viewport range in sheet coordinates; nil keeps
+        /// the content-height clamp on systems without scroll tracking.
+        let visibleVerticalRange: ClosedRange<CGFloat>?
     }
 
     /// Leading edge: 17pt right of the playhead, clamped inside the visible
@@ -185,10 +192,28 @@ enum GameplayJudgmentPopGeometry {
         return visibleMinX...visibleMaxX
     }
 
+    /// The vertical viewport range in sheet coordinates when scrolling is
+    /// actually tracked; nil preserves the content-height clamp on systems
+    /// without scroll-geometry tracking.
+    static func visibleVerticalRange(
+        contentHeight: CGFloat?,
+        viewportHeight: CGFloat,
+        verticalScrollOffset: CGFloat?
+    ) -> ClosedRange<CGFloat>? {
+        guard let contentHeight, let verticalScrollOffset else { return nil }
+        let visibleMinY = max(0, min(verticalScrollOffset, contentHeight))
+        let visibleMaxY = max(
+            visibleMinY,
+            min(contentHeight, verticalScrollOffset + viewportHeight)
+        )
+        return visibleMinY...visibleMaxY
+    }
+
     /// Top edge in sheet coordinates. With no engraving the legacy fallback
     /// sits just above the staff top. With an engraving, the row's full ink
-    /// extents decide the slot, so the result is stable across the row;
-    /// `topY` is always clamped into `[0, contentHeight - height]`.
+    /// extents decide the slot, so the result is stable across the row. When
+    /// scroll tracking is available, slots outside the visible vertical range
+    /// are rejected and the fallback gap search starts at the viewport top.
     static func topY(_ input: PlacementInput) -> CGFloat {
         let pillHeight = max(input.pillSize.height, height)
         let fallbackStaffTop = input.fallbackStaffTop
@@ -196,21 +221,28 @@ enum GameplayJudgmentPopGeometry {
             return max(0, fallbackStaffTop - pillHeight - inkGap)
         }
         let rowInk = input.rowInkRects
-        let maxTop = max(0, contentHeight - pillHeight)
+        let minTop = input.visibleVerticalRange?.lowerBound ?? 0
+        let contentMaxTop = max(0, contentHeight - pillHeight)
+        let maxTop: CGFloat
+        if let visibleVerticalRange = input.visibleVerticalRange {
+            maxTop = min(contentMaxTop, max(minTop, visibleVerticalRange.upperBound - pillHeight))
+        } else {
+            maxTop = contentMaxTop
+        }
         guard !rowInk.isEmpty else {
-            return min(max(0, fallbackStaffTop - pillHeight - inkGap), maxTop)
+            return min(max(minTop, fallbackStaffTop - pillHeight - inkGap), maxTop)
         }
         let inkTop = rowInk.map(\.minY).min() ?? fallbackStaffTop
         let inkBottom = rowInk.map(\.maxY).max() ?? fallbackStaffTop
         let above = inkTop - inkGap - pillHeight
-        if above >= 0 && above <= maxTop {
+        if above >= minTop && above <= maxTop {
             return above
         }
         let below = inkBottom + inkGap
-        if below >= 0 && below <= maxTop {
+        if below >= minTop && below <= maxTop {
             return below
         }
-        return firstClearTop(overlapping: rowInk, height: pillHeight, maxTop: maxTop)
+        return firstClearTop(overlapping: rowInk, height: pillHeight, minTop: minTop, maxTop: maxTop)
     }
 
     /// Single-pass grouping of `rowInkRects(in:rowIndex:)` for every row,
@@ -300,17 +332,18 @@ enum GameplayJudgmentPopGeometry {
         return rects.filter { !$0.isNull && !$0.isEmpty }
     }
 
-    /// Last resort when neither above nor below the row's ink fits inside the
-    /// sheet: pick the first vertical gap tall enough, clamped to the sheet.
+    /// Last resort when neither above nor below the row's ink fits: pick the
+    /// first vertical gap tall enough, or the visible clamp when none exists.
     private static func firstClearTop(
         overlapping: [CGRect],
         height: CGFloat,
+        minTop: CGFloat,
         maxTop: CGFloat
     ) -> CGFloat {
         let blocked = overlapping
             .map { ($0.minY - inkGap, $0.maxY + inkGap) }
             .sorted { $0.0 < $1.0 }
-        var cursor: CGFloat = 0
+        var cursor = minTop
         for interval in blocked {
             if interval.0 - cursor >= height {
                 return min(cursor, maxTop)
@@ -341,7 +374,9 @@ private struct GameplayJudgmentPop: View {
     let band: CGRect?
     let contentWidth: CGFloat
     let viewportWidth: CGFloat
+    let viewportHeight: CGFloat
     let horizontalScrollOffset: CGFloat?
+    let verticalScrollOffset: CGFloat?
     let contentHeight: CGFloat?
     let rowInkRects: [CGRect]
 
@@ -353,7 +388,9 @@ private struct GameplayJudgmentPop: View {
             fallbackStaffTop: fallbackStaffTop,
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
+            viewportHeight: viewportHeight,
             horizontalScrollOffset: horizontalScrollOffset,
+            verticalScrollOffset: verticalScrollOffset,
             contentHeight: contentHeight,
             rowInkRects: rowInkRects
         ) {
@@ -383,7 +420,9 @@ private struct GameplayJudgmentPopPlacement: Layout {
     let fallbackStaffTop: CGFloat
     let contentWidth: CGFloat
     let viewportWidth: CGFloat
+    let viewportHeight: CGFloat
     let horizontalScrollOffset: CGFloat?
+    let verticalScrollOffset: CGFloat?
     let contentHeight: CGFloat?
     let rowInkRects: [CGRect]
 
@@ -410,12 +449,18 @@ private struct GameplayJudgmentPopPlacement: Layout {
             contentWidth: contentWidth,
             visibleHorizontalRange: visibleHorizontalRange
         )
+        let visibleVerticalRange = GameplayJudgmentPopGeometry.visibleVerticalRange(
+            contentHeight: contentHeight,
+            viewportHeight: viewportHeight,
+            verticalScrollOffset: verticalScrollOffset
+        )
         let y = GameplayJudgmentPopGeometry.topY(
             GameplayJudgmentPopGeometry.PlacementInput(
                 pillSize: pillSize,
                 fallbackStaffTop: fallbackStaffTop,
                 contentHeight: contentHeight,
-                rowInkRects: rowInkRects
+                rowInkRects: rowInkRects,
+                visibleVerticalRange: visibleVerticalRange
             )
         )
         pill.place(

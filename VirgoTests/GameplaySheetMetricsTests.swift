@@ -104,7 +104,8 @@ struct GameplaySheetMetricsTests {
                 pillSize: pillSize,
                 fallbackStaffTop: 92,
                 contentHeight: engraving.contentHeight,
-                rowInkRects: ink
+                rowInkRects: ink,
+                visibleVerticalRange: nil
             )
         )
         let leading = GameplayJudgmentPopGeometry.leadingX(
@@ -125,7 +126,8 @@ struct GameplaySheetMetricsTests {
                 pillSize: pillSize,
                 fallbackStaffTop: 110,
                 contentHeight: nil,
-                rowInkRects: []
+                rowInkRects: [],
+                visibleVerticalRange: nil
             )
         )
         #expect(legacyTop == 110 - 28 - GameplayJudgmentPopGeometry.inkGap)
@@ -157,6 +159,51 @@ struct GameplaySheetMetricsTests {
             horizontalScrollOffset: 500
         ))
         #expect(trackedRange == 500...770)
+    }
+
+    @Test("judgment pop rejects vertically offscreen slots when scroll tracking is available")
+    func judgmentPopUsesVisibleVerticalRange() throws {
+        let rowInkRects = [
+            CGRect(x: 0, y: 8, width: 20, height: 20),
+            CGRect(x: 0, y: 100, width: 20, height: 172)
+        ]
+        let visibleRange = try #require(GameplayJudgmentPopGeometry.visibleVerticalRange(
+            contentHeight: 500,
+            viewportHeight: 289,
+            verticalScrollOffset: 0
+        ))
+        #expect(visibleRange == 0...289)
+
+        func pillTop(in range: ClosedRange<CGFloat>?) -> CGFloat {
+            GameplayJudgmentPopGeometry.topY(
+                GameplayJudgmentPopGeometry.PlacementInput(
+                    pillSize: CGSize(width: 76, height: 28),
+                    fallbackStaffTop: 100,
+                    contentHeight: 500,
+                    rowInkRects: rowInkRects,
+                    visibleVerticalRange: range
+                )
+            )
+        }
+
+        // Untracked placement keeps the old below-ink slot at y 276, which the
+        // 0...289 viewport cannot contain. Tracking rejects it and uses the
+        // first clear visible gap at y 32.
+        #expect(pillTop(in: nil) == 276)
+        #expect(pillTop(in: visibleRange) == 32)
+
+        let scrolledRange = try #require(GameplayJudgmentPopGeometry.visibleVerticalRange(
+            contentHeight: 500,
+            viewportHeight: 289,
+            verticalScrollOffset: 300
+        ))
+        #expect(scrolledRange == 300...500)
+        #expect(pillTop(in: scrolledRange) == 300)
+        #expect(GameplayJudgmentPopGeometry.visibleVerticalRange(
+            contentHeight: 500,
+            viewportHeight: 289,
+            verticalScrollOffset: nil
+        ) == nil)
     }
 
     private func assertMissingBandCases(
