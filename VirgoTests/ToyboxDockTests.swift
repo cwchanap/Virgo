@@ -139,8 +139,8 @@ struct ToyboxDockTests {
     }
 
     @MainActor
-    @Test("hosted dock: selection pill margins stay visible around scaled tiles at accessibility3")
-    func hostedDockSelectedPillStaysVisibleAtAccessibilitySize() throws {
+    @Test("hosted dock: selection pill margins are visible in both schemes")
+    func hostedDockSelectedPillMarginsVisibleInBothSchemes() throws {
         let size = CGSize(width: 320, height: 200)
         let destinations: [(AppDestination, ToyboxCandy)] = [
             (.songs, .tomato), (.metronome, .sky)
@@ -150,8 +150,9 @@ struct ToyboxDockTests {
             (ColorScheme.dark, "dark", ToyboxThemeHex.dark)
         ] {
             for selection in [AppDestination.songs, AppDestination.metronome] {
+                // macOS @ScaledMetric ignores dynamicTypeSize overrides; the
+                // UIKit test covers the accessibility3 enlargement.
                 let dock = ToyboxDock(selection: selection, onSelect: { _ in })
-                    .environment(\.dynamicTypeSize, .accessibility3)
                 let bitmap = try rasterizeHostedView(dock, size: size, colorScheme: scheme)
                 let dockContext = "\(schemeLabel) \(selection.title) selected"
                 for (destination, candy) in destinations {
