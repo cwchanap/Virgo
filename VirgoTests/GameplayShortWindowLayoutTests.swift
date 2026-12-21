@@ -17,6 +17,8 @@ struct GameplayShortWindowLayoutTests {
     @Test(
         "the active staff stays inside the real sheet viewport at short window heights",
         arguments: [
+            (viewportHeight: CGFloat(500), showsBGMAlert: false),
+            (viewportHeight: CGFloat(500), showsBGMAlert: true),
             (viewportHeight: CGFloat(540), showsBGMAlert: false),
             (viewportHeight: CGFloat(540), showsBGMAlert: true),
             (viewportHeight: CGFloat(699), showsBGMAlert: true),
