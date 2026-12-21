@@ -12,8 +12,8 @@ extension Difficulty {
     }
 }
 
-/// The four fixed difficulty pads (`E M H EX` in `sortOrder`): candy pads for
-/// charts that exist, dashed unavailable pads for missing ones. Value-only
+/// The present difficulty pads (`E M H EX` in `sortOrder`): flat candy pads
+/// filled with each level's colour. Missing charts render no pad. Value-only
 /// input — `[Difficulty: Int?]` where key presence means the chart exists and
 /// the payload is the optional numeric level. No SwiftData reads and no
 /// parallel difficulty enum — the production `Difficulty` is reused directly.
@@ -23,27 +23,23 @@ struct ToyboxDifficultyPads: View {
     private static let padSpacing: CGFloat = 6
 
     private let available: [Difficulty: Int?]
-    private let tint: ToyboxCandy
     private let onSelect: ((Difficulty) -> Void)?
 
     /// Full initializer: level-bearing availability. `onSelect != nil` turns
-    /// every present pad into a native `Button` (missing pads stay disabled);
-    /// `nil` renders the noninteractive summary mode.
+    /// every present pad into a native `Button`; `nil` renders the
+    /// noninteractive summary mode.
     init(
         available: [Difficulty: Int?],
-        tint: ToyboxCandy,
         onSelect: ((Difficulty) -> Void)? = nil
     ) {
         self.available = available
-        self.tint = tint
         self.onSelect = onSelect
     }
 
     /// Summary-card convenience: availability only, no levels, noninteractive.
-    init(available: Set<Difficulty>, tint: ToyboxCandy) {
+    init(available: Set<Difficulty>) {
         self.init(
-            available: Dictionary(uniqueKeysWithValues: available.map { ($0, nil) }),
-            tint: tint
+            available: Dictionary(uniqueKeysWithValues: available.map { ($0, nil) })
         )
     }
 
@@ -61,11 +57,17 @@ struct ToyboxDifficultyPads: View {
         Difficulty.allCases.sorted { $0.sortOrder < $1.sortOrder }
     }
 
+    /// Present charts only, in `sortOrder`.
+    private var presentDifficulties: [Difficulty] {
+        Self.canonicalOrder.filter { available[$0] != nil }
+    }
+
     var body: some View {
         let theme = ToyboxTheme.resolve(colorScheme)
         let pads = HStack(spacing: Self.padSpacing) {
-            ForEach(Self.canonicalOrder, id: \.self) { difficulty in
-                pad(for: difficulty, theme: theme)
+            ForEach(presentDifficulties, id: \.self) { difficulty in
+                // Present by construction; unwrap the outer presence optional.
+                presentPad(difficulty, level: available[difficulty] ?? nil, theme: theme)
             }
         }
         if onSelect == nil {
@@ -75,22 +77,6 @@ struct ToyboxDifficultyPads: View {
                 .accessibilityLabel(Self.summaryAccessibilityLabel(for: available))
         } else {
             pads
-        }
-    }
-
-    @ViewBuilder
-    private func pad(for difficulty: Difficulty, theme: ToyboxTheme) -> some View {
-        if let level = available[difficulty] {
-            presentPad(difficulty, level: level, theme: theme)
-        } else {
-            missingPad(difficulty, theme: theme)
-                // Interactive mode gives EVERY position the same 44×44 slot
-                // footprint (the 38pt dashed artwork stays centered inside);
-                // summary mode keeps the bare 38pt pads.
-                .frame(
-                    minWidth: onSelect != nil ? ToyboxMetrics.minTouchTarget : nil,
-                    minHeight: onSelect != nil ? ToyboxMetrics.minTouchTarget : nil
-                )
         }
     }
 
@@ -140,29 +126,7 @@ struct ToyboxDifficultyPads: View {
         .frame(minWidth: ToyboxMetrics.difficultyPadSize, minHeight: ToyboxMetrics.difficultyPadSize)
         .background(
             RoundedRectangle(cornerRadius: ToyboxMetrics.chipRadius)
-                .fill(tint.color)
+                .fill(difficulty.toyboxCandy.color)
         )
-    }
-
-    /// Missing chart: transparent pad with the dashed unavailable outline.
-    /// Always disabled — never a button, in either mode.
-    private func missingPad(_ difficulty: Difficulty, theme: ToyboxTheme) -> some View {
-        Text(difficulty.toyboxCode)
-            .font(ToyboxType.rubik(14, weight: .extraBold))
-            .foregroundStyle(theme.mutedText)
-            .frame(minWidth: ToyboxMetrics.difficultyPadSize, minHeight: ToyboxMetrics.difficultyPadSize)
-            .toyboxSlab(
-                fill: Color.clear,
-                outlineColor: theme.unavailableOutline,
-                outlineWidth: ToyboxMetrics.dashedOutlineWidth,
-                cornerRadius: ToyboxMetrics.chipRadius,
-                shadowOffset: ToyboxMetrics.noShadow,
-                isDashed: true
-            )
-            .disabled(true)
-            // The labeled element wraps the disabled view — a disabled element
-            // would be pruned to an unlabeled node in the hosted a11y tree.
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(difficulty.rawValue), unavailable")
     }
 }
