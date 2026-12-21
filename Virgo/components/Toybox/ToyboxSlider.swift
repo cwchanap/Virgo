@@ -42,6 +42,35 @@ enum ToyboxSliderMath {
         return clamp((value - range.lowerBound) / span, to: 0...1)
     }
 
+    /// Ticks that are finite and inside `range`, keeping the given order.
+    static func visibleTicks(_ ticks: [Double], in range: ClosedRange<Double>) -> [Double] {
+        ticks.filter { $0.isFinite && range.contains($0) }
+    }
+
+    /// True when `value` lies in the closed interval `(tick - half)...(tick + half)`,
+    /// where `half` is half of a finite `step > 0`, else half of a tenth of the
+    /// range. An interval test avoids the `abs` boundary miss
+    /// (`abs(0.775 - 0.75) == 0.025000000000000022`).
+    static func isActiveTick(
+        _ tick: Double,
+        value: Double,
+        in range: ClosedRange<Double>,
+        step: Double?
+    ) -> Bool {
+        let resolvedStep: Double
+        if let step, step.isFinite, step > 0 {
+            resolvedStep = step
+        } else {
+            resolvedStep = (range.upperBound - range.lowerBound) / 10.0
+        }
+        let half = resolvedStep / 2
+        let lower = tick - half
+        let upper = tick + half
+        // A NaN or reversed bound would trap when forming the range; never active then.
+        guard lower <= upper else { return false }
+        return (lower...upper).contains(value)
+    }
+
     /// Horizontal distance the knob center can travel in a width. Layouts can
     /// legally propose less than the 30pt knob width (a horizontal ScrollView
     /// or `.fixedSize()` bypasses the outer minimum); clamping here keeps the
@@ -172,6 +201,7 @@ struct ToyboxSlider: View {
     @Binding private var value: Double
     private let range: ClosedRange<Double>
     private let step: Double?
+    private let ticks: [Double]
     private let label: String
     private let valueText: ((Double) -> String)?
 
@@ -182,20 +212,29 @@ struct ToyboxSlider: View {
         value: Binding<Double>,
         range: ClosedRange<Double>,
         step: Double? = nil,
+        ticks: [Double] = [],
         label: String,
         valueText: ((Double) -> String)? = nil
     ) {
         self._value = value
         self.range = range
         self.step = step
+        self.ticks = ticks
         self.label = label
         self.valueText = valueText
     }
 
     var body: some View {
         GeometryReader { proxy in
-            let knobCenter = knobCenterX(width: proxy.size.width)
+            let knobCenter = knobCenterX(for: value, width: proxy.size.width)
             ZStack {
+                ForEach(ToyboxSliderMath.visibleTicks(ticks, in: range), id: \.self) { tick in
+                    tickCapsule(tick)
+                        .position(
+                            x: knobCenterX(for: tick, width: proxy.size.width),
+                            y: proxy.size.height / 2
+                        )
+                }
                 track(knobCenter: knobCenter)
                 knob().position(x: knobCenter, y: proxy.size.height / 2)
             }
@@ -217,9 +256,19 @@ struct ToyboxSlider: View {
 
     // MARK: - Geometry
 
-    private func knobCenterX(width: CGFloat) -> CGFloat {
+    private func knobCenterX(for value: Double, width: CGFloat) -> CGFloat {
         let fraction = ToyboxSliderMath.normalized(value, in: range)
         return ToyboxMetrics.knobRadius + CGFloat(fraction) * ToyboxSliderMath.travel(forWidth: width)
+    }
+
+    /// 3 × 34pt tick centred in the 44pt control (y 5–39), drawn behind the track
+    /// so a tick lines up with the knob at that value.
+    private func tickCapsule(_ tick: Double) -> some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        let isActive = ToyboxSliderMath.isActiveTick(tick, value: value, in: range, step: step)
+        return Capsule(style: .circular)
+            .fill(isActive ? theme.ink : theme.tick)
+            .frame(width: 3, height: 34)
     }
 
     private func track(knobCenter: CGFloat) -> some View {

@@ -199,21 +199,47 @@ struct PracticeSettingsServiceTests {
         #expect(service.formattedSpeed == "115%")
     }
 
-    @Test("formattedEffectiveBPM returns correct BPM string")
-    func testFormattedEffectiveBPM() {
-        let service = PracticeSettingsService()
+    @Test("speedReadout formats full speed and scaled tempos")
+    func testSpeedReadout() {
+        #expect(PracticeSettingsService.speedReadout(speed: 1.0, baseBPM: 140) == "100%")
+        #expect(PracticeSettingsService.speedReadout(speed: 0.75, baseBPM: 140) == "75% · 105 BPM")
+        #expect(PracticeSettingsService.speedReadout(speed: 1.25, baseBPM: 140) == "125% · 175 BPM")
+        #expect(PracticeSettingsService.speedReadout(speed: 1.5, baseBPM: 140.4) == "150% · 211 BPM")
+        #expect(PracticeSettingsService.speedReadout(speed: 0.75, baseBPM: 140.4) == "75% · 105 BPM")
+    }
 
-        service.setSpeed(1.0)
-        #expect(service.formattedEffectiveBPM(baseBPM: 120.0) == "120 BPM")
+    @Test("speedReadout shows the played tempo when the percent rounds to 100")
+    func testSpeedReadoutNearFullSpeed() {
+        // 0.996 is not full speed, so the played tempo shows instead of "100%".
+        #expect(PracticeSettingsService.speedReadout(speed: 0.996, baseBPM: 140) == "99.6% · 139 BPM")
+        // The shared isFullSpeed drift tolerance still reads "100%".
+        #expect(PracticeSettingsService.speedReadout(speed: 1.00005, baseBPM: 140) == "100%")
+        // 0.9999 is still inside the 0.0001 tolerance in Double; the nearest speed
+        // outside it (0.99989) shows two decimals without trailing zeros.
+        #expect(PracticeSettingsService.speedReadout(speed: 0.9999, baseBPM: 140) == "100%")
+        #expect(PracticeSettingsService.speedReadout(speed: 0.99989, baseBPM: 140) == "99.99% · 140 BPM")
+    }
 
-        service.setSpeed(0.5)
-        #expect(service.formattedEffectiveBPM(baseBPM: 120.0) == "60 BPM")
+    @Test("speedReadout and roundedBPMText never trap on non-finite values")
+    func testSpeedReadoutNonFiniteValues() {
+        for bpm in [Double.nan, Double.infinity, -Double.infinity] {
+            #expect(!PracticeSettingsService.speedReadout(speed: 0.75, baseBPM: bpm).isEmpty)
+            #expect(!PracticeSettingsService.roundedBPMText(bpm).isEmpty)
+        }
+        for speed in [Double.nan, Double.infinity, -Double.infinity] {
+            #expect(!PracticeSettingsService.speedReadout(speed: speed, baseBPM: 140).isEmpty)
+        }
+    }
 
-        service.setSpeed(0.75)
-        #expect(service.formattedEffectiveBPM(baseBPM: 120.0) == "90 BPM")
-
-        service.setSpeed(1.5)
-        #expect(service.formattedEffectiveBPM(baseBPM: 100.0) == "150 BPM")
+    @Test("roundedBPMText rounds values and handles out-of-range magnitudes")
+    func testRoundedBPMText() {
+        #expect(PracticeSettingsService.roundedBPMText(140.0) == "140")
+        #expect(PracticeSettingsService.roundedBPMText(140.4) == "140")
+        #expect(PracticeSettingsService.roundedBPMText(140.6) == "141")
+        for bpm in [1e20, Double.greatestFiniteMagnitude] {
+            #expect(PracticeSettingsService.speedReadout(speed: 1.0, baseBPM: bpm) == "100%")
+            #expect(PracticeSettingsService.speedReadout(speed: 1.5, baseBPM: bpm).hasSuffix(" BPM"))
+        }
     }
 
     // MARK: - Constants Tests

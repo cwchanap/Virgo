@@ -107,11 +107,39 @@ final class PracticeSettingsService: ObservableObject {
         return "\(Int((speedMultiplier * 100).rounded()))%"
     }
 
-    /// Formats effective BPM for display
-    /// - Parameter baseBPM: The original BPM from the chart/song
-    /// - Returns: Formatted string (e.g., "90 BPM")
-    func formattedEffectiveBPM(baseBPM: Double) -> String {
-        return "\(Int(effectiveBPM(baseBPM: baseBPM))) BPM"
+    // MARK: - Speed Formatting
+
+    /// True when a speed multiplier is effectively 1.0x.
+    nonisolated static func isFullSpeed(_ multiplier: Double) -> Bool {
+        abs(multiplier - 1.0) < 0.0001
+    }
+
+    /// Rounded display integer that never traps for non-finite or out-of-Int-range values.
+    nonisolated static func roundedBPMText(_ value: Double) -> String {
+        let rounded = value.rounded()
+        if let integer = Int(exactly: rounded) {
+            return String(integer)
+        }
+        return String(format: "%.3g", locale: Locale(identifier: "en_US_POSIX"), rounded)
+    }
+
+    /// Speed readout shared with results: `"100%"` at full speed, `"75% · 105 BPM"` otherwise.
+    nonisolated static func speedReadout(speed: Double, baseBPM: Double) -> String {
+        if isFullSpeed(speed) {
+            return "100%"
+        }
+        var percent = roundedBPMText(speed * 100)
+        if percent == "100" {
+            var decimal = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), speed * 100)
+            while decimal.hasSuffix("0") {
+                decimal.removeLast()
+            }
+            if decimal.hasSuffix(".") {
+                decimal.removeLast()
+            }
+            percent = decimal
+        }
+        return "\(percent)% · \(roundedBPMText(baseBPM * speed)) BPM"
     }
 
     // MARK: - Persistence (SC-06: Remember last-used speed per chart)
