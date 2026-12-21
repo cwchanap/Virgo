@@ -146,6 +146,24 @@ struct ToyboxDrumRingTests {
         }
     }
 
+    @MainActor
+    @Test("preview button exposes its label as accessibility help")
+    func previewButtonExposesLabelAsHelp() throws {
+        let viewport = CGSize(width: 200, height: 200)
+        let label = "Preview of Thunder Beat"
+        let canvas = ToyboxDrumRing(
+            bpm: 140,
+            tint: .tomato,
+            preview: ToyboxPreviewAction(state: .idle, accessibilityLabel: label, action: {})
+        )
+        .frame(width: viewport.width, height: viewport.height)
+        let node = try #require(
+            hostedAccessibilityNode(of: canvas, viewport: viewport, targetLabel: label),
+            "no preview button"
+        )
+        #expect(node.help == label, "AXHelp \(node.help ?? "nil")")
+    }
+
     // MARK: - Hosted hit regions (real posted-event dispatch)
 
     /// Mutable hit log shared with component action closures.
