@@ -101,20 +101,14 @@ struct GameplayHeaderViewTests {
     @Test("header shows no tempo chip")
     func headerShowsNoTempoChip() async throws {
         try await TestSetup.withTestSetup {
-            let chart = Chart(difficulty: .medium, level: 50)
-            let song = Song(
-                title: "Slowed Song",
-                artist: "Slowed Artist",
-                bpm: 140,
-                duration: "2:00",
-                genre: "Render Test",
-                charts: [chart]
-            )
-            chart.song = song
+            let vm = await GameplayViewModelTestSupport.makePreparedViewModel()
+            defer { vm.cleanup() }
+            vm.practiceSettings.setSpeed(0.75)
+            #expect(vm.practiceSettings.speedMultiplier == 0.75)
 
             let header = GameplayHeaderView(
-                track: DrumTrack(chart: chart),
-                viewModel: nil,
+                track: try #require(vm.track),
+                viewModel: vm,
                 onDismiss: {}
             )
 #if os(macOS)
