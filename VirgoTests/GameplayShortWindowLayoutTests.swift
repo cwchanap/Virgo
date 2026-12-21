@@ -14,12 +14,6 @@ import AppKit
 @Suite("Gameplay short-window layout", .serialized)
 @MainActor
 struct GameplayShortWindowLayoutTests {
-    private struct HostedGameplay {
-        let window: NSWindow
-        let hostingView: NSHostingView<AnyView>
-        let scrollView: NSScrollView
-    }
-
     @Test(
         "the active staff stays inside the real sheet viewport at short window heights",
         arguments: [
@@ -232,57 +226,6 @@ struct GameplayShortWindowLayoutTests {
             pill.frame.maxY <= viewportScreenRect.maxY + 0.5,
             "pill \(pill.frame) ends below viewport \(viewportScreenRect)"
         )
-    }
-
-    private func hostFullGameplay(
-        viewModel: GameplayViewModel,
-        viewport: CGSize
-    ) throws -> HostedGameplay {
-        let gameplayView = GameplayView(
-            chart: viewModel.chart,
-            metronome: viewModel.metronome,
-            initialViewModel: viewModel
-        )
-        .environmentObject(viewModel.practiceSettings)
-        let hostingView = NSHostingView(rootView: AnyView(gameplayView))
-        hostingView.frame = CGRect(origin: .zero, size: viewport)
-        let window = NSWindow(
-            contentRect: CGRect(origin: .zero, size: viewport),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        window.contentView = hostingView
-        window.orderBack(nil)
-        pumpHostedLayout(hostingView)
-        do {
-            return HostedGameplay(
-                window: window,
-                hostingView: hostingView,
-                scrollView: try #require(firstHostedScrollView(in: hostingView))
-            )
-        } catch {
-            window.orderOut(nil)
-            throw error
-        }
-    }
-
-    private func pumpHostedLayout(_ hostingView: NSHostingView<AnyView>) {
-        let deadline = Date().addingTimeInterval(2)
-        var lastSize = CGSize.zero
-        var stableReads = 0
-        while stableReads < 2, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-            hostingView.layoutSubtreeIfNeeded()
-            hostingView.displayIfNeeded()
-            if let scrollView = firstHostedScrollView(in: hostingView),
-               scrollView.contentView.bounds.size == lastSize {
-                stableReads += 1
-            } else {
-                stableReads = 0
-            }
-            lastSize = firstHostedScrollView(in: hostingView)?.contentView.bounds.size ?? .zero
-        }
     }
 }
 #endif

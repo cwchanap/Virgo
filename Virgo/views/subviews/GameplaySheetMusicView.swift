@@ -210,7 +210,10 @@ extension GameplayView {
                             proxy.scrollTo("row_\(viewModel.currentRow)", anchor: .top)
                         }
                     }
-                    .onAppear { viewModel.updateRowWidth(geometry.size.width) }
+                    .onAppear {
+                        viewModel.updateRowWidth(geometry.size.width)
+                        restoreActiveSheetRow(viewModel: viewModel, proxy: proxy)
+                    }
                     .onChange(of: geometry.size.width) { _, newWidth in
                         viewModel.updateRowWidth(newWidth)
                     }
@@ -290,11 +293,19 @@ extension GameplayView {
         .toyboxSurface()
     }
 
+    func restoreActiveSheetRow(viewModel: GameplayViewModel, proxy: ScrollViewProxy) {
+        guard viewModel.currentRow > 0,
+              hasScrollableSheetContent(viewModel: viewModel) else { return }
+        proxy.scrollTo("row_\(viewModel.currentRow)", anchor: .top)
+    }
+
+    func hasScrollableSheetContent(viewModel: GameplayViewModel) -> Bool {
+        viewModel.cachedNotationHasPlayableContent
+            || !viewModel.cachedNotationHasRenderableContent
+    }
+
     func shouldAutoScrollSheet(viewModel: GameplayViewModel, isPlaying: Bool) -> Bool {
-        isPlaying && (
-            viewModel.cachedNotationHasPlayableContent
-                || !viewModel.cachedNotationHasRenderableContent
-        )
+        isPlaying && hasScrollableSheetContent(viewModel: viewModel)
     }
 
     // These value-based wrappers remain useful to the raster and layout tests.

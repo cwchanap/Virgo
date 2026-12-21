@@ -31,6 +31,8 @@ struct GameplayView: View {
     @State var cachedFallbackTrack: DrumTrack
     @State var sheetHorizontalScrollOffset: CGFloat = 0
     @State var sheetVerticalScrollOffset: CGFloat = 0
+    @ScaledMetric(relativeTo: .body) private var judgmentPillHeight: CGFloat =
+        GameplayJudgmentPopGeometry.height
     @StateObject private var practiceStateLoader: ChartPracticeStateLoader
 
     var practiceState: ChartPracticeState {
@@ -233,15 +235,27 @@ struct GameplayView: View {
     }
 
     /// Height the sheet viewport needs at scroll offset zero for the first
-    /// staff's bottom line to remain visible. Engraved coordinates already
-    /// include any normalization inset; the legacy fallback uses its staff
-    /// formula. One extra point covers the stroked line edge.
-    private var minimumFirstRowStaffViewportHeight: CGFloat {
+    /// staff's bottom line to remain visible, with room for the judgment pill
+    /// below notes that paint under the staff (notably kick noteheads).
+    /// Engraved coordinates already include any normalization inset; the
+    /// legacy fallback uses its staff formula. One extra point covers the
+    /// stroked line edge.
+    private var minimumFirstRowSheetViewportHeight: CGFloat {
+        let staffMinimum: CGFloat
         if let row = viewModel?.cachedEngravedNotation?.row(at: 0),
            let staffBottom = row.staffLineYs.max() {
-            return staffBottom + 1
+            staffMinimum = staffBottom + 1
+        } else {
+            staffMinimum = GameplayLayout.StaffLinePosition.line1.absoluteY(for: 0) + 1
         }
-        return GameplayLayout.StaffLinePosition.line1.absoluteY(for: 0) + 1
+        guard let rowInk = viewModel?.cachedNotationRowInkRectsByRow[0],
+              let inkBottom = rowInk.map(\.maxY).max() else {
+            return staffMinimum
+        }
+        return max(
+            staffMinimum,
+            inkBottom + GameplayJudgmentPopGeometry.inkGap + judgmentPillHeight
+        )
     }
 
     /// The outlined sheet card: the bare sheet content inset by the card
@@ -260,7 +274,7 @@ struct GameplayView: View {
                 GameplayLoadingCard()
             }
         }
-        .frame(minHeight: minimumFirstRowStaffViewportHeight)
+        .frame(minHeight: minimumFirstRowSheetViewportHeight)
         .padding(
             .top,
             (verticalSpaceConstrained ? 4 : GameplaySheetMetrics.cardTopPadding)
