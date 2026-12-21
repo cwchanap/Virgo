@@ -10,6 +10,7 @@ struct ToyboxGallery: View {
         ScrollView {
             VStack(spacing: ToyboxMetrics.defaultColumnSpacing) {
                 ToyboxFoundationsGallerySection()
+                ToyboxColorRolesGallerySection()
                 ToyboxActionsGallerySection()
                 ToyboxControlsGallerySection()
                 ToyboxFeedbackGallerySection()

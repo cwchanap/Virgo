@@ -18,6 +18,9 @@ struct ToyboxThemeHex: Equatable, Sendable {
     let textOnCandy: UInt32
     let progress: UInt32
     let alert: UInt32
+    let paleTintOpacity: Double
+    let tintedCardOutline: UInt32
+    let tick: UInt32
 
     static let light = ToyboxThemeHex(
         ground: 0xEFE9FF,
@@ -32,7 +35,10 @@ struct ToyboxThemeHex: Equatable, Sendable {
         neutralChip: 0xE4DBFB,
         textOnCandy: 0x17131F,
         progress: 0xB79CFF,
-        alert: 0xFF94CE
+        alert: 0xFF94CE,
+        paleTintOpacity: 0.16,
+        tintedCardOutline: 0x17131F,
+        tick: 0xB9B2C9
     )
 
     static let dark = ToyboxThemeHex(
@@ -48,8 +54,25 @@ struct ToyboxThemeHex: Equatable, Sendable {
         neutralChip: 0x3B3258,
         textOnCandy: 0x17131F,
         progress: 0xB79CFF,
-        alert: 0xFF94CE
+        alert: 0xFF94CE,
+        paleTintOpacity: 0.22,
+        tintedCardOutline: 0xA99FCF,
+        tick: 0x5B5178
     )
+
+    /// Pale card fill for `candy`: `card + (candy - card) * paleTintOpacity`,
+    /// rounded per channel. Light `card` is white, so one formula covers both modes.
+    func paleTint(_ candy: ToyboxCandy) -> UInt32 {
+        func blend(_ base: UInt32, _ target: UInt32) -> UInt32 {
+            let value = Double(base) + (Double(target) - Double(base)) * paleTintOpacity
+            return UInt32(value.rounded())
+        }
+        let target = candy.hex
+        let red = blend((card >> 16) & 0xFF, (target >> 16) & 0xFF)
+        let green = blend((card >> 8) & 0xFF, (target >> 8) & 0xFF)
+        let blue = blend(card & 0xFF, target & 0xFF)
+        return (red << 16) | (green << 8) | blue
+    }
 }
 
 /// Semantic color roles for the Toybox design world (HPA-1013 foundations).
@@ -58,6 +81,7 @@ struct ToyboxThemeHex: Equatable, Sendable {
 /// `@Environment(\.colorScheme)` directly and calls `ToyboxTheme.resolve(...)`,
 /// so there is exactly one resolution path and no injected-theme drift.
 struct ToyboxTheme: Equatable, Sendable {
+    private let hex: ToyboxThemeHex
     let ground: Color
     let card: Color
     let ink: Color
@@ -71,8 +95,11 @@ struct ToyboxTheme: Equatable, Sendable {
     let textOnCandy: Color
     let progress: Color
     let alert: Color
+    let tintedCardOutline: Color
+    let tick: Color
 
     init(hex: ToyboxThemeHex) {
+        self.hex = hex
         ground = Color(hex: hex.ground)
         card = Color(hex: hex.card)
         ink = Color(hex: hex.ink)
@@ -86,10 +113,17 @@ struct ToyboxTheme: Equatable, Sendable {
         textOnCandy = Color(hex: hex.textOnCandy)
         progress = Color(hex: hex.progress)
         alert = Color(hex: hex.alert)
+        tintedCardOutline = Color(hex: hex.tintedCardOutline)
+        tick = Color(hex: hex.tick)
     }
 
     static let light = ToyboxTheme(hex: .light)
     static let dark = ToyboxTheme(hex: .dark)
+
+    /// Pale card fill for `candy`, paired with `tintedCardOutline`.
+    func paleTint(_ candy: ToyboxCandy) -> Color {
+        Color(hex: hex.paleTint(candy))
+    }
 
     /// `.dark` resolves the dark surface; `.light` (and any future unknown case)
     /// resolves light — Toybox never falls through to the ambient legacy theme.
