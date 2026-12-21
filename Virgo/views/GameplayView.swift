@@ -198,7 +198,7 @@ struct GameplayView: View {
         theme: ToyboxTheme,
         verticalSpaceConstrained: Bool
     ) -> some View {
-        VStack(spacing: verticalSpaceConstrained ? 6 : 16) {
+        VStack(spacing: verticalSpaceConstrained ? 8 : 16) {
             // Header with track info and score (transport lives in the bottom bar)
             GameplayHeaderView(
                 track: viewModel?.track ?? cachedFallbackTrack,
@@ -230,7 +230,7 @@ struct GameplayView: View {
             // Bottom controls
             controlsView(verticalSpaceConstrained: verticalSpaceConstrained)
         }
-        .padding(.top, verticalSpaceConstrained ? 4 : 20)
+        .padding(.top, verticalSpaceConstrained ? 8 : 20)
         .padding(.horizontal, GameplaySheetMetrics.horizontalMargin)
     }
 
@@ -281,7 +281,7 @@ struct GameplayView: View {
             : minimumFirstRowSheetViewportHeight)
         .padding(
             .top,
-            (verticalSpaceConstrained ? 0 : GameplaySheetMetrics.cardTopPadding)
+            (verticalSpaceConstrained ? 4 : GameplaySheetMetrics.cardTopPadding)
                 + ToyboxMetrics.outlineWidth
         )
         .padding(
