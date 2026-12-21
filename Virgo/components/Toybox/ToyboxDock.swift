@@ -13,6 +13,8 @@ struct ToyboxDock: View {
     let onSelect: (AppDestination) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .body) private var scaledIconSize: CGFloat =
+        ToyboxMetrics.dockIconSize
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -65,10 +67,13 @@ struct ToyboxDock: View {
     }
 
     private func symbol(_ destination: AppDestination, theme: ToyboxTheme) -> some View {
-        Image(systemName: destination.systemImage)
+        // The tile follows the scaled glyph so the fixed default 34pt tile
+        // does not clip it; the 13pt inset keeps 34pt at default `.large`.
+        let tileSize = scaledIconSize + (ToyboxMetrics.dockIconTileSize - ToyboxMetrics.dockIconSize)
+        return Image(systemName: destination.systemImage)
             .font(ToyboxType.rubik(ToyboxMetrics.dockIconSize, weight: .extraBold))
             .foregroundStyle(theme.textOnCandy)
-            .frame(width: ToyboxMetrics.dockIconTileSize, height: ToyboxMetrics.dockIconTileSize)
+            .frame(width: tileSize, height: tileSize)
             .background(
                 RoundedRectangle(cornerRadius: ToyboxMetrics.chipRadius)
                     .fill(destination.toyboxCandy.color)

@@ -172,33 +172,6 @@ struct PracticeSettingsServiceTests {
 
     // MARK: - Formatting Tests
 
-    @Test("formattedSpeed returns correct percentage string")
-    func testFormattedSpeed() {
-        let service = PracticeSettingsService()
-
-        service.setSpeed(1.0)
-        #expect(service.formattedSpeed == "100%")
-
-        service.setSpeed(0.5)
-        #expect(service.formattedSpeed == "50%")
-
-        service.setSpeed(0.75)
-        #expect(service.formattedSpeed == "75%")
-
-        service.setSpeed(1.25)
-        #expect(service.formattedSpeed == "125%")
-
-        service.setSpeed(1.5)
-        #expect(service.formattedSpeed == "150%")
-
-        service.setSpeed(0.25)
-        #expect(service.formattedSpeed == "25%")
-
-        // Round like the slider/presets instead of truncating a near-step value.
-        service.setSpeed(1.15 - 0.0005)
-        #expect(service.formattedSpeed == "115%")
-    }
-
     @Test("speedReadout formats full speed and scaled tempos")
     func testSpeedReadout() {
         #expect(PracticeSettingsService.speedReadout(speed: 1.0, baseBPM: 140) == "100%")
@@ -206,6 +179,11 @@ struct PracticeSettingsServiceTests {
         #expect(PracticeSettingsService.speedReadout(speed: 1.25, baseBPM: 140) == "125% · 175 BPM")
         #expect(PracticeSettingsService.speedReadout(speed: 1.5, baseBPM: 140.4) == "150% · 211 BPM")
         #expect(PracticeSettingsService.speedReadout(speed: 0.75, baseBPM: 140.4) == "75% · 105 BPM")
+        // Round like the slider instead of truncating a near-step value.
+        #expect(
+            PracticeSettingsService.speedReadout(speed: 1.15 - 0.0005, baseBPM: 140)
+                == "115% · 161 BPM"
+        )
     }
 
     @Test("speedReadout shows the played tempo when the percent rounds to 100")
@@ -218,6 +196,8 @@ struct PracticeSettingsServiceTests {
         // outside it (0.99989) shows two decimals without trailing zeros.
         #expect(PracticeSettingsService.speedReadout(speed: 0.9999, baseBPM: 140) == "100%")
         #expect(PracticeSettingsService.speedReadout(speed: 0.99989, baseBPM: 140) == "99.99% · 140 BPM")
+        // Off-grid speeds just above 100% widen the percent to 7 characters.
+        #expect(PracticeSettingsService.speedReadout(speed: 1.0011, baseBPM: 140) == "100.11% · 140 BPM")
     }
 
     @Test("speedReadout and roundedBPMText never trap on non-finite values")

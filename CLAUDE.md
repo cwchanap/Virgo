@@ -308,8 +308,8 @@ metronome click is a round icon button.
 
 **Design rules (HPA-1012 roadmap; apply to every screen ticket):**
 - Selected state is always ink fill with white text (inverted in Dark).
-- Grape is progress, values, and celebration; pink is alerts and conflicts, always with a warning icon.
-- Mint/sky/sun/tomato mean Perfect/Great/Good/Miss only, on gameplay and results (labels always accompany color).
+- Grape is progress, values, and celebration; pink is alerts and conflicts, always with a warning icon. (Status roles; the categorical mappings reuse the candy hues.)
+- For judgment and status semantics, mint/sky/sun/tomato mean Perfect/Great/Good/Miss only, on gameplay and results (labels always accompany color); the categorical level, drum and destination mappings reuse the candy hues (one colour per level, drum and destination).
 - 3pt outline = card or control; chips, status labels, and stat tiles are flat fills with no outline.
 - Dashed outline = unavailable only.
 - Hard offset shadows (6 cards, 4 small, 8 confirm, 10 sheets, 2 knob), never blurred; pressed

@@ -102,7 +102,7 @@ Every sub-step leaves the app and test targets building. Each moved API switches
   - NaN and ±infinity **speed** return non-empty strings without trapping.
   - `(0.996, 140)` → `"99.6% · 139 BPM"` (not full speed, so the played tempo shows).
   - `(1.00005, 140)` → `"100%"` (the existing `isFullSpeed` drift case).
-  - `(0.9999, 140)` → `"99.99% · 140 BPM"`.
+  - `(0.99989, 140)` → `"99.99% · 140 BPM"`. `(0.9999, 140)` stays `"100%"` because `isFullSpeed` is unchanged (matches the shipped tests).
   - `roundedBPMText` keeps its existing cases.
   - Delete the `formattedEffectiveBPM` test. The presets test is renamed in Step 7.
 - [ ] `ToyboxSliderMath` (painting helpers only; `adjusted` and the drag, keyboard and VoiceOver maths stay untouched):
@@ -140,7 +140,7 @@ Every sub-step leaves the app and test targets building. Each moved API switches
 - [ ] `GameplayControlsView`:
   - Delete the preset members and range labels listed in the spec.
   - Rename `PracticeSettingsService.speedPresets` to `speedTickMarks`, now that the preset row (its last consumer, lines 232–240) is gone, and rename its test in `PracticeSettingsServiceTests`.
-  - Add `speedReadout(reserved: Bool)` (gauge icon + readout, with the `"99.99% · 888 BPM"` width reserve only when `reserved`) and `speedSlider(width:)` (ticked `ToyboxSlider`, label "Speed, 25 to 150 percent").
+  - Add `speedReadout(reserved: Bool)` (gauge icon + readout, with the `"100.00% · 888 BPM"` width reserve only when `reserved`; it is the widest 3-digit-BPM readout, including off-grid speeds just above 100% such as `100.11% · 140 BPM`) and `speedSlider(width:)` (ticked `ToyboxSlider`, label "Speed, 25 to 150 percent").
   - Regular bar: `[transport][progress][speedReadout(reserved: true) + speedSlider(230)][click]`.
   - Compact single-row and two-row bars: the same speed group with `speedSlider(96)` in the old speed and fine-speed slots.
   - **Stacked bar:**
@@ -186,7 +186,9 @@ swiftlint lint
 # 1. Focused hosted suites touched by this ticket
 xcodebuild test -project Virgo.xcodeproj -scheme Virgo -destination 'platform=macOS' -configuration Debug \
   -only-testing:VirgoTests/ToyboxDesignSystemTests -only-testing:VirgoTests/ToyboxSongPiecesTests \
+  -only-testing:VirgoTests/ToyboxDifficultyPadsTests -only-testing:VirgoTests/ToyboxDrumRingTests \
   -only-testing:VirgoTests/ToyboxControlsTests -only-testing:VirgoTests/ToyboxActionsTests \
+  -only-testing:VirgoTests/ToyboxDockTests \
   -only-testing:VirgoTests/ToyboxDisplayComponentsTests -only-testing:VirgoTests/ToyboxTypeAccessibilityTests \
   -only-testing:VirgoTests/GameplayControlsViewTests -only-testing:VirgoTests/GameplayControlsReadoutLayoutTests \
   -only-testing:VirgoTests/GameplayHeaderViewTests -only-testing:VirgoTests/PracticeSettingsServiceTests \

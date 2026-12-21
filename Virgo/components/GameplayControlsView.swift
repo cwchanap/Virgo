@@ -184,12 +184,14 @@ struct GameplayControlsView: View {
         return HStack(spacing: 8) {
             Image(systemName: "gauge.with.needle")
                 .font(.system(size: 26))
+                .foregroundStyle(theme.ink)
                 .accessibilityHidden(true)
             if reserved {
-                // Reserve the widest 3-digit-BPM readout so the slider never
-                // moves under the pointer while the readout text changes.
+                // Reserve the widest 3-digit-BPM readout (including off-grid
+                // speeds just above 100%) so the slider never moves under the
+                // pointer while the readout text changes.
                 ZStack(alignment: .leading) {
-                    Text("99.99% · 888 BPM")
+                    Text("100.00% · 888 BPM")
                         .font(font)
                         .fixedSize(horizontal: true, vertical: false)
                         .hidden()
