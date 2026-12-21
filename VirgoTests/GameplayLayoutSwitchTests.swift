@@ -126,9 +126,15 @@ struct GameplayLayoutSwitchTests {
 
     @Test(
         "the next kick notehead stays visible and clear of the first-row Miss pill",
-        arguments: [540.0, 700.0, 725.0]
+        arguments: [
+            (height: CGFloat(540), showsBGMAlert: false),
+            (height: CGFloat(540), showsBGMAlert: true),
+            (height: CGFloat(550), showsBGMAlert: true),
+            (height: CGFloat(700), showsBGMAlert: false),
+            (height: CGFloat(725), showsBGMAlert: false)
+        ]
     )
-    func upcomingKickStaysVisibleAndClearOfMissPill(height: CGFloat) async throws {
+    func upcomingKickStaysVisibleAndClearOfMissPill(height: CGFloat, showsBGMAlert: Bool) async throws {
         guard #available(macOS 15.0, *) else { return }
         try await TestSetup.withTestSetup {
             let song = try #require(Song.sampleData.first { $0.title == "Thunder Beat" })
@@ -144,6 +150,9 @@ struct GameplayLayoutSwitchTests {
             viewModel.isPlaying = true
             viewModel.updateContinuousVisualsForTesting(elapsedTime: 1.0)
             #expect(viewModel.latestJudgment == .miss)
+            if showsBGMAlert {
+                viewModel.bgmLoadingError = "Failed to load BGM: UI test injected failure"
+            }
 
             let host = try hostFullGameplay(
                 viewModel: viewModel,
@@ -161,7 +170,11 @@ struct GameplayLayoutSwitchTests {
                 engraving.noteHeads.first { $0.noteID == nextKick.eventID.rawValue },
                 "upcoming kick target \(nextKick.eventID.rawValue) has no engraved head"
             )
-            try assertNoteheadInsideClipAndClearOfPill(host: host, head: head)
+            try assertNoteheadInsideClipAndClearOfPill(
+                host: host,
+                head: head,
+                rowInk: viewModel.cachedNotationRowInkRectsByRow[0] ?? []
+            )
         }
     }
 
@@ -193,7 +206,8 @@ struct GameplayLayoutSwitchTests {
 
     private func assertNoteheadInsideClipAndClearOfPill(
         host: HostedGameplay,
-        head: EngravedNoteHead
+        head: EngravedNoteHead,
+        rowInk: [CGRect]
     ) throws {
         let visibleDocumentRect = host.scrollView.contentView.bounds
         let noteRect = head.paintedBounds
@@ -217,6 +231,11 @@ struct GameplayLayoutSwitchTests {
         #expect(
             !pillDocumentRect.intersects(noteRect),
             "pill \(pillDocumentRect) covers upcoming kick \(noteRect)"
+        )
+        let overlappingInk = rowInk.filter { $0.intersects(pillDocumentRect) }
+        #expect(
+            overlappingInk.isEmpty,
+            "pill \(pillDocumentRect) overlaps first-row ink \(overlappingInk)"
         )
     }
 

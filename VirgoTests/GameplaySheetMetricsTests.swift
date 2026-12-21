@@ -206,6 +206,38 @@ struct GameplaySheetMetricsTests {
         ) == nil)
     }
 
+    @Test("judgment pop uses a horizontal ink gap when the playhead slot is blocked")
+    func judgmentPopUsesHorizontalFallbackGap() {
+        let pillSize = CGSize(width: 58.5, height: 28)
+        let rowInk = [
+            CGRect(x: 0, y: 99.5, width: 900, height: 81),
+            CGRect(x: 288, y: 14, width: 32, height: 286)
+        ]
+        let origin = GameplayJudgmentPopGeometry.origin(
+            playheadX: 298,
+            contentWidth: 900,
+            visibleHorizontalRange: 0...900,
+            verticalInput: GameplayJudgmentPopGeometry.PlacementInput(
+                pillSize: pillSize,
+                fallbackStaffTop: 99.5,
+                contentHeight: 500,
+                rowInkRects: rowInk,
+                visibleVerticalRange: 0...231
+            )
+        )
+
+        #expect(abs(origin.x - 324) < 0.001)
+        #expect(abs(origin.y - 67.5) < 0.001)
+        let pill = CGRect(x: origin.x, y: origin.y, width: pillSize.width, height: pillSize.height)
+        let clearance = pill.insetBy(
+            dx: -GameplayJudgmentPopGeometry.inkGap,
+            dy: -GameplayJudgmentPopGeometry.inkGap
+        )
+        for rect in rowInk {
+            #expect(!rect.intersects(clearance), "pill clearance \(clearance) intersects row ink \(rect)")
+        }
+    }
+
     private func assertMissingBandCases(
         engraving: EngravedNotation,
         measuresByIndex: [Int: EngravedMeasure]

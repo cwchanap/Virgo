@@ -134,12 +134,12 @@ struct GameplayPlayheadLayer: View {
     }
 }
 
-/// Placement geometry for the judgment pop. Horizontal placement stays 17pt
+/// Placement geometry for the judgment pop. Horizontal placement prefers 17pt
 /// right of the playhead clamped inside the content width. Vertical placement
-/// is row-wide: it uses the full current row's ink extents so the pill never
-/// jumps while the playhead crosses a beam or notehead. It prefers above the
-/// row's ink, falls back below, then uses the first clear visible gap; when no
-/// clear gap exists, staying visible takes precedence over clearing the ink.
+/// is row-wide so the pill never jumps while the playhead crosses a beam or
+/// notehead. If that placement cannot keep `inkGap` clear inside a short
+/// viewport, nearby horizontal gaps are tried; when no clear placement exists,
+/// staying visible takes precedence over clearing the ink.
 enum GameplayJudgmentPopGeometry {
     static let height: CGFloat = 28
     static let horizontalGap: CGFloat = 17
@@ -357,9 +357,97 @@ enum GameplayJudgmentPopGeometry {
     }
 }
 
+extension GameplayJudgmentPopGeometry {
+    /// Origin in sheet coordinates. The preferred leading edge stays beside
+    /// the playhead. Dense rows can leave no clear vertical slot there in a
+    /// short viewport, so a colliding placement searches nearby horizontal
+    /// gaps and recomputes the vertical slot against only the ink that overlaps
+    /// each candidate. Untracked scroll viewports keep the legacy preferred
+    /// clamp rather than moving the pill somewhere visibility cannot prove.
+    static func origin(
+        playheadX: CGFloat,
+        contentWidth: CGFloat,
+        visibleHorizontalRange: ClosedRange<CGFloat>?,
+        verticalInput: PlacementInput
+    ) -> CGPoint {
+        let preferredX = leadingX(
+            playheadX: playheadX,
+            pillWidth: verticalInput.pillSize.width,
+            contentWidth: contentWidth,
+            visibleHorizontalRange: visibleHorizontalRange
+        )
+        let preferredY = topY(verticalInput)
+        let preferred = CGPoint(x: preferredX, y: preferredY)
+        let preferredRect = pillRect(at: preferred, pillSize: verticalInput.pillSize)
+        guard verticalInput.rowInkRects.contains(where: { $0.intersects(clearanceRect(preferredRect)) }),
+              let visibleHorizontalRange,
+              verticalInput.visibleVerticalRange != nil else {
+            return preferred
+        }
+        return horizontalFallbackOrigin(
+            preferredX: preferredX,
+            contentWidth: contentWidth,
+            visibleHorizontalRange: visibleHorizontalRange,
+            verticalInput: verticalInput
+        ) ?? preferred
+    }
+
+    private static func horizontalFallbackOrigin(
+        preferredX: CGFloat,
+        contentWidth: CGFloat,
+        visibleHorizontalRange: ClosedRange<CGFloat>,
+        verticalInput: PlacementInput
+    ) -> CGPoint? {
+        let pillWidth = verticalInput.pillSize.width
+        let lowerBound = max(0, visibleHorizontalRange.lowerBound)
+        let upperBound = min(contentWidth, visibleHorizontalRange.upperBound) - pillWidth
+        guard lowerBound <= upperBound else { return nil }
+
+        var candidates = [lowerBound, upperBound]
+        for rect in verticalInput.rowInkRects {
+            candidates.append(rect.minX - pillWidth - inkGap)
+            candidates.append(rect.maxX + inkGap)
+        }
+        let orderedCandidates = candidates
+            .map { min(max($0, lowerBound), upperBound) }
+            .sorted {
+                let lhsDistance = abs($0 - preferredX)
+                let rhsDistance = abs($1 - preferredX)
+                return lhsDistance == rhsDistance ? $0 < $1 : lhsDistance < rhsDistance
+            }
+
+        for candidateX in orderedCandidates {
+            let localInk = verticalInput.rowInkRects.filter {
+                $0.maxX > candidateX - inkGap && $0.minX < candidateX + pillWidth + inkGap
+            }
+            let localInput = PlacementInput(
+                pillSize: verticalInput.pillSize,
+                fallbackStaffTop: verticalInput.fallbackStaffTop,
+                contentHeight: verticalInput.contentHeight,
+                rowInkRects: localInk,
+                visibleVerticalRange: verticalInput.visibleVerticalRange
+            )
+            let candidate = CGPoint(x: candidateX, y: topY(localInput))
+            let candidateRect = pillRect(at: candidate, pillSize: verticalInput.pillSize)
+            if verticalInput.rowInkRects.allSatisfy({ !$0.intersects(clearanceRect(candidateRect)) }) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    private static func clearanceRect(_ rect: CGRect) -> CGRect {
+        rect.insetBy(dx: -inkGap, dy: -inkGap)
+    }
+
+    private static func pillRect(at origin: CGPoint, pillSize: CGSize) -> CGRect {
+        CGRect(x: origin.x, y: origin.y, width: pillSize.width, height: max(pillSize.height, height))
+    }
+}
+
 /// Judgment pop beside the playhead: a 28pt pill in the hit's candy fill with
-/// a `textOnCandy` label, 17pt right of the playhead, vertically clear of the
-/// row's notation ink and clamped inside the sheet. Local to gameplay
+/// a `textOnCandy` label, preferring 17pt right of the playhead and staying
+/// clear of the row's notation ink inside the sheet. Local to gameplay
 /// (`ToyboxJudgmentBadge` is the 44pt results-sized badge).
 private struct GameplayJudgmentPop: View {
     static let height: CGFloat = GameplayJudgmentPopGeometry.height
@@ -443,19 +531,16 @@ private struct GameplayJudgmentPopPlacement: Layout {
             viewportWidth: viewportWidth,
             horizontalScrollOffset: horizontalScrollOffset
         )
-        let x = GameplayJudgmentPopGeometry.leadingX(
-            playheadX: playheadX,
-            pillWidth: pillSize.width,
-            contentWidth: contentWidth,
-            visibleHorizontalRange: visibleHorizontalRange
-        )
         let visibleVerticalRange = GameplayJudgmentPopGeometry.visibleVerticalRange(
             contentHeight: contentHeight,
             viewportHeight: viewportHeight,
             verticalScrollOffset: verticalScrollOffset
         )
-        let y = GameplayJudgmentPopGeometry.topY(
-            GameplayJudgmentPopGeometry.PlacementInput(
+        let origin = GameplayJudgmentPopGeometry.origin(
+            playheadX: playheadX,
+            contentWidth: contentWidth,
+            visibleHorizontalRange: visibleHorizontalRange,
+            verticalInput: GameplayJudgmentPopGeometry.PlacementInput(
                 pillSize: pillSize,
                 fallbackStaffTop: fallbackStaffTop,
                 contentHeight: contentHeight,
@@ -464,7 +549,7 @@ private struct GameplayJudgmentPopPlacement: Layout {
             )
         )
         pill.place(
-            at: CGPoint(x: bounds.minX + x, y: bounds.minY + y),
+            at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y),
             anchor: .topLeading,
             proposal: ProposedViewSize(pillSize)
         )
