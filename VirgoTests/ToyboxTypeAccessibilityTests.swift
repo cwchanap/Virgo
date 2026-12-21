@@ -378,6 +378,45 @@ struct ToyboxTypeAccessibilityTests {
 #endif
 }
 
+#if canImport(UIKit)
+extension ToyboxTypeAccessibilityTests {
+    @MainActor
+    @Test("dock icon row keeps the selection pill margin visible at accessibility3")
+    func dockSelectionPillMarginVisibleAtAccessibility3() throws {
+        let schemes = [
+            DockSchemeProbe(scheme: .light, label: "light", hex: .light),
+            DockSchemeProbe(scheme: .dark, label: "dark", hex: .dark)
+        ]
+        let destinations: [(AppDestination, ToyboxCandy)] = [
+            (.songs, .tomato),
+            (.metronome, .sky)
+        ]
+        for schemeProbe in schemes {
+            for selection in [AppDestination.songs, AppDestination.metronome] {
+                let dock = ToyboxDock(selection: selection, onSelect: { _ in })
+                    .frame(width: 320)
+                    .environment(\.colorScheme, schemeProbe.scheme)
+                    .environment(\.dynamicTypeSize, .accessibility3)
+                let renderer = ImageRenderer(content: dock)
+                renderer.scale = 1
+                let image = try #require(renderer.cgImage, "dock raster probe must render")
+                let raster = try dockRaster(from: image)
+                for (destination, candy) in destinations {
+                    let probe = DockTileProbe(
+                        candy: candy,
+                        destination: destination,
+                        selection: selection,
+                        schemeLabel: schemeProbe.label,
+                        hex: schemeProbe.hex
+                    )
+                    try assertDockTilePillMargin(probe, raster: raster)
+                }
+            }
+        }
+    }
+}
+#endif
+
 @MainActor
 private func gameplayTransportRenderedSize(
     for dynamicTypeSize: DynamicTypeSize,
