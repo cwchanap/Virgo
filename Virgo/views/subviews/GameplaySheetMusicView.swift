@@ -13,11 +13,10 @@
 import SwiftUI
 import DrumNotation
 
-/// Tracks horizontal scrolling through the scroll-geometry API: a
-/// GeometryReader preference never re-measures on macOS because AppKit
-/// scrolling moves the clip view, not the SwiftUI layout. Older systems keep
-/// the pre-existing behavior (no horizontal tracking, pill still clamps to
-/// the content width).
+/// Tracks scrolling through the scroll-geometry API: a GeometryReader
+/// preference never re-measures on macOS because AppKit scrolling moves the
+/// clip view, not the SwiftUI layout. Older systems keep the pre-existing
+/// behavior (no scroll tracking, pill still clamps to the content bounds).
 private struct GameplaySheetScrollTracker: ViewModifier {
     static var isTrackingAvailable: Bool {
         if #available(macOS 15.0, iOS 18.0, *) {
@@ -27,14 +26,16 @@ private struct GameplaySheetScrollTracker: ViewModifier {
     }
 
     @Binding var horizontalOffset: CGFloat
+    @Binding var verticalOffset: CGFloat
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(macOS 15.0, iOS 18.0, *) {
-            content.onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.contentOffset.x
+            content.onScrollGeometryChange(for: CGPoint.self) { geometry in
+                geometry.contentOffset
             } action: { _, newOffset in
-                horizontalOffset = newOffset
+                if horizontalOffset != newOffset.x { horizontalOffset = newOffset.x }
+                if verticalOffset != newOffset.y { verticalOffset = newOffset.y }
             }
         } else {
             content
@@ -186,7 +187,10 @@ extension GameplayView {
                             viewportSize: sheetProxy.size
                         )
                     }
-                    .modifier(GameplaySheetScrollTracker(horizontalOffset: $sheetHorizontalScrollOffset))
+                    .modifier(GameplaySheetScrollTracker(
+                        horizontalOffset: $sheetHorizontalScrollOffset,
+                        verticalOffset: $sheetVerticalScrollOffset
+                    ))
                     .background(cardColor)
                     .onChange(of: viewModel.currentRow) { _, newRow in
                         guard shouldAutoScrollSheet(
@@ -235,8 +239,12 @@ extension GameplayView {
                 colors: colors,
                 width: staticInput.contentWidth,
                 viewportWidth: viewportSize.width,
+                viewportHeight: viewportSize.height,
                 horizontalScrollOffset: GameplaySheetScrollTracker.isTrackingAvailable
                     ? sheetHorizontalScrollOffset
+                    : nil,
+                verticalScrollOffset: GameplaySheetScrollTracker.isTrackingAvailable
+                    ? sheetVerticalScrollOffset
                     : nil
             )
         }

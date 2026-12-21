@@ -30,6 +30,7 @@ struct GameplayView: View {
     /// Cached fallback track to avoid constructing a new DrumTrack on every render
     @State var cachedFallbackTrack: DrumTrack
     @State var sheetHorizontalScrollOffset: CGFloat = 0
+    @State var sheetVerticalScrollOffset: CGFloat = 0
     @StateObject private var practiceStateLoader: ChartPracticeStateLoader
 
     var practiceState: ChartPracticeState {
@@ -127,7 +128,6 @@ struct GameplayView: View {
         let colors = GameplayNotationColors.resolve(colorScheme)
         let theme = ToyboxTheme.resolve(colorScheme)
         GeometryReader { geometry in
-            let verticalSpaceConstrained = geometry.size.height < 700
             if let fatalPracticeMessage {
                 ZStack {
                     // SwiftUI merges a lone nested `.contain` group into its
@@ -143,40 +143,10 @@ struct GameplayView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("gameplayRoot")
             } else {
-                VStack(spacing: verticalSpaceConstrained ? 8 : 16) {
-                    // Header with track info and score (transport lives in the bottom bar)
-                    GameplayHeaderView(
-                        track: viewModel?.track ?? cachedFallbackTrack,
-                        viewModel: viewModel,
-                        practiceSettings: practiceSettings,
-                        verticalSpaceConstrained: verticalSpaceConstrained,
-                        onDismiss: dismissGameplay
-                    )
-
-                    if let viewModel, viewModel.isShowingMIDIDeviceAlert {
-                        GameplayMIDIAlertBar(
-                            message: viewModel.midiDeviceAlertMessage,
-                            offersResume: viewModel.midiAlertOffersResume,
-                            onResume: { viewModel.togglePlayback() }
-                        )
-                    }
-
-                    if let viewModel, let bgmLoadingError = viewModel.bgmLoadingError {
-                        GameplayBGMAlertBar(
-                            errorMessage: bgmLoadingError,
-                            onDismiss: { viewModel.bgmLoadingError = nil }
-                        )
-                    }
-
-                    // Sheet card - mounted from the first frame; its content switches
-                    sheetCard(colors: colors, theme: theme, verticalSpaceConstrained: verticalSpaceConstrained)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    // Bottom controls
-                    controlsView(verticalSpaceConstrained: verticalSpaceConstrained)
+                ViewThatFits(in: .vertical) {
+                    gameplayColumn(colors: colors, theme: theme, verticalSpaceConstrained: false)
+                    gameplayColumn(colors: colors, theme: theme, verticalSpaceConstrained: true)
                 }
-                .padding(.top, verticalSpaceConstrained ? 8 : 20)
-                .padding(.horizontal, GameplaySheetMetrics.horizontalMargin)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("gameplayRoot")
                 .task(id: chart.timingFingerprint) {
@@ -217,6 +187,63 @@ struct GameplayView: View {
         }
     }
 
+    /// One complete header/alerts/sheet/transport column. `ViewThatFits`
+    /// measures both chrome variants against the real alert and width-dependent
+    /// heights; the compact variant is only a fallback when the regular column
+    /// cannot leave the first staff visible.
+    private func gameplayColumn(
+        colors: GameplayNotationColors,
+        theme: ToyboxTheme,
+        verticalSpaceConstrained: Bool
+    ) -> some View {
+        VStack(spacing: verticalSpaceConstrained ? 8 : 16) {
+            // Header with track info and score (transport lives in the bottom bar)
+            GameplayHeaderView(
+                track: viewModel?.track ?? cachedFallbackTrack,
+                viewModel: viewModel,
+                practiceSettings: practiceSettings,
+                verticalSpaceConstrained: verticalSpaceConstrained,
+                onDismiss: dismissGameplay
+            )
+
+            if let viewModel, viewModel.isShowingMIDIDeviceAlert {
+                GameplayMIDIAlertBar(
+                    message: viewModel.midiDeviceAlertMessage,
+                    offersResume: viewModel.midiAlertOffersResume,
+                    onResume: { viewModel.togglePlayback() }
+                )
+            }
+
+            if let viewModel, let bgmLoadingError = viewModel.bgmLoadingError {
+                GameplayBGMAlertBar(
+                    errorMessage: bgmLoadingError,
+                    onDismiss: { viewModel.bgmLoadingError = nil }
+                )
+            }
+
+            // Sheet card - mounted from the first frame; its content switches
+            sheetCard(colors: colors, theme: theme, verticalSpaceConstrained: verticalSpaceConstrained)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // Bottom controls
+            controlsView(verticalSpaceConstrained: verticalSpaceConstrained)
+        }
+        .padding(.top, verticalSpaceConstrained ? 8 : 20)
+        .padding(.horizontal, GameplaySheetMetrics.horizontalMargin)
+    }
+
+    /// Height the sheet viewport needs at scroll offset zero for the first
+    /// staff's bottom line to remain visible. Engraved coordinates already
+    /// include any normalization inset; the legacy fallback uses its staff
+    /// formula. One extra point covers the stroked line edge.
+    private var minimumFirstRowStaffViewportHeight: CGFloat {
+        if let row = viewModel?.cachedEngravedNotation?.row(at: 0),
+           let staffBottom = row.staffLineYs.max() {
+            return staffBottom + 1
+        }
+        return GameplayLayout.StaffLinePosition.line1.absoluteY(for: 0) + 1
+    }
+
     /// The outlined sheet card: the bare sheet content inset by the card
     /// padding (plus the outline, since `strokeBorder` takes no layout width)
     /// and clipped to the card shape.
@@ -233,6 +260,7 @@ struct GameplayView: View {
                 GameplayLoadingCard()
             }
         }
+        .frame(minHeight: minimumFirstRowStaffViewportHeight)
         .padding(
             .top,
             (verticalSpaceConstrained ? 4 : GameplaySheetMetrics.cardTopPadding)

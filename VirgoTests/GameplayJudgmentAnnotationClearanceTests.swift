@@ -136,7 +136,8 @@ struct GameplayJudgmentAnnotationClearanceTests {
                 pillSize: pillSize,
                 fallbackStaffTop: engraving.row(at: rowIndex)?.staffLineYs.last ?? 0,
                 contentHeight: engraving.contentHeight,
-                rowInkRects: rowInkRects
+                rowInkRects: rowInkRects,
+                visibleVerticalRange: nil
             )
         )
         return CGRect(x: leading, y: top, width: pillSize.width, height: pillSize.height)
