@@ -147,7 +147,7 @@ nonisolated static func speedReadout(speed: Double, baseBPM: Double) -> String
   - The readout says "100%" exactly when gameplay treats the run as full speed (best-score eligibility, BGM rate). Scoring does not change.
   - Speeds such as 0.996 are not quantized to the slider grid on load or `setSpeed`, so they can be saved. They show the tempo actually played: "99.6% · 139 BPM", while the ring keeps the chart's 140.
   - Two decimals are always enough. Any speed that is not full speed differs from 1 by at least 0.0001, which is 0.01 percentage points.
-- The percent and the BPM go through `roundedBPMText` (the two-decimal case uses a POSIX `%.2f`), so NaN, infinity and out-of-range values never trap. `formattedSpeed`'s `Int(...)` would trap, so it is not used here.
+- The percent and the BPM go through `roundedBPMText` (the two-decimal case uses a POSIX `%.2f`), so NaN, infinity and out-of-range values never trap. A direct `Int(...)` would trap, so it is not used here; `formattedSpeed` was deleted with its test and its near-step rounding case moved into the `speedReadout` tests.
 - `formattedEffectiveBPM` is deleted. Only a test called it, and its `Int(...)` traps on non-finite input.
 - `speedPresets` is renamed to `speedTickMarks` (same values: 0.50, 0.75, 1.00, 1.25), because there are no presets any more.
 
@@ -170,7 +170,7 @@ The layout ladder from HPA-1018 stays (regular, stacked, compact single row, com
 - **Readout:**
   - Shows `speedReadout(speed:baseBPM: track.bpm)`.
   - Accessibility label "Speed", value = readout text, identifier `gameplaySpeedValue` (kept).
-  - In the single-row layouts the slider sits right after the readout. There the readout reserves the width of the hidden template `"99.99% · 888 BPM"` (leading aligned, same font), the widest readout the formatter can produce for a 3-digit effective BPM, so the slider never moves under the pointer while the readout grows from "100%" to "75% · 105 BPM". The cost is a gap after "100%" at full speed, which the board does not show.
+  - In the single-row layouts the slider sits right after the readout. There the readout reserves the width of the hidden template `"100.00% · 888 BPM"` (leading aligned, same font), the widest 3-digit-BPM readout, including off-grid speeds just above 100% (e.g. `100.11% · 140 BPM`, which is wider than `99.99%`), so the slider never moves under the pointer while the readout grows from "100%" to "75% · 105 BPM". The cost is a gap after "100%" at full speed, which the board does not show.
   - The stacked bar has no reserve, because its slider is on its own row.
   - `ponytail:` a 4-digit effective BPM overflows the reserve. Widen the template if such charts appear.
 - **Slider:**

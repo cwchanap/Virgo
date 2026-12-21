@@ -345,7 +345,7 @@ struct ToyboxTypeAccessibilityTests {
             "150% transport rendered \(fastAccessibility.width)pt wide at accessibility3"
         )
         try assertSpeedReadoutGrowth(
-            standardHeight: accessibility.height,
+            baselineHeight: accessibility.height,
             fastHeight: fastAccessibility.height
         )
     }
@@ -410,7 +410,7 @@ private func gameplayTransportRenderedSize(
 /// slider value change (same character count), so the bar height delta is the
 /// readout row's growth. A line-limited readout would grow ~0 and fail.
 @MainActor
-private func assertSpeedReadoutGrowth(standardHeight: Int, fastHeight: Int) throws {
+private func assertSpeedReadoutGrowth(baselineHeight: Int, fastHeight: Int) throws {
     // Text column = 334pt stacked bar minus stackedBar's 2×6pt horizontal
     // padding, the readout's gauge symbol and its 8pt HStack spacing.
     let fastBPM = Int((DrumTrack.sampleData.first!.bpm * 1.5).rounded())
@@ -425,7 +425,7 @@ private func assertSpeedReadoutGrowth(standardHeight: Int, fastHeight: Int) thro
         wrappedHeight > singleLineHeight + 1,
         "150% readout must wrap at \(textColumnWidth)pt: \(singleLineHeight) vs \(wrappedHeight)"
     )
-    let growth = CGFloat(fastHeight - standardHeight)
+    let growth = CGFloat(fastHeight - baselineHeight)
     #expect(
         growth >= wrappedHeight - singleLineHeight - 1,
         "150% bar grew \(growth)pt; wrapped readout needs \(wrappedHeight - singleLineHeight)pt"

@@ -105,6 +105,13 @@ struct GameplayControlsViewTests {
         try assertSpeedReadout(speed: 0.75, expectedValue: "75% · \(slowedBPM) BPM")
     }
 
+    @Test("Speed readout shows two decimals for off-grid speeds just above 100%")
+    func speedReadoutAboveFullSpeed() throws {
+        let baseBPM = DrumTrack.sampleData.first!.bpm
+        let fastBPM = Int((baseBPM * 1.0011).rounded())
+        try assertSpeedReadout(speed: 1.0011, expectedValue: "100.11% · \(fastBPM) BPM")
+    }
+
     // MARK: - Slider
 
     @Test("speed slider speaks percent, not the raw multiplier")
@@ -138,11 +145,13 @@ struct GameplayControlsViewTests {
             return slider.minX - result.windowFrame.minX
         }
         let fullSpeed = try sliderLeadingInset(atSpeed: 1.0)
-        let slowed = try sliderLeadingInset(atSpeed: 0.75)
-        #expect(
-            abs(fullSpeed - slowed) <= 0.5,
-            "slider moved from \(fullSpeed) to \(slowed) when the readout changed"
-        )
+        for (speed, expected) in [(0.75, "slowed"), (1.0011, "above 100%")] {
+            let inset = try sliderLeadingInset(atSpeed: speed)
+            #expect(
+                abs(fullSpeed - inset) <= 0.5,
+                "slider moved from \(fullSpeed) to \(inset) at \(expected) readout"
+            )
+        }
     }
 
     // MARK: - Click button

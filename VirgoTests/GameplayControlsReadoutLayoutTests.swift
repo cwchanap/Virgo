@@ -83,7 +83,8 @@ struct GameplayControlsReadoutLayoutTests {
         let baseBPM = DrumTrack.sampleData.first!.bpm
         let viewport = CGSize(width: 1_280, height: 832)
         let slowed = "75% · \(Int((baseBPM * 0.75).rounded())) BPM"
-        for (speed, expected) in [(1.0, "100%"), (0.75, slowed)] {
+        let aboveFull = "100.11% · \(Int((baseBPM * 1.0011).rounded())) BPM"
+        for (speed, expected) in [(1.0, "100%"), (0.75, slowed), (1.0011, aboveFull)] {
             let view = makeControls(speed: speed)
                 .padding(.horizontal, GameplaySheetMetrics.horizontalMargin)
             let result = hostedAccessibilityFramesAndWindow(of: view, viewport: viewport)
