@@ -62,6 +62,7 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
   - The glyph is at `dockIconSize` in `theme.textOnCandy`.
   - It is centred on a `dockIconTileSize` square with `chipRadius` corners, filled with `destination.toyboxCandy.color`.
   - The tile is used by both rows.
+- [ ] `ToyboxDock.iconRow`: keep the tile's default 9pt vertical breathing room `(dockButtonHeight − dockIconTileSize) / 2` inside the 52pt min frame so the selection pill stays visible when Dynamic Type scales the tile; default metrics stay 64 × 52 / 284pt row.
 - [ ] Add `#if os(macOS) .help(destination.title) #endif` on each dock button.
 - [ ] `ToyboxAppShellTests`:
   - Update the metrics test. The 320pt icon-row fit must still pass.
@@ -294,7 +295,7 @@ Difficulty pads, pale song tints, the tinted-card outline and confetti are not m
    - In Dark they carry the lighter `#A99FCF` outline, visibly brighter than the plain card's `#7D72A3` outline next to them.
    - Level, drum and destination swatch rows match the spec tables.
 4. Open `display-light.png` and `display-dark.png`. The confetti tile shows six outlined candy shapes, unclipped, with strokes of even width.
-5. Open `controls-light.png` and `controls-dark.png`. The ticked slider matches the gameplay board's slider: grey ticks taller than the track, and the active tick showing only as ink tips above and below the knob.
+5. Open `controls-light.png` and `controls-dark.png`. The ticked slider matches the gameplay board's slider: grey ticks taller than the track; the active tick shows an ink tip above the knob and below the knob only where the knob's 2pt hard shadow (the mockup's own `box-shadow: 2px 2px 0`) does not cover it.
 
 ## Handoff
 

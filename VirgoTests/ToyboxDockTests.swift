@@ -103,6 +103,85 @@ struct ToyboxDockTests {
         return CGPoint(x: centreX, y: windowFrame.maxY - buttonFrame.midY)
     }
 
+    /// Bounding box of pixels matching a candy tile fill within ±2 per
+    /// channel; antialiased edges fall outside and are ignored.
+    private struct TileBounds {
+        let minX: Int
+        let maxX: Int
+        let minY: Int
+        let maxY: Int
+    }
+
+    private static func tileBounds(
+        of candy: ToyboxCandy,
+        in bitmap: RasterBitmap
+    ) -> TileBounds? {
+        let expected = rasterPixel(hex: candy.hex)
+        var bounds: TileBounds?
+        for y in 0..<bitmap.height {
+            for x in 0..<bitmap.width {
+                let pixel = bitmap.pixel(at: y * bitmap.width + x)
+                guard pixel.alpha > 200,
+                      abs(Int(pixel.red) - Int(expected.red)) <= 2,
+                      abs(Int(pixel.green) - Int(expected.green)) <= 2,
+                      abs(Int(pixel.blue) - Int(expected.blue)) <= 2 else { continue }
+                if let existing = bounds {
+                    bounds = TileBounds(
+                        minX: min(existing.minX, x), maxX: max(existing.maxX, x),
+                        minY: min(existing.minY, y), maxY: max(existing.maxY, y)
+                    )
+                } else {
+                    bounds = TileBounds(minX: x, maxX: x, minY: y, maxY: y)
+                }
+            }
+        }
+        return bounds
+    }
+
+    @MainActor
+    @Test("hosted dock: selection pill margins stay visible around scaled tiles at accessibility3")
+    func hostedDockSelectedPillStaysVisibleAtAccessibilitySize() throws {
+        let size = CGSize(width: 320, height: 200)
+        let destinations: [(AppDestination, ToyboxCandy)] = [
+            (.songs, .tomato), (.metronome, .sky)
+        ]
+        for (scheme, schemeLabel, hex) in [
+            (ColorScheme.light, "light", ToyboxThemeHex.light),
+            (ColorScheme.dark, "dark", ToyboxThemeHex.dark)
+        ] {
+            for selection in [AppDestination.songs, AppDestination.metronome] {
+                let dock = ToyboxDock(selection: selection, onSelect: { _ in })
+                    .environment(\.dynamicTypeSize, .accessibility3)
+                let bitmap = try rasterizeHostedView(dock, size: size, colorScheme: scheme)
+                let dockContext = "\(schemeLabel) \(selection.title) selected"
+                for (destination, candy) in destinations {
+                    let context = "\(dockContext) \(destination.title) tile"
+                    let bounds = try #require(
+                        Self.tileBounds(of: candy, in: bitmap),
+                        "\(context): tile not found in raster"
+                    )
+                    let isSelected = destination == selection
+                    let expectedHex = isSelected ? hex.selectedFill : hex.card
+                    let expected = rasterPixel(hex: expectedHex)
+                    let hexLabel = String(expectedHex, radix: 16)
+                    let x = (bounds.minX + bounds.maxX) / 2
+                    for (margin, y) in [("above", bounds.minY - 4), ("below", bounds.maxY + 4)] {
+                        let pixel = bitmap.pixel(at: y * bitmap.width + x)
+                        let message: Comment =
+                            "\(context): \(margin) margin pixel \(pixel) at (\(x), \(y)) is not #\(hexLabel)"
+                        #expect(
+                            abs(Int(pixel.red) - Int(expected.red)) <= 6
+                                && abs(Int(pixel.green) - Int(expected.green)) <= 6
+                                && abs(Int(pixel.blue) - Int(expected.blue)) <= 6
+                                && pixel.alpha > 200,
+                            message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     @MainActor
     @Test("hosted dock: every button exposes its title as accessibility help in both rows")
     func hostedDockButtonsExposeTitleAsHelp() throws {

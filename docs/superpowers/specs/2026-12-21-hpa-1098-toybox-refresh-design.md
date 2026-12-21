@@ -95,6 +95,7 @@ Roles that change between modes go into `ToyboxThemeHex` / `ToyboxTheme`, so uni
 - Labelled row padding goes from 20 / 20 to **9 leading, 18 trailing**, as on the board (`padding:0 18px 0 9px`). This replaces `dockLabelHorizontalPadding` with `dockLabelLeadingPadding` and `dockLabelTrailingPadding`.
 - Add `dockIconTileSize = 34`. The tile radius reuses `chipRadius` (11).
 - The icon-only row keeps `dockIconButtonWidth = 64`. The 34pt tile fits, so the 320pt fit check still holds.
+- The icon-only row keeps the tile's default 9pt vertical breathing room, `(dockButtonHeight − dockIconTileSize) / 2`, inside the 52pt min frame so the selection pill remains visible when the tile scales with Dynamic Type. Default metrics stay 64 × 52 / 284pt row.
 - Both rows add `.help(destination.title)` under `#if os(macOS)`.
 - The glyph stays `AppDestination.systemImage`. The board's custom SVGs are only references for the shape. SF Symbols are already the app's icon source.
 
@@ -189,7 +190,7 @@ The layout ladder from HPA-1018 stays (regular, stacked, compact single row, com
 
 - New `ticks: [Double] = []` init parameter.
 - Each tick is a 3 × 34pt capsule (y 5–39 of the 44pt control) centred vertically, drawn **behind** the track at `knobCenterX` for that value. The knob's travel maths places it, so a tick lines up exactly with the knob at that value.
-  - The 30pt knob (y 7–37) covers the active tick except for 2pt tips above and below it. That matches the board: ticks `top:5px; height:34px`, knob `top:7px; height:30px`.
+  - The 30pt knob (y 7–37) covers the active tick except for 2pt tips above and below it. That matches the board: ticks `top:5px; height:34px`, knob `top:7px; height:30px`. Tick geometry is unchanged; the knob's 2pt hard shadow covers the lower 2pt tip, as on the board.
 - Two pure helpers on `ToyboxSliderMath`, unit-tested directly:
   - `visibleTicks(_:in:)` keeps only finite ticks inside `range`.
   - `isActiveTick(_:value:in:step:)` is true when `value` lies in the closed interval `(tick − half)...(tick + half)`, where `half` is half of the finite `step > 0`, else half of a tenth of the range. An interval test is used because `abs(0.775 − 0.75)` is `0.025000000000000022` in Double, so an `abs(…) ≤ 0.025` check would reject the boundary.
