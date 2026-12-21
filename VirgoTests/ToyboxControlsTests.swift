@@ -281,7 +281,7 @@ struct ToyboxControlsTests {
             let fraction = ToyboxSliderMath.normalized(tick, in: range)
             return Int((ToyboxMetrics.knobRadius + CGFloat(fraction) * travel).rounded())
         }
-        func canvas() -> some View {
+        func canvas(scheme: ColorScheme) -> some View {
             ToyboxSlider(
                 value: .constant(1.0),
                 range: range,
@@ -290,19 +290,29 @@ struct ToyboxControlsTests {
                 label: "Ticked slider"
             )
             .frame(width: size.width, height: size.height)
+            .toyboxSurface()
+            .environment(\.colorScheme, scheme)
         }
 
         let modes: [(ColorScheme, ToyboxThemeHex)] = [(.light, .light), (.dark, .dark)]
         for (scheme, hex) in modes {
-            let bitmap = try rasterizeHostedView(canvas(), size: size, colorScheme: scheme)
-            // Row 6 is inside the tick tip (5–7pt), above the knob top (7pt) and track (13pt).
-            #expect(
-                Self.rowHasTickColour(bitmap, row: 6, tickColumn: tickColumn(1.0), hex: hex.ink),
-                "\(scheme) active tick must paint ink near column \(tickColumn(1.0))"
+            // Scale-1 ImageRenderer: the hosted 2× snapshot downscales the 3pt tick
+            // with ringing beyond the ±2 per-channel tolerance at its centre column.
+            let bitmap = try rasterizeView(canvas(scheme: scheme), size: size)
+            // Row 6 is inside the tick tip (5–7pt), above the knob top (7pt) and
+            // track (13pt); the capsule fully covers the exact knob-centre column
+            // there, so the expected pixel is the role colour.
+            let activeColumn = tickColumn(1.0)
+            Self.assertPixel(
+                visualPixel(bitmap, x: activeColumn, y: 6),
+                hex: hex.ink,
+                label: "\(scheme) active tick at centre column \(activeColumn)"
             )
-            #expect(
-                Self.rowHasTickColour(bitmap, row: 6, tickColumn: tickColumn(0.5), hex: hex.tick),
-                "\(scheme) inactive tick must paint tick colour near column \(tickColumn(0.5))"
+            let inactiveColumn = tickColumn(0.5)
+            Self.assertPixel(
+                visualPixel(bitmap, x: inactiveColumn, y: 6),
+                hex: hex.tick,
+                label: "\(scheme) inactive tick at centre column \(inactiveColumn)"
             )
         }
     }
@@ -342,28 +352,16 @@ struct ToyboxControlsTests {
         #expect(differingPixelFraction(on, disabled) > 0.005, "disabled toggle render must differ from on")
     }
 
-    /// True when a pixel within ±2 columns of the tick's centre column on `row`
-    /// unpremultiplies to `hex` within ±2 per channel. Hosted rasters can snap a
-    /// 3pt capsule half a point and downscale on Retina displays, which lightens
-    /// the exact centre column.
-    private static func rowHasTickColour(
-        _ bitmap: RasterBitmap,
-        row: Int,
-        tickColumn: Int,
-        hex: UInt32
-    ) -> Bool {
+    /// Asserts a pixel matches `hex` within ±2 per channel.
+    private static func assertPixel(_ pixel: RasterPixel, hex: UInt32, label: String) {
         let expected = rasterPixel(hex: hex)
-        return ((tickColumn - 2)...(tickColumn + 2)).contains { column in
-            let pixel = visualPixel(bitmap, x: column, y: row)
-            guard pixel.alpha > 0 else { return false }
-            let scale = 255.0 / Double(pixel.alpha)
-            func channel(_ value: UInt8) -> Int {
-                Int(min(255, (Double(value) * scale).rounded()))
-            }
-            return abs(channel(pixel.red) - Int(expected.red)) <= 2
-                && abs(channel(pixel.green) - Int(expected.green)) <= 2
-                && abs(channel(pixel.blue) - Int(expected.blue)) <= 2
-        }
+        let redDelta = abs(Int(pixel.red) - Int(expected.red))
+        let greenDelta = abs(Int(pixel.green) - Int(expected.green))
+        let blueDelta = abs(Int(pixel.blue) - Int(expected.blue))
+        #expect(
+            redDelta <= 2 && greenDelta <= 2 && blueDelta <= 2,
+            "\(label): got rgb(\(pixel.red), \(pixel.green), \(pixel.blue)), expected #\(String(hex, radix: 16))"
+        )
     }
 
     /// Grape progress fill (#B79CFF) with rasterization tolerance.
