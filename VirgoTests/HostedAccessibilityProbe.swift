@@ -428,6 +428,8 @@ struct HostedAccessibilityNodeInfo {
     let value: String?
     /// `isAccessibilitySelected` — the macOS readback of the `.isSelected` trait.
     let isSelected: Bool?
+    /// `accessibilityHelp` — the macOS readback of `.help` / AXHelp.
+    let help: String?
 }
 
 /// Mounts the content and finds the first element labeled `targetLabel`,
@@ -492,7 +494,8 @@ private func labeledNodeInfo(
                 // on macOS rather than through `accessibilityValue`.
                 value: performAXValueString(object)
                     ?? performAXString(object, NSSelectorFromString("accessibilityValueDescription")),
-                isSelected: performAXBool(object, NSSelectorFromString("isAccessibilitySelected"))
+                isSelected: performAXBool(object, NSSelectorFromString("isAccessibilitySelected")),
+                help: performAXString(object, NSSelectorFromString("accessibilityHelp"))
             )
         }
         var children = performAXList(object, NSSelectorFromString("accessibilityChildren")) ?? []
@@ -517,6 +520,8 @@ struct HostedAccessibilityElementFrameInfo {
     let frame: CGRect
     /// `isAccessibilityEnabled` — the macOS readback of the `.disabled` state.
     let isEnabled: Bool?
+    /// `accessibilityHelp` — the macOS readback of `.help` / AXHelp.
+    let help: String?
     /// Non-empty identifiers of accessibility ancestors, outermost first.
     let ancestorIdentifiers: [String]
 }
@@ -557,6 +562,7 @@ private func walkElementFrames(roots: [Any]) -> [HostedAccessibilityElementFrame
                     label: label,
                     frame: frame,
                     isEnabled: performAXBool(object, NSSelectorFromString("isAccessibilityEnabled")),
+                    help: performAXString(object, NSSelectorFromString("accessibilityHelp")),
                     ancestorIdentifiers: entry.ancestorIdentifiers
                 )
             )
