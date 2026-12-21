@@ -27,8 +27,8 @@ struct ToyboxFeedbackGallerySection: View {
         feedbackCard("Chips & status") {
             HStack(spacing: 12) {
                 ToyboxChip("140 BPM")
-                ToyboxChip("Medium 50", systemImage: "metronome", style: .candy(.grape))
-                ToyboxChip("105 BPM at 75%", style: .card)
+                ToyboxChip("Medium 50", systemImage: "metronome", style: .candy(Difficulty.medium.toyboxCandy))
+                ToyboxChip(PracticeSettingsService.speedReadout(speed: 0.75, baseBPM: 140), style: .card)
                 ToyboxStatusLabel("Downloaded", systemImage: "checkmark.circle.fill")
             }
         }
