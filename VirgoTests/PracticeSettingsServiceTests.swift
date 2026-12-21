@@ -251,14 +251,14 @@ struct PracticeSettingsServiceTests {
         #expect(PracticeSettingsService.speedIncrement == 0.05)
     }
 
-    @Test("Speed presets contain expected values")
-    func testSpeedPresets() {
-        let presets = PracticeSettingsService.speedPresets
-        #expect(presets.count == 4)
-        #expect(presets.contains(0.50))
-        #expect(presets.contains(0.75))
-        #expect(presets.contains(1.00))
-        #expect(presets.contains(1.25))
+    @Test("Speed tick marks contain expected values")
+    func testSpeedTickMarks() {
+        let tickMarks = PracticeSettingsService.speedTickMarks
+        #expect(tickMarks.count == 4)
+        #expect(tickMarks.contains(0.50))
+        #expect(tickMarks.contains(0.75))
+        #expect(tickMarks.contains(1.00))
+        #expect(tickMarks.contains(1.25))
     }
 
     // MARK: - Persistence Tests

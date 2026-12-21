@@ -180,7 +180,7 @@ struct ComponentRefactoringTests {
                 size: CGSize(width: 1280, height: 140)
             )
             let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
-            for string in ["SPEED", "50", "75", "100", "125", "25", "150", "Click off", "0:45", "3:00"] {
+            for string in ["100%", "0:45", "3:00"] {
                 #expect(texts.contains(string), "Expected controls texts to include '\(string)', got \(texts)")
             }
             let frames = hostedAccessibilityFramesAndWindow(
@@ -195,9 +195,8 @@ struct ComponentRefactoringTests {
             }
             let labels = frames.map(\.label)
             for label in [
-                "Restart", "Play", "Skip to end", "Speed presets",
-                "Speed 50 percent", "Speed 75 percent", "Speed 100 percent", "Speed 125 percent",
-                "Fine speed, 25 to 150 percent", "Click off"
+                "Restart", "Play", "Skip to end",
+                "Speed", "Speed, 25 to 150 percent", "Metronome click"
             ] {
                 #expect(labels.contains(label), "Expected controls labels to include '\(label)', got \(labels)")
             }
@@ -239,7 +238,8 @@ struct ComponentRefactoringTests {
             )
             let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
             #expect(texts.contains("3:00"), "Expected total time 3:00, got \(texts)")
-            #expect(texts.contains("50%"), "Expected speed value 50%, got \(texts)")
+            let expectedReadout = "50% · \(Int((track.bpm * 0.5).rounded())) BPM"
+            #expect(texts.contains(expectedReadout), "Expected speed readout \(expectedReadout), got \(texts)")
             #endif
         }
     }
