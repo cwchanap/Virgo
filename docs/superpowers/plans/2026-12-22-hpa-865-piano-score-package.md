@@ -1,13 +1,13 @@
 # HPA-865 — Piano score package: implementation plan
 
-2026-12-22 · [Linear HPA-865](https://linear.app/cwchanap/issue/HPA-865/piano-read-musescore-and-musicxml-scores-and-draw-the-sheet) · [Design spec](../specs/2026-12-22-hpa-865-piano-score-package-design.md) · Base main `18ca37b`
+2026-12-22 · [Linear HPA-865](https://linear.app/cwchanap/issue/HPA-865/piano-read-musescore-and-musicxml-scores-and-draw-the-sheet) · [Design spec](../specs/2026-12-22-hpa-865-piano-score-package-design.md) · Base main `8c76388`
 
 One implementation PR. The spec owns the decisions. This plan owns the order and the checks. It needs a Mac with Xcode 26.1.1 or the same Swift version as CI.
 
 Hard constraints for every step:
 
 - Only `Packages/PianoScore` may import the library.
-- No edits to `Packages/DrumNotation`, `VirgoTests/Goldens`, SwiftData models, gameplay or Songs.
+- No edits to `Packages/DrumNotation`, `VirgoTests/Goldens`, SwiftData models or Songs. The only gameplay edit is the version-check cleanup in Step 2.
 - Only files the ticket marks as free to share may be committed: `morning-study`, `Reunion` and `open-goldberg-variations`. Do not copy the library's own test files, which are GPL.
 - Run tests serially, and never run two `xcodebuild` jobs against one derived-data path.
 
@@ -25,6 +25,7 @@ Hard constraints for every step:
 
 - [ ] Create `Packages/PianoScore` with the library pinned to the exact version, and add it to the app target.
 - [ ] Raise the macOS minimum to 15 in the Xcode project, and update `CLAUDE.md` and `README.md`. The iPad minimum and `DrumNotation` stay as they are.
+- [ ] Remove the macOS 15 version checks this makes pointless, in the drum sheet view and in two gameplay layout test files. Keep the iOS 18 part of those checks, because the iPad minimum is still 17.5.
 - [ ] Commit the updated `Package.resolved`.
 - [ ] Add the package's tests and coverage to CI beside the `DrumNotation` ones, and its test folder to the coverage ignore list.
 
