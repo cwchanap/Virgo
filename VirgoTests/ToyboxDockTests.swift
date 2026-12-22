@@ -206,6 +206,39 @@ struct ToyboxDockTests {
 
 #if canImport(UIKit)
     @MainActor
+    @Test("wide labelled dock keeps the selection pill margin visible at accessibility3")
+    func wideLabelledDockSelectionPillMarginVisibleAtAccessibility3() throws {
+        let viewportWidth: CGFloat = 1194
+        let dock = ToyboxDock(selection: .songs, onSelect: { _ in })
+            .frame(width: viewportWidth)
+            .environment(\.colorScheme, .light)
+            .environment(\.dynamicTypeSize, .accessibility3)
+        let renderer = ImageRenderer(content: dock)
+        renderer.scale = 1
+        let image = try #require(renderer.cgImage, "wide dock raster probe must render")
+        let raster = try dockRaster(from: image)
+        #expect(raster.width == Int(viewportWidth), "wide probe width changed: \(raster.width)")
+        let songsBounds = try #require(
+            dockTileBounds(of: .tomato, in: raster),
+            "songs tile missing from wide raster"
+        )
+        #expect(
+            CGFloat(songsBounds.minX) < viewportWidth / 3,
+            "wide probe must use the labelled row; centred icon row starts at x \(songsBounds.minX)"
+        )
+        try assertDockTilePillMargin(
+            DockTileProbe(
+                candy: .tomato,
+                destination: .songs,
+                selection: .songs,
+                schemeLabel: "light wide",
+                hex: .light
+            ),
+            raster: raster
+        )
+    }
+
+    @MainActor
     @Test("dock tiles stay inside a 320pt proposal at accessibility5")
     func dockTilesStayInsideNarrowViewportAtAccessibility5() throws {
         let viewportWidth: CGFloat = 320
