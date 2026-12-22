@@ -107,7 +107,7 @@ The ticket assumes the library draws on macOS 14. It does not. Two ways to deal 
 | **Raise Virgo to macOS 15 (chosen)** | No version checks in any of the four piano tickets | Virgo stops running on macOS 14 |
 | Keep macOS 14 | Drum features still run on macOS 14 | Every piano screen needs a version check and a "needs macOS 15" state |
 
-There are no real users yet, so the first option is cheaper. The iPad minimum stays at 17.5. Only the platform settings, `PianoScore`'s manifest and this section change if the choice is reversed.
+Confirmed by the project owner on 2026-12-22. There are no real users yet, so this is the cheaper option. The iPad minimum stays at 17.5.
 
 ## If the trial fails
 
