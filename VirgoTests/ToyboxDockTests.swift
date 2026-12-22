@@ -203,4 +203,54 @@ struct ToyboxDockTests {
         }
     }
 #endif
+
+#if canImport(UIKit)
+    @MainActor
+    @Test("dock tiles stay inside a 320pt proposal at accessibility5")
+    func dockTilesStayInsideNarrowViewportAtAccessibility5() throws {
+        let viewportWidth: CGFloat = 320
+        let canvasWidth: CGFloat = 400
+        let leadingMargin = (canvasWidth - viewportWidth) / 2
+
+        func renderedRaster(for dynamicTypeSize: DynamicTypeSize) throws -> DockRaster {
+            let dock = ToyboxDock(selection: .songs, onSelect: { _ in })
+                .frame(width: viewportWidth)
+                .frame(width: canvasWidth)
+                .environment(\.dynamicTypeSize, dynamicTypeSize)
+            let renderer = ImageRenderer(content: dock)
+            renderer.scale = 1
+            let image = try #require(renderer.cgImage, "dock narrow-width probe must render")
+            return try dockRaster(from: image)
+        }
+
+        func songsTileWidth(in raster: DockRaster) throws -> Int {
+            let bounds = try #require(dockTileBounds(of: .tomato, in: raster))
+            return bounds.maxX - bounds.minX + 1
+        }
+
+        let accessibility3Width = try songsTileWidth(in: renderedRaster(for: .accessibility3))
+        let accessibility4Width = try songsTileWidth(in: renderedRaster(for: .accessibility4))
+        let raster = try renderedRaster(for: .accessibility5)
+        let accessibility5Width = try songsTileWidth(in: raster)
+        #expect(
+            accessibility4Width > accessibility3Width && accessibility5Width > accessibility4Width,
+            "accessibility widths must grow: \(accessibility3Width)/\(accessibility4Width)/\(accessibility5Width)px"
+        )
+        #expect(raster.width == Int(canvasWidth), "probe canvas width changed: \(raster.width)")
+        for destination in AppDestination.allCases {
+            let bounds = try #require(
+                dockTileBounds(of: destination.toyboxCandy, in: raster),
+                "\(destination.title) tile missing from narrow-width raster"
+            )
+            #expect(
+                CGFloat(bounds.minX) - ToyboxMetrics.dockPadding >= leadingMargin,
+                "\(destination.title) tile/card starts at x \(bounds.minX), outside the 320pt viewport"
+            )
+            #expect(
+                CGFloat(bounds.maxX) + ToyboxMetrics.dockPadding < leadingMargin + viewportWidth,
+                "\(destination.title) tile/card ends at x \(bounds.maxX), outside the 320pt viewport"
+            )
+        }
+    }
+#endif
 }
