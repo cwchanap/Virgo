@@ -272,8 +272,16 @@ extension ToyboxAppShellTests {
             colorScheme: .light
         )
 
-        let vermillionPixels = bitmap.count { pixel in
-            pixel.alpha > 200 && pixel.red > 150 && pixel.green < 100 && pixel.blue < 90
+        // The bottom dock contains a tomato Songs tile whose antialiased edges can
+        // satisfy this loose red predicate; scan only the destination content above it.
+        let contentPixelCount = (bitmap.height - 100) * bitmap.width
+        let vermillionPixels = (0..<contentPixelCount).reduce(0) { total, index in
+            let pixel = bitmap.pixel(at: index)
+            let isVermillion = pixel.alpha > 200
+                && pixel.red > 150
+                && pixel.green < 100
+                && pixel.blue < 90
+            return total + (isVermillion ? 1 : 0)
         }
         #expect(
             vermillionPixels > 20,

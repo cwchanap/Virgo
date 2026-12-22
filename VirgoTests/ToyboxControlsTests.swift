@@ -63,10 +63,13 @@ struct ToyboxControlsTests {
         #expect(ToyboxSliderMath.normalized(5, in: 5.0...5.0) == 0)
     }
 
-    @Test("visibleTicks drops NaN, infinities and out-of-range ticks")
-    func visibleTicksFiltersNonFiniteAndOutOfRange() {
+    @Test("visibleTicks drops NaN, infinities, out-of-range and duplicate ticks")
+    func visibleTicksFiltersNonFiniteOutOfRangeAndDuplicates() {
         let range = 0.25...1.5
-        let ticks = [0.5, Double.nan, 0.75, Double.infinity, -Double.infinity, 0.2, 1.0, 1.5, 1.6, 1.25]
+        let ticks = [
+            0.5, Double.nan, 0.75, Double.infinity, -Double.infinity,
+            0.2, 1.0, 0.75, 1.5, 1.6, 1.25, 1.0
+        ]
         #expect(ToyboxSliderMath.visibleTicks(ticks, in: range) == [0.5, 0.75, 1.0, 1.5, 1.25])
     }
 
@@ -92,6 +95,20 @@ struct ToyboxControlsTests {
         #expect(ToyboxSliderMath.isActiveTick(0.5, value: 0.52, in: range, step: 0.0))
         #expect(ToyboxSliderMath.isActiveTick(0.5, value: 0.52, in: range, step: .nan))
         #expect(ToyboxSliderMath.isActiveTick(0.5, value: 0.52, in: range, step: .infinity))
+    }
+
+    @Test("isActiveTick rejects non-finite inputs and overflowed fallback widths")
+    func activeTickRejectsNonFiniteInputsAndOverflowedFallback() {
+        let range = 0.0...1.0
+        #expect(!ToyboxSliderMath.isActiveTick(.nan, value: 0.5, in: range, step: 0.1))
+        #expect(!ToyboxSliderMath.isActiveTick(.infinity, value: 0.5, in: range, step: 0.1))
+        #expect(!ToyboxSliderMath.isActiveTick(0.5, value: .nan, in: range, step: 0.1))
+        #expect(!ToyboxSliderMath.isActiveTick(0.5, value: .infinity, in: range, step: 0.1))
+
+        // The implicit tenth-of-range width overflows on this huge finite span;
+        // without the finite-width guard every finite value would read as active.
+        let hugeRange = (-Double.greatestFiniteMagnitude)...Double.greatestFiniteMagnitude
+        #expect(!ToyboxSliderMath.isActiveTick(0, value: 0, in: hugeRange, step: nil))
     }
 
     @Test("value(forFraction:) maps fractions through the range and step")
