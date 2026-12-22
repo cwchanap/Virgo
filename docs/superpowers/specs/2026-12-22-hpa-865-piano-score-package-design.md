@@ -35,6 +35,9 @@ The candidate is `swift-sheet-music` 4.55.0 (MIT). Its source was read for this 
 | Under an 8va line, the stored pitch is the written one, not the sounding one. | `PianoScore` applies the octave shift. `Reunion` has an 8va line, so its test scores cover this. |
 | Its repeat logic also follows D.C. and D.S. jumps, and its clock stretches time at fermatas and breath marks. | `PianoScore` neutralises these on a copy of the score before computing times. |
 | Its audio module pulls in macro tooling. | Use only the loading, core, MIDI timing and drawing modules. |
+| When it reads MusicXML, it keeps repeat signs only on the first part of the file. Endings and gradual tempo changes also sit on the top staff. | Choosing a later piano part must carry these over, or repeats are lost. |
+| It gives a part without instrument information the default MIDI program 0, which is also the number for piano. | Program 0 is not evidence of a piano. |
+| It hides empty staves if the file asks for it, and never numbers a short first bar. | Turn hiding off. Allow a bar without a number. |
 | Its manifest still resolves about 11 packages, used or not. | Accept a slower first resolve in CI. Pin the exact version and commit the resolved file. |
 
 ## Architecture
@@ -67,13 +70,13 @@ score file ─► PianoScore package ─┬─► PlayableScore   notes, bars, b
 | Part | Content |
 |---|---|
 | Notes, in time order | MIDI pitch as it sounds (`UInt8`, as in Virgo's MIDI input), start in seconds (`Double`, as in the metronome schedule), the set of hands it belongs to, whether it is judged, and its bar |
-| Bars, in playing order | Printed bar number, start, length, time signature and beat times |
+| Bars, in playing order | Printed bar number if it has one, start, length, time signature and beat times |
 | Time signature | The package's own value with a beat count and a note value. Virgo's drum enum has only eight cases. |
-| Tempo changes | Tempo and time |
+| Tempo changes, in playing order | Time, speed in quarter notes per minute, and the marking as written (beat unit and number) for display. The first entry is always at time zero, with 120 when the file gives no tempo. When a repeat jumps back, the tempo that applies there is listed again. |
 | Length | The end of the last played bar, not the last note |
 | Staves | Whether the part has two staves. Callers never have to guess this from the notes. |
 
-*One note per key and moment.* When both hands start the same key together, the score holds **one** note that belongs to both hands. The package offers the judged notes for both hands, for the right or for the left, as a plain filter. So a shared key counts once when both hands play and once in each one-hand practice, and no later ticket has to merge notes. "The same moment" is decided in exact score time, before anything is turned into seconds.
+*One note per key and moment.* When both hands start the same key at the same played moment, the score holds **one** note that belongs to both hands. The package offers the judged notes for both hands, for the right or for the left, as a plain filter. So a shared key counts once when both hands play and once in each one-hand practice, and no later ticket has to merge notes. "The same moment" is decided in exact score time, before anything is turned into seconds. Only ordinary notes are merged. A grace note is always its own entry, is never judged, and keeps its own printed ID, even when the other hand plays the same key at that moment.
 
 **Sheet** is an immutable, `Sendable` value, made by a pure layout call for a given width. All positions are in whole-sheet coordinates:
 
@@ -93,19 +96,29 @@ These are the ticket's decisions, and they all live in the playable score builde
 - A tied note counts once, at its start.
 - The same key starting twice at the same moment is one note, whether it comes from two voices or from both hands. It belongs to every hand it is printed for.
 - Repeats are played out with first and second endings, at the tempo written in that bar. Jumps are ignored.
-- Grace notes are listed but not judged. Ornaments and rolled chords count as their written notes at the written time.
-- Beats follow the time signature's lower number, so 3/8 has three beats and 2/2 has two. Any grouping for the metronome is up to HPA-869. A short first bar keeps its real length.
+- Grace notes are listed but not judged. They take no time of their own, so a grace note before a note gets that note's start, and one after it gets that note's end. Ornaments and rolled chords count as their written notes at the written time.
+- Beats follow the time signature's lower number, so 3/8 has three beats and 2/2 has two. Any grouping for the metronome is up to HPA-869.
+- A tempo marking counts in its own beat unit. In 6/8, a dotted quarter at 60 is 90 quarter notes per minute, so the bar lasts two seconds and its six beats are a third of a second apart.
+- A short first bar keeps its real length and has no number. The next bar is number 1.
 
 ### Choosing the part
 
-Use the first part whose instrument is a piano or another keyboard. If no part says so, use the first part that is not drums, because many MusicXML exports carry no instrument information. The fallback is an addition to the ticket. If only drum parts exist, refuse the file.
+The first match wins, in this order:
+
+1. the first part the file identifies as a piano, by its instrument or its name,
+2. the first part identified as another keyboard, such as an organ,
+3. the first part that is not drums, because many MusicXML exports carry no instrument information.
+
+Steps 2 and 3 are an addition to the ticket. If only drum parts exist, refuse the file.
+
+Repeats, endings and tempo belong to the whole score, so they are kept when the other parts are dropped. The selection happens once, on a copy. The playable score and the sheet both come from that same copy, so their IDs match. The library's own "remove part" edit appears to move these marks correctly, and the trial tries it first.
 
 ### Drawing
 
 - The app passes one ink colour as a plain value, and the package knows nothing about Toybox. Unlike the drum sheet, which has a second, lighter colour for staff lines, the piano mockup draws staff lines in ink too. Notes are not coloured by drum, level or hand. The card behind the sheet belongs to the app. Ink is `#17131F` in Light and `#F7F3FF` in Dark, and coloured marks in a file are drawn in ink too.
 - One canvas per system in a lazy stack, so only visible rows are drawn. If the trial shows this is not smooth on the long score, try one cached image per system before giving up on the library.
 - **One dimmed hand** is part of the view, because HPA-869 needs it and a single-colour drawing cannot add it later. The view draws a system in two passes, split halfway between the two staves, and gives the dimmed pass a lower opacity. Nothing is laid over the sheet, so a bar highlight behind it is not affected. A stem or beam that crosses between the staves changes strength at the split, which is acceptable.
-- The title block is left out, bars are numbered, and the file's own line breaks are ignored so that rows fill the window.
+- The title block is left out, regular bars are numbered, and the file's own line breaks are ignored so that rows fill the window. Both staves of a two-staff part are always drawn, also where one hand has nothing to play.
 
 ### Developer preview
 
@@ -141,7 +154,8 @@ These come from reading the library's source only. Each one is checked in the tr
 - **Timing without jumps and holds.** Removing D.C., D.S., fermata and breath stretching on a copy must not change the drawing. The library's score is a plain value, so this should hold.
 - **Notes to drawing.** Every played note needs a frame on the sheet, including notes on the other staff, notes under 8va and repeated bars. This design walks the score itself and uses the library only to order the bars, because its MIDI events do not point back to printed notes.
 - **Recolouring.** The library's "draw one system" call must leave the background transparent, with no black left in Dark, and splitting it in two for a dimmed hand must look right.
-- **Layout options.** It must be possible to hide the title block, number every bar and ignore the file's line breaks.
+- **Repeats in a later part.** Taking the piano out of a file with several parts must keep the repeats, endings and tempo, in the times and in the drawing.
+- **Layout options.** It must be possible to hide the title block, number every regular bar, always draw both staves and ignore the file's line breaks.
 - **Unused modules.** The build must not fail on the macro tooling of the audio module that we do not use.
 
 Other risks:
