@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Virgo is a SwiftUI-based drum notation and metronome application for iPadOS and macOS. The app provides interactive drum track visualization with musical notation, metronome functionality, and gameplay-style views for practicing drum patterns.
 
 - **SwiftUI + SwiftData**: Modern declarative UI with persistent storage
-- **Supported platforms**: macOS 14.0+ and iPadOS via the iOS SDK
+- **Supported platforms**: macOS 15.0+ and iPadOS via the iOS SDK
 - **AVFoundation**: Audio engine for metronome and song preview playback
 - **No iPhone target**: Do not add iPhone destinations, iPhone UI assumptions, or `TARGETED_DEVICE_FAMILY = "1,2"` back to the project. The app target should remain iPad-only for iOS-family builds (`TARGETED_DEVICE_FAMILY = 2`). Xcode build settings may still mention `iphoneos`/`iphonesimulator`; those SDK platform names are also used for iPad builds.
 
@@ -98,7 +98,7 @@ so a fresh checkout still builds and tests green.
 - File: 600 / 1000 lines
 
 ### CI
-GitHub Actions: `.github/workflows/ci.yml` (macOS build + unit tests, plus a guard that rejects iPhone targeting), `ui-tests.yml` (macOS UI tests). If simulator UI tests are added later, use iPad simulator destinations only.
+GitHub Actions: `.github/workflows/ci.yml` (macOS build + unit tests and both local packages' tests, plus a guard that rejects iPhone targeting), `ui-tests.yml` (macOS UI tests). The workflows use Xcode 26.6: `PianoScore`'s library needs Swift 6.3, so local builds need Xcode 26.4 or later. If simulator UI tests are added later, use iPad simulator destinations only.
 
 ## Architecture
 
@@ -204,6 +204,23 @@ Packages/DrumNotation`.
 
 Do not add virtualization to notation rendering on speculation: HPA-584 produced no validated
 interactive performance claim, so virtualization is not established as necessary.
+
+### Piano Scores (`Packages/PianoScore`)
+Reads one piano part from a MuseScore file (`.mscz`/`.mscx`; MusicXML is refused) and draws its sheet. It
+is the **only** code that imports the `swift-sheet-music` library (pinned exact); app code sees the package's
+own types: `PianoScoreDocument` → `PlayableScore` (played notes, bars, beats, tempo, length) and `PianoSheet`
+(frames for systems, staves, bars and notes) drawn by `PianoSheetView`, in one ink colour.
+
+Note rules, all in `PlayableScoreBuilder`: the hand is the staff a note is printed on; a tied note counts once;
+the same key at the same moment is one note for every hand printing it; repeats and endings are played out and
+D.C./D.S. jumps ignored; grace notes are listed but not judged; fermatas and breaths add no time; 8va is applied;
+a note or chord hidden in the file is left out; a repeat-the-bar sign plays that bar again.
+
+Run its tests with `swift test --package-path Packages/PianoScore`; timings of the long score run only with
+`PIANO_SCORE_TIMINGS=1 swift test -c release --package-path Packages/PianoScore --filter PerformanceTests`.
+The debug-only `PianoScorePreview` shows two sample files from `Virgo/PreviewContent/` (a Development Assets
+folder, left out of archives); `PianoScorePreviewTests` writes its PNGs when `TEST_RUNNER_VIRGO_SCREENSHOT_DIR`
+is set. Nothing in the shipping app uses the package yet.
 
 ### Gameplay Architecture
 `GameplayView` delegates all state to `GameplayViewModel` (`@Observable @MainActor`), which is split
@@ -414,6 +431,7 @@ Virgo/
 ├── VirgoTests/                  # Unit tests (Swift Testing framework, not XCTest)
 ├── VirgoUITests/                # UI automation tests
 ├── Packages/DrumNotation/       # Local package: notation engraving + static DrumNotationView
+├── Packages/PianoScore/         # Local package: MuseScore piano import, playable score, sheet drawing
 ├── docs/                        # PRD, superpowers plans/specs
 ├── scripts/                     # setup-git-hooks.sh
 └── server/                      # Legacy local REST fixture server (not the GraphQL backend)

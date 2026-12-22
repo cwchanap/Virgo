@@ -135,7 +135,6 @@ struct GameplayLayoutSwitchTests {
         ]
     )
     func upcomingKickStaysVisibleAndClearOfMissPill(height: CGFloat, showsBGMAlert: Bool) async throws {
-        guard #available(macOS 15.0, *) else { return }
         try await TestSetup.withTestSetup {
             let song = try #require(Song.sampleData.first { $0.title == "Thunder Beat" })
             let chart = try #require(song.chart(for: .easy))

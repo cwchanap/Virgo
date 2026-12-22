@@ -6,7 +6,7 @@ gameplay-style practice views synchronized to background audio.
 
 ## Platforms
 
-- macOS 14.0+
+- macOS 15.0+
 - iPadOS (iPad-only for iOS-family builds — there is no iPhone target)
 
 ## Setup

@@ -19,7 +19,7 @@ import DrumNotation
 /// behavior (no scroll tracking, pill still clamps to the content bounds).
 private struct GameplaySheetScrollTracker: ViewModifier {
     static var isTrackingAvailable: Bool {
-        if #available(macOS 15.0, iOS 18.0, *) {
+        if #available(iOS 18.0, *) {
             return true
         }
         return false
@@ -30,7 +30,7 @@ private struct GameplaySheetScrollTracker: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(macOS 15.0, iOS 18.0, *) {
+        if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: CGPoint.self) { geometry in
                 geometry.contentOffset
             } action: { _, newOffset in
