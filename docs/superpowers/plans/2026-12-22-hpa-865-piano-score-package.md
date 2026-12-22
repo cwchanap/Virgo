@@ -29,7 +29,7 @@ Run on 2026-12-22, with the result in a comment on HPA-865. Two checks failed: t
 
 ## Step 3 — Reader
 
-- [ ] Add the test scores with a short README that gives each file's source and licence, and credits Marc Sabatella for `Reunion`: `morning-study` saved as `.mscz` and `.mscx` by MuseScore 4 from the ticket's MusicXML, `Reunion.mscz` as attached, a MuseScore 4 save of it, and the Goldberg score.
+- [ ] Add the test scores with a short README that gives each file's source and licence, and credits Marc Sabatella for `Reunion`: `morning-study` saved as `.mscz` and `.mscx` by MuseScore 4 from the ticket's MusicXML, `Reunion.mscz` as attached, a MuseScore 4 save of it, and a MuseScore 4 save of the Goldberg score (MuseScore 2 files are refused).
 - [ ] Load both extensions, choose the part, and return the four error reasons.
 - [ ] Tests: each extension loads, a damaged file and a MusicXML file fail with their reason, a drums-only file and a score without notes are refused, and a one-staff part has no hands.
 - [ ] Tests for choosing the part: an organ before a piano, an unmarked part before a piano, a file with only unmarked parts, and a violin and piano score with repeats and endings.
@@ -105,4 +105,4 @@ Read HPA-865 through the Linear MCP. It has a comment with a result for every tr
 ## Handoff
 
 - The PR description links the trial comment and lists any test that already failed on main.
-- Tell HPA-866 that only MuseScore files are supported, and that there is a fourth reason for refusing a file, a score without notes. Tell HPA-869 how played IDs map to printed ones and that the dimmed hand is ready.
+- Tell HPA-866 that only MuseScore 3 and 4 files are supported, and that there is a fourth reason for refusing a file, a score without notes. Tell HPA-869 how played IDs map to printed ones and that the dimmed hand is ready.

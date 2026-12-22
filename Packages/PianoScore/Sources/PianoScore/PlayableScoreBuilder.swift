@@ -137,7 +137,7 @@ struct PlayableScoreBuilder {
 
                 let printedStaff = staffIndex + chord.staffMove
                 let hands: Set<PianoHand> = staves.count < 2 ? [] : [printedStaff <= 0 ? .right : .left]
-                let shift = ottavaShift(staffIndex: staffIndex, at: Position(measure: measure, offset: offset))
+                let shift = ottavaShift(staffIndex: staffIndex, at: Position(measure: source, offset: offset))
                 func add(_ note: Note, at moment: Fraction, judged: Bool, printed: PrintedNoteID.Source) {
                     guard note.visible else { return }
                     addNote(PendingNote(
@@ -250,6 +250,7 @@ struct PlayableScoreBuilder {
             copy.parts.updateValue(at: partIndex) { part in
                 for staffIndex in part.staves.indices {
                     part.staves.updateValue(at: staffIndex) { staff in
+                        closeEndings(&staff)
                         for measure in staff.measures.indices {
                             staff.measures[measure].jumps = []
                             staff.measures[measure].markers = []
@@ -266,6 +267,31 @@ struct PlayableScoreBuilder {
             }
         }
         return copy
+    }
+
+    /// MuseScore leaves out exactly the bars under a closed ending, one with a hook at its end. The library also
+    /// leaves out the bar after it, losing that bar or the repeat sign on it. An ending that every pass takes,
+    /// put on that bar, ends the one before it in time. It exists only in this playing copy.
+    private static func closeEndings(_ staff: inout Staff) {
+        let bars = Array(staff.measures)
+        func endings(_ bar: Measure) -> [Spanner] {
+            bar.voices.flatMap(\.elements).compactMap { element in
+                guard case let .spanner(spanner) = element, spanner.kind == .volta,
+                      !spanner.voltaEndings.isEmpty else { return nil }
+                return spanner
+            }
+        }
+        let everyPass = Spanner(kind: .volta, rawType: "Volta", nextMeasuresOffset: 1, voltaEndings: Array(1 ... 64))
+        for (index, bar) in bars.enumerated() {
+            for ending in endings(bar) where (ending.lineProperties?.endHook ?? Spanner.LineHookType.none) != .none {
+                let next = index + max(1, ending.nextMeasuresOffset)
+                guard bars.indices.contains(next), endings(bars[next]).isEmpty, !bars[next].voices.isEmpty
+                else { continue }
+                // Added at the end, because a note is found again by its place in the voice.
+                let elements = staff.measures[next].voices[0].elements
+                staff.measures[next].voices[0].elements = IdentifiedArray(Array(elements) + [.spanner(everyPass)])
+            }
+        }
     }
 
     private static func takeNoTime(_ element: inout VoiceElement) {

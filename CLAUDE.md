@@ -206,21 +206,23 @@ Do not add virtualization to notation rendering on speculation: HPA-584 produced
 interactive performance claim, so virtualization is not established as necessary.
 
 ### Piano Scores (`Packages/PianoScore`)
-Reads one piano part from a MuseScore file (`.mscz`/`.mscx`; MusicXML is refused) and draws its sheet. It
-is the **only** code that imports the `swift-sheet-music` library (pinned exact); app code sees the package's
-own types: `PianoScoreDocument` → `PlayableScore` (played notes, bars, beats, tempo, length) and `PianoSheet`
-(frames for systems, staves, bars and notes) drawn by `PianoSheetView`, in one ink colour.
+Reads one piano part from a MuseScore 3 or 4 file (`.mscz`/`.mscx`; MusicXML and MuseScore 2 are refused) and
+draws its sheet. It is the **only** code that imports the `swift-sheet-music` library (pinned exact); app code
+sees the package's own types: `PianoScoreDocument` → `PlayableScore` (played notes, bars, beats, tempo, length)
+and `PianoSheet` (frames for systems, staves, bars and notes) drawn by `PianoSheetView`, in one ink colour.
 
 Note rules, all in `PlayableScoreBuilder`: the hand is the staff a note is printed on; a tied note counts once;
-the same key at the same moment is one note for every hand printing it; repeats and endings are played out and
-D.C./D.S. jumps ignored; grace notes are listed but not judged; fermatas and breaths add no time; 8va is applied;
-a note or chord hidden in the file is left out; a repeat-the-bar sign plays that bar again.
+the same key at the same moment is one note for every hand printing it; repeats and endings are played out
+(a closed ending leaves out only its own bars) and D.C./D.S. jumps ignored; grace notes are listed but not
+judged; fermatas and breaths add no time; 8va is applied; a note or chord hidden in the file is left out; a
+repeat-the-bar sign plays that bar again.
 
 Run its tests with `swift test --package-path Packages/PianoScore`; timings of the long score run only with
 `PIANO_SCORE_TIMINGS=1 swift test -c release --package-path Packages/PianoScore --filter PerformanceTests`.
 The debug-only `PianoScorePreview` shows two sample files from `Virgo/PreviewContent/` (left out of Release
-builds by name through `EXCLUDED_SOURCE_FILE_NAMES`, so add any new sample's name there); `PianoScorePreviewTests` writes its PNGs when `TEST_RUNNER_VIRGO_SCREENSHOT_DIR`
-is set. Nothing in the shipping app uses the package yet.
+builds by name through `EXCLUDED_SOURCE_FILE_NAMES`, so add any new sample's name there);
+`PianoScorePreviewTests` writes its PNGs when `TEST_RUNNER_VIRGO_SCREENSHOT_DIR` is set. Nothing in the
+shipping app uses the package yet.
 
 ### Gameplay Architecture
 `GameplayView` delegates all state to `GameplayViewModel` (`@Observable @MainActor`), which is split
