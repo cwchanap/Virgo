@@ -102,9 +102,12 @@ These are the ticket's decisions, and they all live in the playable score builde
 - A tied note counts once, at its start.
 - The same key starting twice at the same moment is one note, whether it comes from two voices or from both hands. It belongs to every hand it is printed for.
 - Repeats are played out with first and second endings, at the tempo written in that bar. Jumps are ignored.
+- A repeat-the-last-bar sign plays that bar again. Its notes keep their place in the bar where they are printed.
+- A written rit. or accel. line changes the tempo gradually, as MuseScore plays it.
+- A note the file hides is left out, because the player cannot see it.
 - Grace notes are listed but not judged. They take no time of their own, so a grace note before a note gets that note's start, and one after it gets that note's end. Ornaments and rolled chords count as their written notes at the written time.
 - Beats follow the time signature's lower number, so 3/8 has three beats and 2/2 has two. Any grouping for the metronome is up to HPA-869.
-- A tempo marking counts in its own beat unit. In 6/8, a dotted quarter at 60 is 90 quarter notes per minute, so the bar lasts two seconds and its six beats are a third of a second apart.
+- A tempo marking counts in its own beat unit. In 6/8, a dotted quarter at 60 is 90 quarter notes per minute, so the bar lasts two seconds and its six beats are a third of a second apart. MuseScore says which note a mark counts in only when its "follow text" setting is on, which is how its own tempo marks come. Any other mark is shown in quarter notes per minute, at the same speed.
 - A short first bar keeps its real length and has no number. The next bar is number 1.
 
 ### Choosing the part

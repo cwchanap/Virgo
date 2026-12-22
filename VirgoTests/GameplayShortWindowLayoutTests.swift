@@ -76,8 +76,6 @@ struct GameplayShortWindowLayoutTests {
 
     @Test("the judgment pill stays inside the compact sheet viewport's horizontal range")
     func judgmentPillStaysInsideCompactViewport() async throws {
-        // Horizontal scroll tracking requires macOS 15; the fallback is pinned in sheet metrics tests.
-        guard #available(macOS 15.0, *) else { return }
         try await TestSetup.withTestSetup {
             let rendered = try DrumTabFixtureHarness.render(
                 DrumTabFixtureCatalog.mixedEighthSixteenth
@@ -124,7 +122,6 @@ struct GameplayShortWindowLayoutTests {
         width: CGFloat,
         height: CGFloat
     ) async throws {
-        guard #available(macOS 15.0, *) else { return }
         try await TestSetup.withTestSetup {
             let song = try #require(Song.sampleData.first { $0.title == "Thunder Beat" })
             let chart = try #require(song.chart(for: .easy))
