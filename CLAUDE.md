@@ -296,15 +296,20 @@ effective scheme. `.toyboxSurface()` applies the resolved ground fill. Semantic 
 `card`, `ink`, `mutedText`, `outline`, `unavailableOutline` (dashed `#7F7890` Light / `#7D72A3`
 Dark), `shadow`, `selectedFill`/`selectedText` (inverted ink), `neutralChip`, `textOnCandy`
 (`#17131F` in both modes), `progress` (grape `#B79CFF`), `alert` (pink `#FF94CE`), six `ToyboxCandy`
-tints (`tomato`, `mint`, `sun`, `sky`, `pink`, `grape`), and exhaustive `TimingAccuracy.toyboxColor`
-(`perfect`=mint, `great`=sky, `good`=sun, `miss`=tomato). Gameplay follows the Appearance setting:
-`GameplayView` resolves `GameplayNotationColors` once and passes them to the sheet as plain values
-that are part of `GameplayStaticNotationInput` equality.
+tints (`tomato`, `mint`, `sun`, `sky`, `pink`, `grape`), `paleTint(_:)` (candy card fill at
+`paleTintOpacity`, paired with `tintedCardOutline`), `tick`, exhaustive `TimingAccuracy.toyboxColor`
+(`perfect`=mint, `great`=sky, `good`=sun, `miss`=tomato), and `toyboxCandy` extensions on
+`Difficulty` (`easy`=mint, `medium`=sky, `hard`=sun, `expert`=tomato), `DrumType` and
+`AppDestination`. Gameplay follows the Appearance setting: `GameplayView` resolves
+`GameplayNotationColors` once and passes them to the sheet as plain values that are part of
+`GameplayStaticNotationInput` equality. Gameplay has no tempo chip; the speed control is a ticked
+slider with no presets, the readout comes from `PracticeSettingsService.speedReadout`, and the
+metronome click is a round icon button.
 
 **Design rules (HPA-1012 roadmap; apply to every screen ticket):**
 - Selected state is always ink fill with white text (inverted in Dark).
-- Grape is progress, values, and celebration; pink is alerts and conflicts, always with a warning icon.
-- Mint/sky/sun/tomato mean Perfect/Great/Good/Miss only, on gameplay and results (labels always accompany color).
+- Grape is progress, values, and celebration; pink is alerts and conflicts, always with a warning icon. (Status roles; the categorical mappings reuse the candy hues.)
+- For judgment and status semantics, mint/sky/sun/tomato mean Perfect/Great/Good/Miss only, on gameplay and results (labels always accompany color); the categorical level, drum and destination mappings reuse the candy hues (one colour per level, drum and destination).
 - 3pt outline = card or control; chips, status labels, and stat tiles are flat fills with no outline.
 - Dashed outline = unavailable only.
 - Hard offset shadows (6 cards, 4 small, 8 confirm, 10 sheets, 2 knob), never blurred; pressed
@@ -312,6 +317,10 @@ that are part of `GameplayStaticNotationInput` equality.
   stickers tilt (1–3°).
 - Minimum 44×44pt interactive targets; one ink pill per card is the main action; destructive
   actions are text buttons that ask first via `.toyboxConfirmation(...)`.
+- One colour per level, drum and destination.
+- Difficulty pads show only the charts a song actually has.
+- Icon-only buttons get a VoiceOver label plus a macOS `.help` tooltip.
+- `Difficulty.color` is legacy for Engraved screens and must not be extended.
 
 **Typography & Rubik:** single bundled variable TTF `Virgo/Resources/Fonts/Rubik-Variable.ttf`
 (+ `Rubik-OFL.txt`, official Google Fonts source) registered via the unchanged
@@ -332,9 +341,9 @@ cross-platform `Font(ctFont)`. `ToyboxType` roles are `ToyboxFontSpec` values ap
   (chip, status label, alert bar, empty-state card), `ToyboxConfirmation` (card, guard,
   `.toyboxConfirmation(...)` native sheet), `ToyboxDrumRing` + `ToyboxPreviewBadge`,
   `ToyboxDifficultyPads` (on the existing `Difficulty`), `ToyboxSticker` + `ToyboxJudgmentBadge`,
-  `ToyboxStatTile`, `ToyboxProgressBar`, `ToyboxScreenHeader`, `ToyboxListDetailFrame` (800pt split
-  breakpoint, local `showsDetail` only, explicit activation closure, no nested stack) +
-  `ToyboxSelectableRow`.
+  `ToyboxStatTile`, `ToyboxProgressBar`, `ToyboxConfetti`, `ToyboxScreenHeader`,
+  `ToyboxListDetailFrame` (800pt split breakpoint, local `showsDetail` only, explicit activation
+  closure, no nested stack) + `ToyboxSelectableRow`.
 
 **Previews & hosted verification:** `#if DEBUG` gallery sections and Light/Dark `#Preview`s live in
 `Virgo/components/Toybox/Previews/` (never linked from `MainMenuView`, `VirgoApp`, or launch

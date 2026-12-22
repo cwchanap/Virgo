@@ -60,3 +60,42 @@ extension TimingAccuracy {
         }
     }
 }
+
+extension Difficulty {
+    /// Level colour, reusing the judgment palette on purpose (a level always
+    /// shows its name, so colour is never the only cue).
+    var toyboxCandy: ToyboxCandy {
+        switch self {
+        case .easy: return .mint
+        case .medium: return .sky
+        case .hard: return .sun
+        case .expert: return .tomato
+        }
+    }
+}
+
+extension DrumType {
+    /// Drum colour used by the drum picture and legends.
+    var toyboxCandy: ToyboxCandy {
+        switch self {
+        case .kick: return .tomato
+        case .snare: return .sky
+        case .tom1, .tom2, .tom3: return .mint
+        case .crash: return .pink
+        case .ride: return .grape
+        case .hiHat, .hiHatPedal, .cowbell: return .sun
+        }
+    }
+}
+
+extension AppDestination {
+    /// Dock icon tile colour for this destination.
+    var toyboxCandy: ToyboxCandy {
+        switch self {
+        case .songs: return .tomato
+        case .metronome: return .sky
+        case .scores: return .sun
+        case .settings: return .grape
+        }
+    }
+}

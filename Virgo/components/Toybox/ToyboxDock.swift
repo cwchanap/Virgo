@@ -13,6 +13,14 @@ struct ToyboxDock: View {
     let onSelect: (AppDestination) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .body) private var scaledIconSize: CGFloat =
+        ToyboxMetrics.dockIconSize
+
+    // Keep the tile's default 9pt vertical margin so the selection pill
+    // stays visible when Dynamic Type grows the tile past 52pt.
+    private var dockTileVerticalMargin: CGFloat {
+        (ToyboxMetrics.dockButtonHeight - ToyboxMetrics.dockIconTileSize) / 2
+    }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -38,11 +46,13 @@ struct ToyboxDock: View {
             ForEach(AppDestination.allCases) { destination in
                 dockButton(destination, theme: theme) {
                     HStack(spacing: ToyboxMetrics.dockIconLabelGap) {
-                        symbol(destination)
+                        symbol(destination, theme: theme)
+                            .padding(.vertical, dockTileVerticalMargin)
                         Text(destination.title)
                             .font(ToyboxType.button)
                     }
-                    .padding(.horizontal, ToyboxMetrics.dockLabelHorizontalPadding)
+                    .padding(.leading, ToyboxMetrics.dockLabelLeadingPadding)
+                    .padding(.trailing, ToyboxMetrics.dockLabelTrailingPadding)
                     .frame(minHeight: ToyboxMetrics.dockButtonHeight)
                 }
             }
@@ -53,7 +63,8 @@ struct ToyboxDock: View {
         HStack(spacing: ToyboxMetrics.dockGap) {
             ForEach(AppDestination.allCases) { destination in
                 dockButton(destination, theme: theme) {
-                    symbol(destination)
+                    symbol(destination, theme: theme)
+                        .padding(.vertical, dockTileVerticalMargin)
                         .frame(
                             minWidth: ToyboxMetrics.dockIconButtonWidth,
                             minHeight: ToyboxMetrics.dockButtonHeight
@@ -63,9 +74,18 @@ struct ToyboxDock: View {
         }
     }
 
-    private func symbol(_ destination: AppDestination) -> some View {
-        Image(systemName: destination.systemImage)
+    private func symbol(_ destination: AppDestination, theme: ToyboxTheme) -> some View {
+        // The tile follows the scaled glyph so the fixed default 34pt tile
+        // does not clip it; the 13pt inset keeps 34pt at default `.large`.
+        let tileSize = scaledIconSize + (ToyboxMetrics.dockIconTileSize - ToyboxMetrics.dockIconSize)
+        return Image(systemName: destination.systemImage)
             .font(ToyboxType.rubik(ToyboxMetrics.dockIconSize, weight: .extraBold))
+            .foregroundStyle(theme.textOnCandy)
+            .frame(width: tileSize, height: tileSize)
+            .background(
+                RoundedRectangle(cornerRadius: ToyboxMetrics.chipRadius)
+                    .fill(destination.toyboxCandy.color)
+            )
             .accessibilityHidden(true)
     }
 
@@ -98,6 +118,7 @@ struct ToyboxDock: View {
         .accessibilityLabel(destination.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         #if os(macOS)
+            .help(destination.title)
             .keyboardShortcut(
                 KeyEquivalent(Character(String(destination.shortcutDigit))),
                 modifiers: .command

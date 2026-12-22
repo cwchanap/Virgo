@@ -73,9 +73,11 @@ enum ToyboxMetrics {
     static let dockButtonHeight: CGFloat = 52
     static let dockButtonRadius: CGFloat = 26
     static let dockIconButtonWidth: CGFloat = 64
+    static let dockIconTileSize: CGFloat = 34
     static let dockIconSize: CGFloat = 21
     static let dockIconLabelGap: CGFloat = 10
-    static let dockLabelHorizontalPadding: CGFloat = 20
+    static let dockLabelLeadingPadding: CGFloat = 9
+    static let dockLabelTrailingPadding: CGFloat = 18
     /// Card bottom edge sits this far above the safe-area edge.
     static let dockBottomOffset: CGFloat = 20
 }

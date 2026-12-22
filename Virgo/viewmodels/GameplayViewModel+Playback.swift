@@ -106,7 +106,7 @@ extension GameplayViewModel {
             resetPlaybackState()
             pausedElapsedTime = 0.0
             // A fresh run is best-eligible only if it begins at full speed.
-            sessionAtFullSpeed = Self.isFullSpeed(practiceSettings.speedMultiplier)
+            sessionAtFullSpeed = PracticeSettingsService.isFullSpeed(practiceSettings.speedMultiplier)
         }
 
         startBGMPlayback(track: track)
@@ -309,7 +309,7 @@ extension GameplayViewModel {
             playbackProgress = 0.0
         }
         pausedElapsedTime = elapsedTime
-        if !Self.isFullSpeed(practiceSettings.speedMultiplier) {
+        if !PracticeSettingsService.isFullSpeed(practiceSettings.speedMultiplier) {
             sessionAtFullSpeed = false
         }
     }

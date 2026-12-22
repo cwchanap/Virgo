@@ -63,6 +63,54 @@ struct ToyboxControlsTests {
         #expect(ToyboxSliderMath.normalized(5, in: 5.0...5.0) == 0)
     }
 
+    @Test("visibleTicks drops NaN, infinities, out-of-range and duplicate ticks")
+    func visibleTicksFiltersNonFiniteOutOfRangeAndDuplicates() {
+        let range = 0.25...1.5
+        let ticks = [
+            0.5, Double.nan, 0.75, Double.infinity, -Double.infinity,
+            0.2, 1.0, 0.75, 1.5, 1.6, 1.25, 1.0
+        ]
+        #expect(ToyboxSliderMath.visibleTicks(ticks, in: range) == [0.5, 0.75, 1.0, 1.5, 1.25])
+    }
+
+    @Test("isActiveTick treats the step half-width as a closed interval")
+    func activeTickClosedInterval() {
+        let range = 0.25...1.5
+        #expect(ToyboxSliderMath.isActiveTick(0.75, value: 0.725, in: range, step: 0.05))
+        #expect(ToyboxSliderMath.isActiveTick(0.75, value: 0.775, in: range, step: 0.05))
+        #expect(!ToyboxSliderMath.isActiveTick(0.75, value: 0.72, in: range, step: 0.05))
+        #expect(!ToyboxSliderMath.isActiveTick(0.75, value: 0.78, in: range, step: 0.05))
+    }
+
+    @Test("isActiveTick with no positive finite step uses a tenth of the range")
+    func activeTickFallbackStep() {
+        let range = 0.0...1.0
+        // The fallback step is 0.1, so half is 0.05 around the 0.5 tick.
+        #expect(ToyboxSliderMath.isActiveTick(0.5, value: 0.46, in: range, step: nil))
+        #expect(ToyboxSliderMath.isActiveTick(0.5, value: 0.54, in: range, step: nil))
+        #expect(!ToyboxSliderMath.isActiveTick(0.5, value: 0.44, in: range, step: nil))
+        #expect(!ToyboxSliderMath.isActiveTick(0.5, value: 0.56, in: range, step: nil))
+        // A finer explicit step narrows the half-width; nil, zero and non-finite steps keep the fallback.
+        #expect(!ToyboxSliderMath.isActiveTick(0.5, value: 0.52, in: range, step: 0.01))
+        #expect(ToyboxSliderMath.isActiveTick(0.5, value: 0.52, in: range, step: 0.0))
+        #expect(ToyboxSliderMath.isActiveTick(0.5, value: 0.52, in: range, step: .nan))
+        #expect(ToyboxSliderMath.isActiveTick(0.5, value: 0.52, in: range, step: .infinity))
+    }
+
+    @Test("isActiveTick rejects non-finite inputs and overflowed fallback widths")
+    func activeTickRejectsNonFiniteInputsAndOverflowedFallback() {
+        let range = 0.0...1.0
+        #expect(!ToyboxSliderMath.isActiveTick(.nan, value: 0.5, in: range, step: 0.1))
+        #expect(!ToyboxSliderMath.isActiveTick(.infinity, value: 0.5, in: range, step: 0.1))
+        #expect(!ToyboxSliderMath.isActiveTick(0.5, value: .nan, in: range, step: 0.1))
+        #expect(!ToyboxSliderMath.isActiveTick(0.5, value: .infinity, in: range, step: 0.1))
+
+        // The implicit tenth-of-range width overflows on this huge finite span;
+        // without the finite-width guard every finite value would read as active.
+        let hugeRange = (-Double.greatestFiniteMagnitude)...Double.greatestFiniteMagnitude
+        #expect(!ToyboxSliderMath.isActiveTick(0, value: 0, in: hugeRange, step: nil))
+    }
+
     @Test("value(forFraction:) maps fractions through the range and step")
     func fractionMapping() {
         #expect(ToyboxSliderMath.value(forFraction: 0, in: 0.0...100.0, step: nil) == 0)
@@ -241,6 +289,52 @@ struct ToyboxControlsTests {
     }
 
     @MainActor
+    @Test("ticked slider paints the active tick ink and other ticks in tick colour")
+    func sliderTicksPaintActiveAndInactiveColours() throws {
+        let range = 0.25...1.5
+        let size = CGSize(width: 230, height: 44)
+        let travel = ToyboxSliderMath.travel(forWidth: size.width)
+        func tickColumn(_ tick: Double) -> Int {
+            let fraction = ToyboxSliderMath.normalized(tick, in: range)
+            return Int((ToyboxMetrics.knobRadius + CGFloat(fraction) * travel).rounded())
+        }
+        func canvas(scheme: ColorScheme) -> some View {
+            ToyboxSlider(
+                value: .constant(1.0),
+                range: range,
+                step: 0.05,
+                ticks: [0.5, 0.75, 1.0, 1.25],
+                label: "Ticked slider"
+            )
+            .frame(width: size.width, height: size.height)
+            .toyboxSurface()
+            .environment(\.colorScheme, scheme)
+        }
+
+        let modes: [(ColorScheme, ToyboxThemeHex)] = [(.light, .light), (.dark, .dark)]
+        for (scheme, hex) in modes {
+            // Scale-1 ImageRenderer: the hosted 2× snapshot downscales the 3pt tick
+            // with ringing beyond the ±2 per-channel tolerance at its centre column.
+            let bitmap = try rasterizeView(canvas(scheme: scheme), size: size)
+            // Row 6 is inside the tick tip (5–7pt), above the knob top (7pt) and
+            // track (13pt); the capsule fully covers the exact knob-centre column
+            // there, so the expected pixel is the role colour.
+            let activeColumn = tickColumn(1.0)
+            Self.assertPixel(
+                visualPixel(bitmap, x: activeColumn, y: 6),
+                hex: hex.ink,
+                label: "\(scheme) active tick at centre column \(activeColumn)"
+            )
+            let inactiveColumn = tickColumn(0.5)
+            Self.assertPixel(
+                visualPixel(bitmap, x: inactiveColumn, y: 6),
+                hex: hex.tick,
+                label: "\(scheme) inactive tick at centre column \(inactiveColumn)"
+            )
+        }
+    }
+
+    @MainActor
     @Test("toggle renders distinct bitmaps for off, on and disabled")
     func toggleBitmapsDifferByState() throws {
         func canvas(isOn: Bool, disabled: Bool) -> some View {
@@ -273,6 +367,18 @@ struct ToyboxControlsTests {
         #expect(differingPixelFraction(off, on) > 0.005, "toggle on render must differ from off")
         #expect(differingPixelFraction(off, disabled) > 0.005, "disabled toggle render must differ from off")
         #expect(differingPixelFraction(on, disabled) > 0.005, "disabled toggle render must differ from on")
+    }
+
+    /// Asserts a pixel matches `hex` within ±2 per channel.
+    private static func assertPixel(_ pixel: RasterPixel, hex: UInt32, label: String) {
+        let expected = rasterPixel(hex: hex)
+        let redDelta = abs(Int(pixel.red) - Int(expected.red))
+        let greenDelta = abs(Int(pixel.green) - Int(expected.green))
+        let blueDelta = abs(Int(pixel.blue) - Int(expected.blue))
+        #expect(
+            redDelta <= 2 && greenDelta <= 2 && blueDelta <= 2,
+            "\(label): got rgb(\(pixel.red), \(pixel.green), \(pixel.blue)), expected #\(String(hex, radix: 16))"
+        )
     }
 
     /// Grape progress fill (#B79CFF) with rasterization tolerance.

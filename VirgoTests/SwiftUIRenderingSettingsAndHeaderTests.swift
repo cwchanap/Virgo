@@ -223,12 +223,10 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
                 charts: [chart]
             )
             chart.song = song
-            let practiceSettings = GameplayViewModelTestSupport.makeSettings()
 
             let view = GameplayHeaderView(
                 track: DrumTrack(chart: chart),
                 viewModel: nil,
-                practiceSettings: practiceSettings,
                 onDismiss: {}
             )
             .toyboxSurface()
@@ -239,7 +237,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
                 size: CGSize(width: 1280, height: 120)
             )
             let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
-            for string in ["Header Song", "Header Artist", "Hard 70", "160 BPM", "SCORE", "ACCURACY", "TIMING", "0"] {
+            for string in ["Header Song", "Header Artist", "Hard 70", "SCORE", "ACCURACY", "TIMING", "0"] {
                 #expect(texts.contains(string), "Expected header texts to include '\(string)', got \(texts)")
             }
             #expect(!texts.contains("QLTY"))
@@ -287,7 +285,6 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             let view = GameplayHeaderView(
                 track: try #require(vm.track),
                 viewModel: vm,
-                practiceSettings: vm.practiceSettings,
                 onDismiss: {}
             )
             .toyboxSurface()
@@ -298,7 +295,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
                 size: CGSize(width: 1280, height: 130)
             )
             let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
-            for string in ["SCORE", "ACCURACY", "TIMING", "100%", "1×", "COMBO", "Medium 50", "120 BPM"] {
+            for string in ["SCORE", "ACCURACY", "TIMING", "100%", "1×", "COMBO", "Medium 50"] {
                 #expect(texts.contains(string), "Expected header texts to include '\(string)', got \(texts)")
             }
             #expect(!texts.contains("QLTY"))
@@ -346,7 +343,6 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             let header = GameplayHeaderView(
                 track: track,
                 viewModel: vm,
-                practiceSettings: vm.practiceSettings,
                 onDismiss: {}
             )
             .toyboxSurface()
@@ -357,7 +353,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             let mountedView = SwiftUITestUtilities.assertViewWithEnvironment(header, size: compactSize)
             let texts = SwiftUITestUtilities.renderedTexts(from: mountedView.root)
 
-            for string in ["SCORE", "ACCURACY", "TIMING", "100%", "1×", "COMBO", "Medium 50", "120 BPM"] {
+            for string in ["SCORE", "ACCURACY", "TIMING", "100%", "1×", "COMBO", "Medium 50"] {
                 #expect(
                     texts.contains(string),
                     "Expected compact header texts to include '\(string)', got \(texts)"

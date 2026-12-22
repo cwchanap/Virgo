@@ -396,6 +396,29 @@ struct ToyboxActionsTests {
         return FileManager.default.temporaryDirectory
             .appendingPathComponent("toybox-artifacts", isDirectory: true)
     }
+
+    @MainActor
+    @Test("actions gallery: every round icon button exposes its label as help")
+    func roundIconButtonsExposeLabelAsHelp() throws {
+        let viewport = CGSize(width: 1280, height: 1440)
+        let frames = hostedAccessibilityFramesAndWindow(
+            of: ToyboxActionsGallerySection()
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toyboxSurface(),
+            viewport: viewport
+        ).frames
+        for (label, expectedCount) in [("Restart", 3), ("Pause", 2), ("Metronome click", 1)] {
+            let buttons = frames.filter { $0.label == label }
+            #expect(
+                buttons.count == expectedCount,
+                "expected \(expectedCount) “\(label)” round buttons, found \(buttons.count)"
+            )
+            for button in buttons {
+                #expect(button.help == label, "“\(label)”: AXHelp \(button.help ?? "nil")")
+            }
+        }
+    }
 #endif // DEBUG
 
     // MARK: - Hosted accessibility

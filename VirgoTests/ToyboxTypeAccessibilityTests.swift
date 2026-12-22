@@ -326,34 +326,28 @@ struct ToyboxTypeAccessibilityTests {
     @MainActor
     @Test("stacked gameplay transport fits at accessibility text sizes")
     func stackedGameplayTransportFitsAtAccessibilityTextSizes() throws {
-        func renderedSize(for dynamicTypeSize: DynamicTypeSize) throws -> (width: Int, height: Int) {
-            let controls = GameplayControlsView(
-                track: DrumTrack.sampleData.first!,
-                isPlaying: .constant(false),
-                playbackProgress: .constant(0.3),
-                metronome: MetronomeEngine(),
-                practiceSettings: PracticeSettingsService(),
-                cachedTrackDuration: 180,
-                onPlayPause: {},
-                onRestart: {},
-                onSkipToEnd: {},
-                onSpeedChange: { _ in }
-            )
-            .environment(\.dynamicTypeSize, dynamicTypeSize)
-            let renderer = ImageRenderer(content: controls)
-            renderer.proposedSize = ProposedViewSize(width: 334, height: nil)
-            renderer.scale = 1
-            let image = try #require(renderer.cgImage, "transport probe must render")
-            return (image.width, image.height)
-        }
-        let standard = try renderedSize(for: .large)
-        let accessibility = try renderedSize(for: .accessibility3)
+        let standard = try gameplayTransportRenderedSize(for: .large)
+        let accessibility = try gameplayTransportRenderedSize(for: .accessibility3)
         #expect(standard.width <= 334, "default transport rendered \(standard.width)pt wide")
         #expect(
             accessibility.width <= 334,
             "accessibility3 transport rendered \(accessibility.width)pt wide"
         )
         #expect(accessibility.height > standard.height)
+        let fastStandard = try gameplayTransportRenderedSize(for: .large, speed: 1.5)
+        let fastAccessibility = try gameplayTransportRenderedSize(for: .accessibility3, speed: 1.5)
+        #expect(
+            fastStandard.width <= 334,
+            "150% transport rendered \(fastStandard.width)pt wide at large text"
+        )
+        #expect(
+            fastAccessibility.width <= 334,
+            "150% transport rendered \(fastAccessibility.width)pt wide at accessibility3"
+        )
+        try assertSpeedReadoutGrowth(
+            baselineHeight: accessibility.height,
+            fastHeight: fastAccessibility.height
+        )
     }
 
     @MainActor
@@ -372,7 +366,6 @@ struct ToyboxTypeAccessibilityTests {
         let header = GameplayHeaderView(
             track: DrumTrack(chart: chart),
             viewModel: nil,
-            practiceSettings: PracticeSettingsService(),
             onDismiss: {}
         )
         .environment(\.dynamicTypeSize, .accessibility3)
@@ -386,6 +379,121 @@ struct ToyboxTypeAccessibilityTests {
 }
 
 #if canImport(UIKit)
+extension ToyboxTypeAccessibilityTests {
+    @MainActor
+    @Test("dock icon row keeps the selection pill margin visible at accessibility3")
+    func dockSelectionPillMarginVisibleAtAccessibility3() throws {
+        let schemes = [
+            DockSchemeProbe(scheme: .light, label: "light", hex: .light),
+            DockSchemeProbe(scheme: .dark, label: "dark", hex: .dark)
+        ]
+        let destinations: [(AppDestination, ToyboxCandy)] = [
+            (.songs, .tomato),
+            (.metronome, .sky)
+        ]
+        for schemeProbe in schemes {
+            for selection in [AppDestination.songs, AppDestination.metronome] {
+                let dock = ToyboxDock(selection: selection, onSelect: { _ in })
+                    .frame(width: 320)
+                    .environment(\.colorScheme, schemeProbe.scheme)
+                    .environment(\.dynamicTypeSize, .accessibility3)
+                let renderer = ImageRenderer(content: dock)
+                renderer.scale = 1
+                let image = try #require(renderer.cgImage, "dock raster probe must render")
+                let raster = try dockRaster(from: image)
+                for (destination, candy) in destinations {
+                    let probe = DockTileProbe(
+                        candy: candy,
+                        destination: destination,
+                        selection: selection,
+                        schemeLabel: schemeProbe.label,
+                        hex: schemeProbe.hex
+                    )
+                    try assertDockTilePillMargin(probe, raster: raster)
+                }
+            }
+        }
+    }
+}
+#endif
+
+@MainActor
+private func gameplayTransportRenderedSize(
+    for dynamicTypeSize: DynamicTypeSize,
+    speed: Double = 1.0
+) throws -> (width: Int, height: Int) {
+    let settings = PracticeSettingsService()
+    settings.setSpeed(speed)
+    let controls = GameplayControlsView(
+        track: DrumTrack.sampleData.first!,
+        isPlaying: .constant(false),
+        playbackProgress: .constant(0.3),
+        metronome: MetronomeEngine(),
+        practiceSettings: settings,
+        cachedTrackDuration: 180,
+        onPlayPause: {},
+        onRestart: {},
+        onSkipToEnd: {},
+        onSpeedChange: { _ in }
+    )
+    .environment(\.dynamicTypeSize, dynamicTypeSize)
+    let renderer = ImageRenderer(content: controls)
+    renderer.proposedSize = ProposedViewSize(width: 334, height: nil)
+    renderer.scale = 1
+    let image = try #require(renderer.cgImage, "transport probe must render")
+    return (image.width, image.height)
+}
+
+#if canImport(UIKit)
+/// Between speeds 1.0 and 1.5 only the readout text and the single-line
+/// slider value change (same character count), so the bar height delta is the
+/// readout row's growth. A line-limited readout would grow ~0 and fail.
+@MainActor
+private func assertSpeedReadoutGrowth(baselineHeight: Int, fastHeight: Int) throws {
+    // Text column = 334pt stacked bar minus stackedBar's 2×6pt horizontal
+    // padding, the readout's gauge symbol and its 8pt HStack spacing.
+    let fastBPM = Int((DrumTrack.sampleData.first!.bpm * 1.5).rounded())
+    let gaugeWidth = try renderedSymbolWidth("gauge.with.needle", pointSize: 26)
+    let textColumnWidth = 334 - 2 * 6 - gaugeWidth - 8
+    let singleLineHeight = try renderedReadoutHeight("100%", width: textColumnWidth)
+    let wrappedHeight = try renderedReadoutHeight(
+        "150% · \(fastBPM) BPM",
+        width: textColumnWidth
+    )
+    #expect(
+        wrappedHeight > singleLineHeight + 1,
+        "150% readout must wrap at \(textColumnWidth)pt: \(singleLineHeight) vs \(wrappedHeight)"
+    )
+    let growth = CGFloat(fastHeight - baselineHeight)
+    #expect(
+        growth >= wrappedHeight - singleLineHeight - 1,
+        "150% bar grew \(growth)pt; wrapped readout needs \(wrappedHeight - singleLineHeight)pt"
+    )
+}
+
+@MainActor
+private func renderedSymbolWidth(_ systemName: String, pointSize: CGFloat) throws -> CGFloat {
+    let renderer = ImageRenderer(
+        content: Image(systemName: systemName).font(.system(size: pointSize))
+    )
+    renderer.scale = 1
+    let image = try #require(renderer.cgImage, "symbol probe must render")
+    return CGFloat(image.width)
+}
+
+@MainActor
+private func renderedReadoutHeight(_ text: String, width: CGFloat) throws -> CGFloat {
+    let reference = Text(text)
+        .font(ToyboxType.rubik(19, weight: .black).monospacedDigit())
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: width, alignment: .leading)
+        .environment(\.dynamicTypeSize, .accessibility3)
+    let renderer = ImageRenderer(content: reference)
+    renderer.scale = 1
+    let image = try #require(renderer.cgImage, "readout reference must render")
+    return CGFloat(image.height)
+}
+
 /// Element frames read from the scroll content layer (top-origin
 /// content coordinates, y increasing downward as laid out).
 private struct StartScreenLayerFrames {

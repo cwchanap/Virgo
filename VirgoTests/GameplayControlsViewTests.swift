@@ -66,89 +66,64 @@ struct GameplayControlsViewTests {
         }
     }
 
-    // MARK: - Preset selection
+    // MARK: - Speed readout
 
-    @Test("0.80 selects no preset; 0.75 selects only Speed 75 percent")
-    func presetSelectionMatchesExactIntegerPercent() throws {
-        let unselected = makeControls(speed: 0.80)
-        let group = hostedAccessibilityNode(
-            of: unselected,
-            viewport: Self.regularViewport,
-            targetLabel: "Speed presets"
-        )
-        #expect(group != nil, "presets must expose the 'Speed presets' group label")
-        for preset in [50, 75, 100, 125] {
-            let label = "Speed \(preset) percent"
-            let node = try #require(
-                hostedAccessibilityNode(
-                    of: unselected,
-                    viewport: Self.regularViewport,
-                    targetLabel: label
-                ),
-                "missing preset '\(label)' at 0.80"
-            )
-            #expect(
-                node.isSelected == false,
-                "0.80 must select no preset; '\(label)' reported selected"
-            )
-        }
-
-        let selected = makeControls(speed: 0.75)
-        for preset in [50, 100, 125] {
-            let label = "Speed \(preset) percent"
-            let node = try #require(
-                hostedAccessibilityNode(
-                    of: selected,
-                    viewport: Self.regularViewport,
-                    targetLabel: label
-                ),
-                "missing preset '\(label)' at 0.75"
-            )
-            #expect(
-                node.isSelected == false,
-                "'\(label)' must not be selected at 0.75"
-            )
-        }
-        let seventyFive = try #require(
+    private func assertSpeedReadout(
+        speed: Double,
+        expectedValue: String
+    ) throws {
+        let view = makeControls(speed: speed)
+        let node = try #require(
             hostedAccessibilityNode(
-                of: selected,
+                of: view,
                 viewport: Self.regularViewport,
-                targetLabel: "Speed 75 percent"
+                targetLabel: "Speed"
             ),
-            "missing preset 'Speed 75 percent' at 0.75"
+            "missing Speed readout at speed \(speed)"
         )
-        #expect(seventyFive.isSelected == true, "'Speed 75 percent' must be selected at 0.75")
+        #expect(node.value == expectedValue)
+        let frames = hostedAccessibilityFramesAndWindow(
+            of: view,
+            viewport: Self.regularViewport
+        ).frames
+        let readout = try #require(
+            frames.first { $0.identifier == "gameplaySpeedValue" },
+            "missing gameplaySpeedValue at speed \(speed)"
+        )
+        #expect(readout.label == "Speed")
     }
 
-    @Test("selecting a preset routes its percent through onSpeedChange")
-    func selectingPresetRoutesThroughOnSpeedChange() throws {
-        final class SpeedLog {
-            var values: [Double] = []
-        }
-        let log = SpeedLog()
-        let view = makeControls(speed: 0.80, onSpeedChange: { log.values.append($0) })
+    @Test("Speed readout shows 100% at full speed")
+    func speedReadoutAtFullSpeed() throws {
+        try assertSpeedReadout(speed: 1.0, expectedValue: "100%")
+    }
 
-        let press = hostedPerformPress(
-            of: view,
-            viewport: Self.regularViewport,
-            targetLabel: "Speed 75 percent"
-        )
-        #expect(press.found && press.accepted, "preset 'Speed 75 percent' must accept a press")
-        #expect(log.values == [0.75], "expected 0.75 from pressing 'Speed 75 percent', got \(log.values)")
+    @Test("Speed readout shows percent and effective BPM when slowed")
+    func speedReadoutAtSlowedSpeed() throws {
+        let baseBPM = DrumTrack.sampleData.first!.bpm
+        let slowedBPM = Int((baseBPM * 0.75).rounded())
+        try assertSpeedReadout(speed: 0.75, expectedValue: "75% · \(slowedBPM) BPM")
+    }
+
+    @Test("Speed readout shows two decimals for off-grid speeds just above 100%")
+    func speedReadoutAboveFullSpeed() throws {
+        let baseBPM = DrumTrack.sampleData.first!.bpm
+        let fastBPM = Int((baseBPM * 1.0011).rounded())
+        try assertSpeedReadout(speed: 1.0011, expectedValue: "100.11% · \(fastBPM) BPM")
     }
 
     // MARK: - Slider
 
-    @Test("fine speed slider speaks percent, not the raw multiplier")
+    @Test("speed slider speaks percent, not the raw multiplier")
     func sliderAccessibilityValueIsPercent() throws {
         let view = makeControls(speed: 0.75)
         let node = try #require(
             hostedAccessibilityNode(
                 of: view,
                 viewport: Self.regularViewport,
-                targetLabel: "Fine speed, 25 to 150 percent"
+                targetLabel: "Speed, 25 to 150 percent"
             ),
-            "missing fine speed slider"
+            "missing speed slider"
         )
         #expect(
             node.value == "75%",
@@ -156,38 +131,59 @@ struct GameplayControlsViewTests {
         )
     }
 
-    // MARK: - Click toggle
+    @Test("regular bar slider frame does not move when the readout grows")
+    func regularBarSliderStaysStillAsReadoutGrows() throws {
+        func sliderLeadingInset(atSpeed speed: Double) throws -> CGFloat {
+            let result = hostedAccessibilityFramesAndWindow(
+                of: makeControls(speed: speed),
+                viewport: Self.regularViewport
+            )
+            let slider = try #require(
+                result.frames.first { $0.label == "Speed, 25 to 150 percent" }?.frame,
+                "missing speed slider at speed \(speed)"
+            )
+            return slider.minX - result.windowFrame.minX
+        }
+        let fullSpeed = try sliderLeadingInset(atSpeed: 1.0)
+        for (speed, expected) in [(0.75, "slowed"), (1.0011, "above 100%")] {
+            let inset = try sliderLeadingInset(atSpeed: speed)
+            #expect(
+                abs(fullSpeed - inset) <= 0.5,
+                "slider moved from \(fullSpeed) to \(inset) at \(expected) readout"
+            )
+        }
+    }
 
-    @Test("Click toggle reads metronome.isEnabled and toggles with the effective BPM")
-    func clickToggleReadsMetronomeIsEnabled() async throws {
+    // MARK: - Click button
+
+    @Test("Metronome click button reads Off, enables the metronome and re-renders On")
+    func clickButtonReadsMetronomeIsEnabled() async throws {
         let track = DrumTrack.sampleData.first!
         let metronome = GameplayViewModelTestSupport.makeMetronome()
         defer { metronome.stop() }
         let view = makeControls(speed: 0.75, track: track, metronome: metronome)
 
-        let off = try #require(clickNode(of: view, label: "Click off"))
-        #expect(off.role == "AXCheckBox" || off.role == "AXSwitch")
-        #expect(off.value == "0")
-        #expect(clickNode(of: view, label: "Click on") == nil)
-
-        metronome.isEnabled = true
-        let on = try #require(clickNode(of: view, label: "Click on"))
-        #expect(on.value == "1")
-        #expect(clickNode(of: view, label: "Click off") == nil)
-        metronome.isEnabled = false
+        let off = try #require(clickNode(of: view, label: "Metronome click"))
+        #expect(off.role == "AXButton")
+        #expect(off.value == "Off")
+        #expect(off.help == "Metronome click")
 
         let press = hostedPerformPress(
             of: view,
             viewport: Self.regularViewport,
-            targetLabel: "Click off"
+            targetLabel: "Metronome click"
         )
-        #expect(press.found && press.accepted, "Click off toggle must accept a press")
+        #expect(press.found && press.accepted, "Metronome click button must accept a press")
         await waitUntilMetronomeEnabled(metronome)
-        #expect(metronome.isEnabled, "pressing Click off must enable the metronome")
+        #expect(metronome.isEnabled, "pressing Metronome click must enable the metronome")
         #expect(
             abs(metronome.bpm - track.bpm * 0.75) < 0.001,
             "Click must start at the effective BPM; got \(metronome.bpm)"
         )
+
+        let on = try #require(clickNode(of: view, label: "Metronome click"))
+        #expect(on.value == "On")
+        #expect(on.help == "Metronome click")
     }
 
     // MARK: - Progress readout
@@ -206,12 +202,18 @@ struct GameplayControlsViewTests {
         #expect(node.value == "0:45 of 3:00")
     }
 
-    @Test("Speed value rounds near-step speeds like the slider and presets")
+    @Test("Speed readout rounds near-step speeds like the slider")
     func speedValueRoundsNearStepSpeeds() {
-        let view = makeControls(speed: 1.15 - 0.0005)
+        let track = DrumTrack.sampleData.first!
+        let speed = 1.15 - 0.0005
+        let view = makeControls(speed: speed, track: track)
         let mounted = SwiftUITestUtilities.assertViewWithEnvironment(view, size: Self.regularViewport)
         let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
-        #expect(texts.contains("115%"), "expected rounded speed value; got \(texts)")
+        let expectedBPM = Int((track.bpm * speed).rounded())
+        #expect(
+            texts.contains("115% · \(expectedBPM) BPM"),
+            "expected rounded speed readout; got \(texts)"
+        )
     }
 
     // MARK: - Layout
@@ -231,15 +233,14 @@ struct GameplayControlsViewTests {
             abs(result.windowFrame.width - Self.regularViewport.width) <= 1,
             "regular transport bar must fill the proposed width; got \(result.windowFrame.width)"
         )
-        let click = try #require(result.frames.first { $0.label == "Click off" }?.frame)
+        let click = try #require(result.frames.first { $0.label == "Metronome click" }?.frame)
         #expect(
             abs((result.windowFrame.maxX - click.maxX) - 16) <= 1,
             "trailing bar padding must be 16pt; got \(result.windowFrame.maxX - click.maxX)"
         )
         let labels = [
             "Restart", "Play", "Skip to end",
-            "Speed 50 percent", "Speed 75 percent", "Speed 100 percent", "Speed 125 percent",
-            "Fine speed, 25 to 150 percent", "Click off"
+            "Speed", "Speed, 25 to 150 percent", "Metronome click"
         ]
         let midYs = labels.compactMap { label in
             result.frames.first(where: { $0.label == label })?.frame.midY
@@ -254,8 +255,7 @@ struct GameplayControlsViewTests {
 
     private static let compactControlLabels = [
         "Restart", "Play", "Skip to end",
-        "Speed 50 percent", "Speed 75 percent", "Speed 100 percent", "Speed 125 percent",
-        "Fine speed, 25 to 150 percent", "Click off"
+        "Speed", "Speed, 25 to 150 percent", "Metronome click"
     ]
 
     private func assertControlsContainedAndDisjoint(
@@ -324,12 +324,14 @@ struct GameplayControlsViewTests {
 
         // Screen coordinates are bottom-left origin: upper rows have larger Y.
         let restart = try #require(controls.first { $0.label == "Restart" }?.frame)
-        let preset75 = try #require(controls.first { $0.label == "Speed 75 percent" }?.frame)
+        let readout = try #require(controls.first { $0.label == "Speed" }?.frame)
         let slider = try #require(
-            controls.first { $0.label == "Fine speed, 25 to 150 percent" }?.frame
+            controls.first { $0.label == "Speed, 25 to 150 percent" }?.frame
         )
-        #expect(restart.midY > preset75.midY, "transport row must sit above the presets row")
-        #expect(preset75.midY > slider.midY, "presets row must sit above the slider row")
+        let click = try #require(controls.first { $0.label == "Metronome click" }?.frame)
+        #expect(restart.midY > readout.midY, "transport row must sit above the speed readout")
+        #expect(readout.midY > slider.midY, "speed readout must sit above the slider row")
+        #expect(abs(slider.midY - click.midY) <= 1, "slider and click must share a row")
     }
 }
 #endif

@@ -13,6 +13,7 @@ struct ToyboxControlsGallerySection: View {
     @State private var sliderMid = 60.0
     @State private var sliderMax = 100.0
     @State private var sliderDisabled = 30.0
+    @State private var sliderTicked = 1.0
     @State private var toggleOn = true
     @State private var toggleOff = false
     @State private var toggleDisabled = false
@@ -66,6 +67,16 @@ struct ToyboxControlsGallerySection: View {
                 stateTile("Mid 60") { sampleSlider($sliderMid) }
                 stateTile("Max 100") { sampleSlider($sliderMax) }
                 stateTile("Disabled") { sampleSlider($sliderDisabled).disabled(true) }
+                stateTile("Ticked 100%") {
+                    ToyboxSlider(
+                        value: $sliderTicked,
+                        range: 0.25...1.5,
+                        step: 0.05,
+                        ticks: [0.5, 0.75, 1.0, 1.25],
+                        label: "Ticked slider"
+                    )
+                    .frame(width: 220)
+                }
             }
         }
     }

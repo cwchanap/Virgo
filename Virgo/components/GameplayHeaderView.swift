@@ -20,43 +20,19 @@ struct GameplayHeaderView: View {
     /// GameplayView.body never reads those properties and avoids costly full-tree
     /// re-renders on every hit or miss.
     let viewModel: GameplayViewModel?
-    /// Observed so the tempo chip reflects speed changes while playing.
-    @ObservedObject var practiceSettings: PracticeSettingsService
     let onDismiss: () -> Void
     private let verticalSpaceConstrained: Bool
 
     init(
         track: DrumTrack,
         viewModel: GameplayViewModel?,
-        practiceSettings: PracticeSettingsService,
         verticalSpaceConstrained: Bool = false,
         onDismiss: @escaping () -> Void
     ) {
         self.track = track
         self.viewModel = viewModel
-        self._practiceSettings = ObservedObject(wrappedValue: practiceSettings)
         self.verticalSpaceConstrained = verticalSpaceConstrained
         self.onDismiss = onDismiss
-    }
-
-    /// Effective tempo label: `"140 BPM"` at full speed, `"105 BPM at 75%"` otherwise.
-    /// Rounds after multiplying the fractional chart BPM so display matches playback.
-    static func tempoText(baseBPM: Double, speed: Double) -> String {
-        guard speed.isFinite, abs(speed - 1.0) >= 0.0001 else {
-            return "\(roundedTempoText(baseBPM)) BPM"
-        }
-        let effectiveText = roundedTempoText(baseBPM * speed)
-        let percentText = roundedTempoText(speed * 100)
-        return "\(effectiveText) BPM at \(percentText)%"
-    }
-
-    /// Rounded display integer that never traps for non-finite or out-of-Int-range values.
-    static func roundedTempoText(_ value: Double) -> String {
-        let rounded = value.rounded()
-        if let integer = Int(exactly: rounded) {
-            return String(integer)
-        }
-        return String(format: "%.3g", locale: Locale(identifier: "en_US_POSIX"), rounded)
     }
 
     /// Combo break stays readable until the next good hit rebuilds the combo.
@@ -90,7 +66,7 @@ struct GameplayHeaderView: View {
     private var chart: Chart { track.chart }
     private var theme: ToyboxTheme { ToyboxTheme.resolve(colorScheme) }
     private var tint: ToyboxCandy { ToyboxSongTint.candy(for: chart.song?.serverSongId) }
-    private var baseBPMText: String { Self.roundedTempoText(chart.bpm) }
+    private var baseBPMText: String { PracticeSettingsService.roundedBPMText(chart.bpm) }
 
     // MARK: - Layouts
 
@@ -103,7 +79,6 @@ struct GameplayHeaderView: View {
                 HStack(spacing: 8) {
                     artistText
                     difficultyChip
-                    tempoChip
                 }
             }
             Spacer(minLength: 8)
@@ -122,7 +97,6 @@ struct GameplayHeaderView: View {
                 titleBlock
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 difficultyChip
-                tempoChip
             }
 
             HStack(spacing: 10) {
@@ -142,10 +116,7 @@ struct GameplayHeaderView: View {
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             }
 
-            HStack(spacing: 8) {
-                difficultyChip
-                tempoChip
-            }
+            difficultyChip
 
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
@@ -202,14 +173,7 @@ struct GameplayHeaderView: View {
 
     private var difficultyChip: some View {
         let text = "\(chart.difficulty.rawValue) \(chart.level)"
-        return ToyboxChip(text, style: .candy(tint))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(text)
-    }
-
-    private var tempoChip: some View {
-        let text = Self.tempoText(baseBPM: chart.bpm, speed: practiceSettings.speedMultiplier)
-        return ToyboxChip(text, style: .card)
+        return ToyboxChip(text, style: .candy(chart.difficulty.toyboxCandy))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text)
     }
@@ -256,7 +220,6 @@ struct GameplayHeaderView: View {
     GameplayHeaderView(
         track: DrumTrack.sampleData.first!,
         viewModel: nil,
-        practiceSettings: PracticeSettingsService(),
         onDismiss: {}
     )
     .padding(28)

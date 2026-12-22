@@ -156,7 +156,7 @@ struct ToyboxDesignSystemTests {
 
     /// Extracts the sRGB `0xRRGGBB` hex a `Color` resolves to. Toybox colors are
     /// constructed in sRGB, so round-tripping through CGColor is lossless here.
-    private func sRGBHex(_ color: Color) throws -> UInt32 {
+    func sRGBHex(_ color: Color) throws -> UInt32 {
         let cgColor = try #require(color.cgColor, "color must expose a CGColor")
         let sRGB = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         let cg = cgColor.converted(to: sRGB, intent: .defaultIntent, options: nil) ?? cgColor
@@ -169,7 +169,7 @@ struct ToyboxDesignSystemTests {
         return (byte(0) << 16) | (byte(1) << 8) | byte(2)
     }
 
-    private func assertHex(_ color: Color, _ expected: UInt32, role: String) throws {
+    func assertHex(_ color: Color, _ expected: UInt32, role: String) throws {
         let actual = try sRGBHex(color)
         let actualText = String(actual, radix: 16)
         let expectedText = String(expected, radix: 16)
@@ -245,7 +245,7 @@ struct ToyboxDesignSystemTests {
         for (bitmap, scheme, label) in [(light, ColorScheme.light, "light"), (dark, .dark, "dark")] {
             let expectedGround = rasterPixel(hex: try sRGBHex(ToyboxTheme.resolve(scheme).ground))
             #expect(
-                borderPixels(of: bitmap).allSatisfy { channelDelta($0, expectedGround) <= 12 },
+                canvasBorderPixels(of: bitmap).allSatisfy { channelDelta($0, expectedGround) <= 12 },
                 "\(label) foundations gallery content clipped at a canvas edge"
             )
         }
@@ -348,7 +348,7 @@ struct ToyboxDesignSystemTests {
 
     /// Honors `TOYBOX_ARTIFACT_DIR` (xcodebuild forwards `TEST_RUNNER_`-prefixed
     /// env vars stripped of the prefix); falls back to a clean temp directory.
-    private static func artifactDirectory() -> URL {
+    static func artifactDirectory() -> URL {
         if let custom = ProcessInfo.processInfo.environment["TOYBOX_ARTIFACT_DIR"], !custom.isEmpty {
             return URL(fileURLWithPath: custom, isDirectory: true)
         }
@@ -356,13 +356,13 @@ struct ToyboxDesignSystemTests {
             .appendingPathComponent("toybox-artifacts", isDirectory: true)
     }
 
-    private func channelDelta(_ a: RasterPixel, _ b: RasterPixel) -> Int {
+    func channelDelta(_ a: RasterPixel, _ b: RasterPixel) -> Int {
         abs(Int(a.red) - Int(b.red))
             + abs(Int(a.green) - Int(b.green))
             + abs(Int(a.blue) - Int(b.blue))
     }
 
-    private func differingPixelFraction(_ a: RasterBitmap, _ b: RasterBitmap) -> Double {
+    func differingPixelFraction(_ a: RasterBitmap, _ b: RasterBitmap) -> Double {
         guard a.pixelCount == b.pixelCount, a.pixelCount > 0 else { return 1 }
         var differing = 0
         for index in 0..<a.pixelCount where channelDelta(a.pixel(at: index), b.pixel(at: index)) > 24 {
@@ -371,7 +371,7 @@ struct ToyboxDesignSystemTests {
         return Double(differing) / Double(a.pixelCount)
     }
 
-    private func inkCount(_ bitmap: RasterBitmap, background: RasterPixel) -> Int {
+    func inkCount(_ bitmap: RasterBitmap, background: RasterPixel) -> Int {
         bitmap.count { pixel in channelDelta(pixel, background) > 12 }
     }
 
@@ -469,7 +469,7 @@ private func slabCanvas(isPressed: Bool) -> some View {
 
 /// Samples a pixel at visual top-left coordinates; the probe buffer is
 /// top-down (row 0 is the visual top row).
-private func visualPixel(_ bitmap: RasterBitmap, x: Int, y: Int) -> RasterPixel {
+func visualPixel(_ bitmap: RasterBitmap, x: Int, y: Int) -> RasterPixel {
     bitmap.pixel(at: y * bitmap.width + x)
 }
 
@@ -501,7 +501,7 @@ private func expectPixel(_ bitmap: RasterBitmap, _ x: Int, _ y: Int, _ expected:
     #expect(delta <= 6, "\(label) at visual (\(x), \(y))")
 }
 /// Builds the expected probe pixel for a resolved sRGB hex value.
-private func rasterPixel(hex: UInt32) -> RasterPixel {
+func rasterPixel(hex: UInt32) -> RasterPixel {
     RasterPixel(
         red: UInt8((hex >> 16) & 0xFF),
         green: UInt8((hex >> 8) & 0xFF),
@@ -511,7 +511,7 @@ private func rasterPixel(hex: UInt32) -> RasterPixel {
 }
 
 /// The four 1px canvas border edges: top and bottom rows, left and right columns.
-private func borderPixels(of bitmap: RasterBitmap) -> [RasterPixel] {
+func canvasBorderPixels(of bitmap: RasterBitmap) -> [RasterPixel] {
     var pixels: [RasterPixel] = []
     let lastRowIndex = (bitmap.height - 1) * bitmap.width
     for x in 0..<bitmap.width {
