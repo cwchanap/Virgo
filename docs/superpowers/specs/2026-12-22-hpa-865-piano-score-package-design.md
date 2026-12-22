@@ -1,43 +1,49 @@
-# HPA-865 — Read MuseScore and MusicXML scores and draw the piano sheet
+# HPA-865 — Read MuseScore scores and draw the piano sheet
 
-2026-12-22 · Proposed · [HPA-865](https://linear.app/cwchanap/issue/HPA-865/piano-read-musescore-and-musicxml-scores-and-draw-the-sheet) · [Implementation plan](../plans/2026-12-22-hpa-865-piano-score-package.md)
+2026-12-22 · Proposed, updated after the library trial · [HPA-865](https://linear.app/cwchanap/issue/HPA-865/piano-read-musescore-and-musicxml-scores-and-draw-the-sheet) · [Implementation plan](../plans/2026-12-22-hpa-865-piano-score-package.md)
 
 Baseline: main `8c76388`, which includes the Toybox refresh (HPA-1098) and the drum art (HPA-1097). Design source: the ticket image `piano-1-sheet.png` (Light and Dark). Later piano tickets that build on this one: HPA-866 (import), HPA-869 (follow a song), HPA-872 (judge and score).
 
 ## Goal and scope
 
-Read a piano score from a MuseScore or MusicXML file, turn it into a list of notes the app can play and judge later, and draw it as a two-staff sheet in the app's Light and Dark colours. Players see nothing new yet. One PR.
+Read a piano score from a MuseScore file, turn it into a list of notes the app can play and judge later, and draw it as a two-staff sheet in the app's Light and Dark colours. Players see nothing new yet. One PR.
+
+The ticket also asks for MusicXML. The trial showed that the library reads it badly (see [The trial and what was decided](#the-trial-and-what-was-decided)), and on 2026-12-22 the project owner chose to support MuseScore files only for now.
 
 In scope:
 
-- A trial of the candidate library, with the result written on the ticket before anything is built on it.
+- A trial of the candidate library, with the result written on the ticket before anything is built on it. It is done.
 - A new local package, `Packages/PianoScore`, that hides the library behind two things: a playable score and a showable sheet.
-- The five file extensions `.mscz`, `.mscx`, `.musicxml`, `.xml` and `.mxl`.
+- The two file extensions `.mscz` and `.mscx`.
 - A developer preview in debug builds.
+- CI moves from Xcode 26.1.1 to 26.6, because the library needs Swift 6.3.
 - The macOS minimum moves from 14 to 15 (see [Platform minimum](#platform-minimum)).
 
 Non-goals:
 
+- MusicXML (`.musicxml`, `.xml`, `.mxl`). These are refused as an unsupported format.
 - Importing files in the app, and any change to Songs, gameplay, scoring or SwiftData models.
 - The playhead, highlighted bar and judgment label shown in the mockup. This ticket only supplies the positions they need. The sheet view can already dim one hand, but no screen uses that before HPA-869.
-- D.C., D.S. and coda jumps, fingering, pedal, fermatas, note length, and drum parts from MusicXML.
+- D.C., D.S. and coda jumps, fingering, pedal, fermatas and note length.
 - Hardening against hostile files, a layout cache, and any abstraction for swapping libraries at run time.
 - Any change to `Packages/DrumNotation`.
 
 ## What is known about the library
 
-The candidate is `swift-sheet-music` 4.55.0 (MIT). Its source was read for this spec. **It has not been compiled or run**, so everything below still has to be confirmed by the trial, including the expected note counts.
+The candidate is `swift-sheet-music` 4.55.0 (MIT). It was compiled and run in the trial.
 
-| Finding in the source | Effect on this design |
+| Finding | Effect on this design |
 |---|---|
+| It depends on exactly `swift-wirelet` 0.5.0, which needs Swift 6.3. Older releases that avoid it lack calls this design needs. | CI moves to Xcode 26.6 on `macos-26` runners. Building the app needs Xcode 26.4 or later, on macOS 26.2 or later. |
 | All drawing code is marked macOS 15 or later, although its README says macOS 14. iOS 17 is fine. | Raise Virgo's macOS minimum to 15. |
 | Its ready-made score view always draws black on white. | `PianoScore` has its own view, built on the library's public "draw one system" call, and recolours the result. |
 | Under an 8va line, the stored pitch is the written one, not the sounding one. | `PianoScore` applies the octave shift. `Reunion` has an 8va line, so its test scores cover this. |
 | Its repeat logic also follows D.C. and D.S. jumps, and its clock stretches time at fermatas and breath marks. | `PianoScore` neutralises these on a copy of the score before computing times. |
-| Its audio module pulls in macro tooling. | Use only the loading, core, MIDI timing and drawing modules. |
-| When it reads MusicXML, it keeps repeat signs only on the first part of the file. Endings and gradual tempo changes also sit on the top staff. | Choosing a later piano part must carry these over, or repeats are lost. |
-| It gives a part without instrument information the default MIDI program 0, which is also the number for piano. | Program 0 is not evidence of a piano. |
+| Its audio modules pull in macro tooling. | Use only the core, MuseScore reading, MIDI timing and drawing modules. No audio module is compiled. |
+| A MuseScore 2 or 3 file can write the note symbol of a tempo mark as a bare music-font character, which the text font cannot draw. | Mark that text as music text before the sheet is laid out. |
+| Its "remove part" edit keeps repeats, endings and tempo when the first part is removed. | Use it to take the piano out of a file with several parts. |
 | It hides empty staves if the file asks for it, and never numbers a short first bar. | Turn hiding off. Allow a bar without a number. |
+| It leaves a very short last row unstretched, as MuseScore does. | Keep that. |
 | Its manifest still resolves about 11 packages, used or not. | Accept a slower first resolve in CI. Pin the exact version and commit the resolved file. |
 
 ## Architecture
@@ -56,14 +62,14 @@ score file ─► PianoScore package ─┬─► PlayableScore   notes, bars, b
 
 | Unit | Job | Depends on |
 |---|---|---|
-| Reader | Takes file data and name, checks the format, picks the piano part, returns a document or a clear error | Library loading and core |
+| Reader | Takes file data and name, checks the format, picks the piano part, returns a document or a clear error | Library core and MuseScore reading |
 | Playable score builder | Applies the note rules below and works out times | Library core and MIDI timing |
 | Sheet layout | Lays the part out for a given width and returns an immutable sheet | Library layout |
 | Sheet view | Draws a finished sheet. Holds no state | Library drawing, SwiftUI |
 
 ### Contract with the app
 
-**Loading** gives one document with a title, a composer, the playable score and what is needed to lay out the sheet. It fails with one of four reasons: the format is not supported, the file cannot be read, the score has only drums, or the chosen part has no notes to play. The package returns reasons, not user-facing text. The wording belongs to HPA-866.
+**Loading** gives one document with a title, a composer, the playable score and what is needed to lay out the sheet. It fails with one of four reasons: the format is not supported (which includes MusicXML), the file cannot be read, the score has only drums, or the chosen part has no notes to play. The package returns reasons, not user-facing text. The wording belongs to HPA-866.
 
 **Playable score** is an immutable, `Sendable` value:
 
@@ -107,22 +113,22 @@ The first match wins, in this order:
 
 1. the first part the file identifies as a piano, by its instrument or its name,
 2. the first part identified as another keyboard, such as an organ,
-3. the first part that is not drums, because many MusicXML exports carry no instrument information.
+3. the first part that is not drums, because a part written for the piano can be saved under another instrument.
 
 Steps 2 and 3 are an addition to the ticket. If only drum parts exist, refuse the file.
 
-Repeats, endings and tempo belong to the whole score, so they are kept when the other parts are dropped. The selection happens once, on a copy. The playable score and the sheet both come from that same copy, so their IDs match. The library's own "remove part" edit appears to move these marks correctly, and the trial tries it first.
+Repeats, endings and tempo belong to the whole score, so they are kept when the other parts are dropped. The selection happens once, on a copy. The playable score and the sheet both come from that same copy, so their IDs match. The library's own "remove part" edit moves these marks correctly.
 
 ### Drawing
 
 - The app passes one ink colour as a plain value, and the package knows nothing about Toybox. Unlike the drum sheet, which has a second, lighter colour for staff lines, the piano mockup draws staff lines in ink too. Notes are not coloured by drum, level or hand. The card behind the sheet belongs to the app. Ink is `#17131F` in Light and `#F7F3FF` in Dark, and coloured marks in a file are drawn in ink too.
 - One canvas per system in a lazy stack, so only visible rows are drawn. If the trial shows this is not smooth on the long score, try one cached image per system before giving up on the library.
-- **One dimmed hand** is part of the view, because HPA-869 needs it and a single-colour drawing cannot add it later. The view draws a system in two passes, split halfway between the two staves, and gives the dimmed pass a lower opacity. Nothing is laid over the sheet, so a bar highlight behind it is not affected. A stem or beam that crosses between the staves changes strength at the split, which is acceptable.
-- The title block is left out, regular bars are numbered, and the file's own line breaks are ignored so that rows fill the window. Both staves of a two-staff part are always drawn, also where one hand has nothing to play.
+- **One dimmed hand** is part of the view, because HPA-869 needs it and a single-colour drawing cannot add it later. The view draws a system in two passes, split halfway between the two staves, and gives the dimmed pass a lower opacity. The part name at the left of a row is not dimmed. Nothing is laid over the sheet, so a bar highlight behind it is not affected. A stem or beam that crosses between the staves changes strength at the split, which is acceptable.
+- The title block is left out, regular bars are numbered, and the file's own line breaks are ignored so that rows fill the window. A very short last row keeps its natural width. Both staves of a two-staff part are always drawn, also where one hand has nothing to play.
 
 ### Developer preview
 
-A `#if DEBUG` view next to the Toybox gallery, reachable only from Xcode previews and hosted tests. It shows one MuseScore and one MusicXML score, each with its sheet and its list of notes with times. The two sample files live in a folder that the app target lists under Development Assets, a setting the project does not have yet. Xcode leaves such files out of archives, and an acceptance check proves it.
+A `#if DEBUG` view next to the Toybox gallery, reachable only from Xcode previews and hosted tests. It shows two MuseScore scores, one saved by MuseScore 4 and one by MuseScore 3, each with its sheet and its list of notes with times. The two sample files live in a folder that the app target lists under Development Assets, a setting the project does not have yet. Xcode leaves such files out of archives, and an acceptance check proves it.
 
 ## Platform minimum
 
@@ -135,9 +141,16 @@ The ticket assumes the library draws on macOS 14. It does not. Two ways to deal 
 
 Confirmed by the project owner on 2026-12-22. There are no real users yet, so this is the cheaper option. The iPad minimum stays at 17.5.
 
-## If the trial fails
+## The trial and what was decided
 
-A failed check means the package is built on Verovio instead, as the ticket says. The contract above stays the same, but MuseScore files are dropped, the sheet becomes a web view and an LGPL credit is needed. In that case, update this spec first, in the same PR, and say on HPA-866 that import is MusicXML only.
+The trial ran on 2026-12-22, and its comment on HPA-865 has the evidence. Two checks named in the ticket failed:
+
+- The library does not build with Xcode 26.1.1, the version CI used.
+- MusicXML import loses too much. First and second endings and slurs are not read, a written tempo next to words is replaced by a guess, a voice with a gap loses its place, and a tie between two voices is dropped.
+
+Everything checked on MuseScore files passed, including the note counts, the position of every note on the sheet, Light and Dark, and smooth scrolling.
+
+The ticket's fallback was Verovio. That would have meant no MuseScore files, a web view and an LGPL credit. The project owner chose instead to keep the library, move CI to Xcode 26.6 and support only MuseScore files for now. The contract above stays the same. HPA-866 must be told that import is MuseScore only.
 
 ## Trade-offs
 
@@ -146,19 +159,13 @@ A failed check means the package is built on Verovio instead, as the ticket says
 - **One note that knows its hands, instead of one note per hand.** Per-hand notes would need merging for both-hands play in every later ticket.
 - **Reading the file again each time instead of storing notes.** Slower to open, but there is no second copy to keep in step. HPA-866 can add caching if opening is slow.
 - **Relying on a young library written mostly by one person.** The package boundary and the exact pin keep the cost of leaving it inside one folder.
+- **MuseScore files only.** Other apps export MusicXML, so a player with such a file has to convert it in MuseScore first. Supporting it later means fixing the library's importer, preparing the file before reading it, or a second engine.
+- **A newer Xcode.** Everyone who builds the app needs Xcode 26.4 or later, also for drum work.
 
 ## Risks
 
-These come from reading the library's source only. Each one is checked in the trial, before the package is built:
+The trial checked the risks found by reading the library's source: timing without jumps and holds, a frame for every played note, recolouring, repeats in a later part and the layout options. Package tests keep them checked. What remains:
 
-- **Timing without jumps and holds.** Removing D.C., D.S., fermata and breath stretching on a copy must not change the drawing. The library's score is a plain value, so this should hold.
-- **Notes to drawing.** Every played note needs a frame on the sheet, including notes on the other staff, notes under 8va and repeated bars. This design walks the score itself and uses the library only to order the bars, because its MIDI events do not point back to printed notes.
-- **Recolouring.** The library's "draw one system" call must leave the background transparent, with no black left in Dark, and splitting it in two for a dimmed hand must look right.
-- **Repeats in a later part.** Taking the piano out of a file with several parts must keep the repeats, endings and tempo, in the times and in the drawing.
-- **Layout options.** It must be possible to hide the title block, number every regular bar, always draw both staves and ignore the file's line breaks.
-- **Unused modules.** The build must not fail on the macro tooling of the audio module that we do not use.
-
-Other risks:
-
-- No score saved by the current MuseScore is attached to the ticket. Unless one is added, the trial reports the newest file format as untested.
-- The expected counts for `Reunion` were checked against MuseScore 3's own playback. If the library disagrees, find the rule that differs before changing a number.
+- **The newest file format** was checked only with copies converted by MuseScore 4.4, not with a file saved by hand in a newer release.
+- **The expected counts for `Reunion`** were checked against MuseScore 3's own playback. If the library disagrees, find the rule that differs before changing a number.
+- **A MuseScore file with first and second endings** is not among the ticket's test scores apart from Goldberg. A small hand-written score covers it.
