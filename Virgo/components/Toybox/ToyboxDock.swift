@@ -16,6 +16,12 @@ struct ToyboxDock: View {
     @ScaledMetric(relativeTo: .body) private var scaledIconSize: CGFloat =
         ToyboxMetrics.dockIconSize
 
+    // Keep the tile's default 9pt vertical margin so the selection pill
+    // stays visible when Dynamic Type grows the tile past 52pt.
+    private var dockTileVerticalMargin: CGFloat {
+        (ToyboxMetrics.dockButtonHeight - ToyboxMetrics.dockIconTileSize) / 2
+    }
+
     var body: some View {
         ViewThatFits(in: .horizontal) {
             labeledRow(theme: ToyboxTheme.resolve(colorScheme))
@@ -41,6 +47,7 @@ struct ToyboxDock: View {
                 dockButton(destination, theme: theme) {
                     HStack(spacing: ToyboxMetrics.dockIconLabelGap) {
                         symbol(destination, theme: theme)
+                            .padding(.vertical, dockTileVerticalMargin)
                         Text(destination.title)
                             .font(ToyboxType.button)
                     }
@@ -53,14 +60,11 @@ struct ToyboxDock: View {
     }
 
     private func iconRow(theme: ToyboxTheme) -> some View {
-        // Keep the tile's default 9pt vertical margin so the selection pill
-        // stays visible when Dynamic Type grows the tile past 52pt.
-        let verticalMargin = (ToyboxMetrics.dockButtonHeight - ToyboxMetrics.dockIconTileSize) / 2
-        return HStack(spacing: ToyboxMetrics.dockGap) {
+        HStack(spacing: ToyboxMetrics.dockGap) {
             ForEach(AppDestination.allCases) { destination in
                 dockButton(destination, theme: theme) {
                     symbol(destination, theme: theme)
-                        .padding(.vertical, verticalMargin)
+                        .padding(.vertical, dockTileVerticalMargin)
                         .frame(
                             minWidth: ToyboxMetrics.dockIconButtonWidth,
                             minHeight: ToyboxMetrics.dockButtonHeight

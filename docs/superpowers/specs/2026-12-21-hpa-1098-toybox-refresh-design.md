@@ -95,7 +95,7 @@ Roles that change between modes go into `ToyboxThemeHex` / `ToyboxTheme`, so uni
 - Labelled row padding goes from 20 / 20 to **9 leading, 18 trailing**, as on the board (`padding:0 18px 0 9px`). This replaces `dockLabelHorizontalPadding` with `dockLabelLeadingPadding` and `dockLabelTrailingPadding`.
 - Add `dockIconTileSize = 34`. The tile radius reuses `chipRadius` (11).
 - The icon-only row keeps `dockIconButtonWidth = 64`. The 34pt tile fits, so the 320pt fit check still holds.
-- The icon-only row keeps the tile's default 9pt vertical breathing room, `(dockButtonHeight − dockIconTileSize) / 2`, inside the 52pt min frame so the selection pill remains visible when the tile scales with Dynamic Type. Default metrics stay 64 × 52 / 284pt row.
+- Both rows keep the tile's default 9pt vertical breathing room, `(dockButtonHeight − dockIconTileSize) / 2`, inside the 52pt min frame so the selection pill remains visible when the tile scales with Dynamic Type. Default icon-row metrics stay 64 × 52 / 284pt row.
 - Both rows add `.help(destination.title)` under `#if os(macOS)`.
 - The glyph stays `AppDestination.systemImage`. The board's custom SVGs are only references for the shape. SF Symbols are already the app's icon source.
 

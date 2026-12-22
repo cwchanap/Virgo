@@ -62,7 +62,7 @@ Known issue: the full `VirgoTests` run has a pre-existing flaky SwiftData crash 
   - The glyph is at `dockIconSize` in `theme.textOnCandy`.
   - It is centred on a `dockIconTileSize` square with `chipRadius` corners, filled with `destination.toyboxCandy.color`.
   - The tile is used by both rows.
-- [ ] `ToyboxDock.iconRow`: keep the tile's default 9pt vertical breathing room `(dockButtonHeight − dockIconTileSize) / 2` inside the 52pt min frame so the selection pill stays visible when Dynamic Type scales the tile; default metrics stay 64 × 52 / 284pt row.
+- [ ] `ToyboxDock`: keep the tile's default 9pt vertical breathing room `(dockButtonHeight − dockIconTileSize) / 2` in both rows inside the 52pt min frame so the selection pill stays visible when Dynamic Type scales the tile; default icon-row metrics stay 64 × 52 / 284pt row.
 - [ ] Add `#if os(macOS) .help(destination.title) #endif` on each dock button.
 - [ ] `ToyboxAppShellTests`:
   - Update the metrics test. The 320pt icon-row fit must still pass.
