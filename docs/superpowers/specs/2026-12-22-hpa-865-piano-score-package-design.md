@@ -2,7 +2,7 @@
 
 2026-12-22 · Proposed · [HPA-865](https://linear.app/cwchanap/issue/HPA-865/piano-read-musescore-and-musicxml-scores-and-draw-the-sheet) · [Implementation plan](../plans/2026-12-22-hpa-865-piano-score-package.md)
 
-Baseline: main `18ca37b`. Design source: the ticket image `piano-1-sheet.png` (Light and Dark). Later piano tickets that build on this one: HPA-866 (import), HPA-869 (follow a song), HPA-872 (judge and score).
+Baseline: main `8c76388`, which includes the Toybox refresh (HPA-1098) and the drum art (HPA-1097). Design source: the ticket image `piano-1-sheet.png` (Light and Dark). Later piano tickets that build on this one: HPA-866 (import), HPA-869 (follow a song), HPA-872 (judge and score).
 
 ## Goal and scope
 
@@ -89,7 +89,7 @@ Use the first part whose instrument is a piano or another keyboard. If no part s
 
 ### Drawing
 
-- The app passes ink, and nothing else, as a plain colour, the same way it feeds `DrumNotation`. The package knows nothing about Toybox. The card behind the sheet belongs to the app. Ink is `#17131F` in Light and `#F7F3FF` in Dark, and coloured marks in a file are drawn in ink too.
+- The app passes one ink colour as a plain value, and the package knows nothing about Toybox. Unlike the drum sheet, which has a second, lighter colour for staff lines, the piano mockup draws staff lines in ink too. Notes are not coloured by drum, level or hand. The card behind the sheet belongs to the app. Ink is `#17131F` in Light and `#F7F3FF` in Dark, and coloured marks in a file are drawn in ink too.
 - One canvas per system in a lazy stack, so only visible rows are drawn. If the trial shows this is not smooth on the long score, try one cached image per system before giving up on the library.
 - Layout runs off the main thread and again when the width changes. The previous sheet stays on screen until the new one is ready.
 - The title block is left out, bars are numbered, and the file's own line breaks are ignored so that rows fill the window.
