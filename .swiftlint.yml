@@ -15,6 +15,7 @@ excluded:
   - .git
   - Virgo/GraphQL/Generated # Apollo-generated code, not hand-maintained
   - Packages/DrumNotation/.build # SPM build directory, generated code
+  - Packages/PianoScore/.build # includes the source of every downloaded dependency
 
 # Disabled rules
 disabled_rules:

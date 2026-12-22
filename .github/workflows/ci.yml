@@ -24,7 +24,7 @@ jobs:
       - name: Select Xcode version
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '26.1.1'
+          xcode-version: '26.6'
         
       - name: Show Xcode version
         run: xcodebuild -version
@@ -73,6 +73,9 @@ jobs:
 
       - name: Run DrumNotation package tests
         run: swift test --package-path Packages/DrumNotation --enable-code-coverage
+
+      - name: Run PianoScore package tests
+        run: swift test --package-path Packages/PianoScore --enable-code-coverage
 
       - name: Run unit tests
         # Hang guard kept (2026-12-16): the suite previously stalled
@@ -153,54 +156,63 @@ jobs:
           set -euo pipefail
           COVERAGE_DIR="$GITHUB_WORKSPACE/coverage"
           PACKAGE_LCOV="$COVERAGE_DIR/package.lcov"
-          PKG_BUILD_DIR="$GITHUB_WORKSPACE/Packages/DrumNotation/.build"
 
           mkdir -p "$COVERAGE_DIR"
+          : > "$PACKAGE_LCOV"
 
-          # This report is required: fail closed rather than let a missing
-          # upload pass silently. The SwiftPM product layout differs across
-          # toolchains/build systems (<Package>PackageTests.xctest under
-          # .build/debug vs <TestTarget>.xctest under .build/out/Products),
-          # so discover the test bundle and coverage profile instead of
-          # assuming names.
-          if [ ! -d "$PKG_BUILD_DIR" ]; then
-            echo "error: no package build directory at $PKG_BUILD_DIR — did the package test step run?"
-            exit 1
-          fi
+          for PACKAGE in DrumNotation PianoScore; do
+            PKG_BUILD_DIR="$GITHUB_WORKSPACE/Packages/$PACKAGE/.build"
 
-          PROF=$(find "$PKG_BUILD_DIR" -name "*.profdata" -type f | sort | head -1)
-          XCTEST_BUNDLE=$(find "$PKG_BUILD_DIR" -name "*.xctest" -type d -not -path "*/checkouts/*" | sort | head -1)
-          BIN=""
-          if [ -n "$XCTEST_BUNDLE" ]; then
-            BIN=$(find "$XCTEST_BUNDLE" -path "*/Contents/MacOS/*" -type f | sort | head -1)
-          fi
+            # This report is required: fail closed rather than let a missing
+            # upload pass silently. The SwiftPM product layout differs across
+            # toolchains/build systems (<Package>PackageTests.xctest under
+            # .build/debug vs <TestTarget>.xctest under .build/out/Products),
+            # so discover the test bundle and coverage profile instead of
+            # assuming names.
+            if [ ! -d "$PKG_BUILD_DIR" ]; then
+              echo "error: no package build directory at $PKG_BUILD_DIR — did the package test step run?"
+              exit 1
+            fi
 
-          if [ -z "$PROF" ] || [ -z "$BIN" ]; then
-            echo "error: package coverage inputs not found under $PKG_BUILD_DIR"
-            echo "profdata: ${PROF:-<none>}"
-            echo "xctest bundle: ${XCTEST_BUNDLE:-<none>}"
-            echo "test binary: ${BIN:-<none>}"
-            echo "candidates under $PKG_BUILD_DIR:"
-            find "$PKG_BUILD_DIR" \( -name "*.profdata" -o -name "*.xctest" \) | sort || true
-            exit 1
-          fi
+            PROF=$(find "$PKG_BUILD_DIR" -name "*.profdata" -type f | sort | head -1)
+            XCTEST_BUNDLE=$(find "$PKG_BUILD_DIR" -name "*.xctest" -type d -not -path "*/checkouts/*" | sort | head -1)
+            BIN=""
+            if [ -n "$XCTEST_BUNDLE" ]; then
+              BIN=$(find "$XCTEST_BUNDLE" -path "*/Contents/MacOS/*" -type f | sort | head -1)
+            fi
 
-          echo "Exporting package coverage to lcov format..."
-          echo "profdata: $PROF"
-          echo "test binary: $BIN"
+            if [ -z "$PROF" ] || [ -z "$BIN" ]; then
+              echo "error: package coverage inputs not found under $PKG_BUILD_DIR"
+              echo "profdata: ${PROF:-<none>}"
+              echo "xctest bundle: ${XCTEST_BUNDLE:-<none>}"
+              echo "test binary: ${BIN:-<none>}"
+              echo "candidates under $PKG_BUILD_DIR:"
+              find "$PKG_BUILD_DIR" \( -name "*.profdata" -o -name "*.xctest" \) | sort || true
+              exit 1
+            fi
 
-          # Relativize SF paths to the repo root and drop non-source records
-          # (test files and .build derived sources are not production code).
-          xcrun llvm-cov export -format=lcov -instr-profile "$PROF" "$BIN" \
-            | sed "s|^SF:$GITHUB_WORKSPACE/|SF:|" \
-            | awk '/^SF:/ { skip = ($0 ~ /\.build\// || $0 ~ /\/Tests\//) } !skip { print }' \
-            > "$PACKAGE_LCOV"
+            echo "Exporting $PACKAGE coverage to lcov format..."
+            echo "profdata: $PROF"
+            echo "test binary: $BIN"
 
-          if [ ! -s "$PACKAGE_LCOV" ]; then
-            echo "error: package coverage export produced empty file"
-            rm -f "$PACKAGE_LCOV"
-            exit 1
-          fi
+            # Relativize SF paths to the repo root and drop non-source records
+            # (test files, and dependency and derived sources under .build, are
+            # not production code of this repo).
+            REPORT="$COVERAGE_DIR/$PACKAGE.lcov.part"
+            xcrun llvm-cov export -format=lcov -instr-profile "$PROF" "$BIN" \
+              | sed "s|^SF:$GITHUB_WORKSPACE/|SF:|" \
+              | awk '/^SF:/ { skip = ($0 ~ /\.build\// || $0 ~ /\/Tests\//) } !skip { print }' \
+              > "$REPORT"
+
+            if ! grep -q '^SF:' "$REPORT"; then
+              echo "error: $PACKAGE coverage export has no source records"
+              rm -f "$PACKAGE_LCOV"
+              exit 1
+            fi
+
+            cat "$REPORT" >> "$PACKAGE_LCOV"
+            rm "$REPORT"
+          done
 
           echo "Package coverage report created at $PACKAGE_LCOV"
           head -5 "$PACKAGE_LCOV"
@@ -226,7 +238,7 @@ jobs:
       - name: Select Xcode version
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '26.1.1'
+          xcode-version: '26.6'
 
       - name: Generate ServerEndpoints.env from CI variables
         env:
@@ -250,7 +262,7 @@ jobs:
   build-ios:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: Build (iPad Simulator)
-    runs-on: macos-15
+    runs-on: macos-26
 
     steps:
       - name: Checkout code
@@ -259,7 +271,7 @@ jobs:
       - name: Select Xcode version
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '26.1.1'
+          xcode-version: '26.6'
 
       - name: Generate ServerEndpoints.env from CI variables
         env:
@@ -294,7 +306,7 @@ jobs:
       - name: Select Xcode version
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '26.1.1'
+          xcode-version: '26.6'
 
       - name: Generate ServerEndpoints.env from CI variables
         env:

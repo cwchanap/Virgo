@@ -10,6 +10,7 @@
 		2459AB302FE387E8000C5CDF /* Apollo in Frameworks */ = {isa = PBXBuildFile; productRef = A90110000000000000000002 /* Apollo */; };
 		2459AB312FE387E8000C5CDF /* ApolloAPI in Frameworks */ = {isa = PBXBuildFile; productRef = A90110000000000000000003 /* ApolloAPI */; };
 		2459AB322FE387E8000C5CDF /* DrumNotation in Frameworks */ = {isa = PBXBuildFile; productRef = A90110000000000000000005 /* DrumNotation */; };
+		2459AB332FE387E8000C5CDF /* PianoScore in Frameworks */ = {isa = PBXBuildFile; productRef = A90110000000000000000007 /* PianoScore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -74,6 +75,7 @@
 				2459AB312FE387E8000C5CDF /* ApolloAPI in Frameworks */,
 				2459AB302FE387E8000C5CDF /* Apollo in Frameworks */,
 				2459AB322FE387E8000C5CDF /* DrumNotation in Frameworks */,
+				2459AB332FE387E8000C5CDF /* PianoScore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -145,6 +147,7 @@
 				A90110000000000000000002 /* Apollo */,
 				A90110000000000000000003 /* ApolloAPI */,
 				A90110000000000000000005 /* DrumNotation */,
+				A90110000000000000000007 /* PianoScore */,
 			);
 			productName = Virgo;
 			productReference = 24829CE72E1217CA00F99FD7 /* Virgo.app */;
@@ -230,6 +233,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				A90110000000000000000004 /* XCLocalSwiftPackageReference "DrumNotation" */,
+				A90110000000000000000006 /* XCLocalSwiftPackageReference "PianoScore" */,
 				A90110000000000000000001 /* XCRemoteSwiftPackageReference "apollo-ios" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -330,7 +334,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 17.5;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cwchanap.Virgo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -367,7 +371,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 17.5;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cwchanap.Virgo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -502,7 +506,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.5;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cwchanap.VirgoTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -523,7 +527,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.5;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cwchanap.VirgoTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -543,7 +547,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.5;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cwchanap.VirgoUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -563,7 +567,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.5;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cwchanap.VirgoUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -622,6 +626,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/DrumNotation;
 		};
+		A90110000000000000000006 /* XCLocalSwiftPackageReference "PianoScore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/PianoScore;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -649,6 +657,10 @@
 		A90110000000000000000005 /* DrumNotation */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = DrumNotation;
+		};
+		A90110000000000000000007 /* PianoScore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PianoScore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
