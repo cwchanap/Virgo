@@ -107,15 +107,15 @@ Every sub-step leaves the app and test targets building. Each moved API switches
   - `roundedBPMText` keeps its existing cases.
   - Delete the `formattedEffectiveBPM` test. The presets test is renamed in Step 7.
 - [ ] `ToyboxSliderMath` (painting helpers only; `adjusted` and the drag, keyboard and VoiceOver maths stay untouched):
-  - `visibleTicks(_:in:)`: finite and inside `range`.
-  - `isActiveTick(_:value:in:step:)`: `half` is half of the finite `step > 0`, else half of a tenth of the range. Returns `((tick - half)...(tick + half)).contains(value)`. Use a closed interval, not `abs(tick - value) <= half`: `abs(0.775 - 0.75)` is `0.025000000000000022`.
+  - `visibleTicks(_:in:)`: finite, inside `range` and deduplicated in first-seen order, since the values are `ForEach` IDs.
+  - `isActiveTick(_:value:in:step:)`: `half` is half of the finite `step > 0`, else half of a tenth of the range. Returns false when `tick`, `value` or `half` is non-finite, otherwise `((tick - half)...(tick + half)).contains(value)`. Use a closed interval, not `abs(tick - value) <= half`: `abs(0.775 - 0.75)` is `0.025000000000000022`.
 - [ ] `ToyboxSlider`: add `ticks: [Double] = []`. Draw `visibleTicks` as 3 × 34pt capsules behind the track at the knob-centre x for each value. Colour is `theme.ink` when `isActiveTick`, else `theme.tick`.
 - [ ] `ToyboxControlsTests`:
   - Pure tests:
-    - `visibleTicks` drops NaN, ±infinity and out-of-range ticks.
+    - `visibleTicks` drops NaN, ±infinity, out-of-range and duplicate ticks.
     - `isActiveTick` for the 0.75 tick at step 0.05 is true at 0.725 and 0.775 (both closed ends) and false at 0.72 and 0.78.
-    - `isActiveTick` with `step: nil` uses a tenth of the range.
-  - Raster: render the slider at value 1.0 with the four tick marks on a 230 × 44pt canvas with `rasterizeHostedView`, in Light and Dark. That helper is one pixel per point. Sample row 6, inside the tick tip (5–7pt), above the knob's top at 7pt and the track at 13pt. Use each tick's centre column, from the knob-centre maths. Expect `ink` at the 1.0 tick and `tick` at the 0.5 tick (±2).
+    - `isActiveTick` with `step: nil` uses a tenth of the range; non-finite inputs and an overflowing implicit width return false.
+  - Raster: render the slider at value 1.0 with the four tick marks on a 230 × 44pt canvas with `rasterizeView` at scale 1, in Light and Dark. Sample row 6, inside the tick tip (5–7pt), above the knob's top at 7pt and the track at 13pt. Use each tick's centre column, from the knob-centre maths. Expect `ink` at the 1.0 tick and `tick` at the 0.5 tick (±2).
   - The existing keyboard and VoiceOver step tests pass unchanged.
 - [ ] Add a ticked slider to the controls gallery.
 

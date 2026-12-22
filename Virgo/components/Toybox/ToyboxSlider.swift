@@ -42,9 +42,10 @@ enum ToyboxSliderMath {
         return clamp((value - range.lowerBound) / span, to: 0...1)
     }
 
-    /// Ticks that are finite and inside `range`, keeping the given order.
+    /// Ticks that are finite and inside `range`, deduplicated while keeping the given order.
     static func visibleTicks(_ ticks: [Double], in range: ClosedRange<Double>) -> [Double] {
-        ticks.filter { $0.isFinite && range.contains($0) }
+        var seen = Set<Double>()
+        return ticks.filter { $0.isFinite && range.contains($0) && seen.insert($0).inserted }
     }
 
     /// True when `value` lies in the closed interval `(tick - half)...(tick + half)`,
@@ -66,8 +67,8 @@ enum ToyboxSliderMath {
         let half = resolvedStep / 2
         let lower = tick - half
         let upper = tick + half
-        // A NaN or reversed bound would trap when forming the range; never active then.
-        guard lower <= upper else { return false }
+        // Non-finite inputs/widths or a reversed bound make the interval meaningless.
+        guard tick.isFinite, value.isFinite, half.isFinite, lower <= upper else { return false }
         return (lower...upper).contains(value)
     }
 

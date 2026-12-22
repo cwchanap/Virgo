@@ -192,8 +192,8 @@ The layout ladder from HPA-1018 stays (regular, stacked, compact single row, com
 - Each tick is a 3 × 34pt capsule (y 5–39 of the 44pt control) centred vertically, drawn **behind** the track at `knobCenterX` for that value. The knob's travel maths places it, so a tick lines up exactly with the knob at that value.
   - The 30pt knob (y 7–37) covers the active tick except for 2pt tips above and below it. That matches the board: ticks `top:5px; height:34px`, knob `top:7px; height:30px`. Tick geometry is unchanged; the knob's 2pt hard shadow covers the lower 2pt tip, as on the board.
 - Two pure helpers on `ToyboxSliderMath`, unit-tested directly:
-  - `visibleTicks(_:in:)` keeps only finite ticks inside `range`.
-  - `isActiveTick(_:value:in:step:)` is true when `value` lies in the closed interval `(tick − half)...(tick + half)`, where `half` is half of the finite `step > 0`, else half of a tenth of the range. An interval test is used because `abs(0.775 − 0.75)` is `0.025000000000000022` in Double, so an `abs(…) ≤ 0.025` check would reject the boundary.
+  - `visibleTicks(_:in:)` keeps only finite ticks inside `range`, deduplicated in first-seen order because the values are the `ForEach` IDs.
+  - `isActiveTick(_:value:in:step:)` is true when `value` lies in the closed interval `(tick − half)...(tick + half)`, where `half` is half of the finite `step > 0`, else half of a tenth of the range. Non-finite `tick`, `value` or `half` returns false. An interval test is used because `abs(0.775 − 0.75)` is `0.025000000000000022` in Double, so an `abs(…) ≤ 0.025` check would reject the boundary.
   - These are painting helpers only. `adjusted` and the drag, keyboard and VoiceOver maths are not touched.
 - Colour is `theme.ink` for the active tick, otherwise `theme.tick`. This matches the board, where the active tick is ink and the others are grey.
 - Ticks are decorative. The slider already ignores children for accessibility.
@@ -245,8 +245,8 @@ All tests are unit tests on macOS (Swift Testing). No golden, `DrumNotation` pac
   - a raster samples a small interior patch about 13pt above each pad's centre, clear of the letter and the rounded corners, equal to its level candy
   - gallery calls drop `tint:`
 - `ToyboxControlsTests`:
-  - `visibleTicks` drops NaN, ±infinity and out-of-range values.
-  - `isActiveTick` at step 0.05 holds at both closed ends (0.725 and 0.775 for the 0.75 tick) and fails just outside (0.72 and 0.78). With `step: nil` it falls back to a tenth of the range.
+  - `visibleTicks` drops NaN, ±infinity, out-of-range and duplicate values.
+  - `isActiveTick` at step 0.05 holds at both closed ends (0.725 and 0.775 for the 0.75 tick) and fails just outside (0.72 and 0.78). With `step: nil` it falls back to a tenth of the range; non-finite inputs and an overflowing implicit width return false.
   - A raster of the ticked slider at value 1.0, on a 230 × 44pt canvas at 1× (the raster helpers give one pixel per point), samples pixel row 6. That row is inside the tick tip (5–7pt), above the knob's top at 7pt and the track at 13pt. Expect ink at the 1.0 tick's centre column and `tick` at the 0.5 tick's, in Light and Dark.
   - Keyboard and VoiceOver steps are unchanged.
 - `ToyboxActionsTests`:
