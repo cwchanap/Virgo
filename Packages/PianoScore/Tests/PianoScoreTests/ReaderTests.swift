@@ -52,6 +52,24 @@ struct ReaderTests {
         #expect(error(data.prefix(data.count / 2), "a.mscz") == .unreadable)
     }
 
+    @Test("A damaged score is refused or read, and never crashes", arguments: [
+        // Staves with different numbers of bars.
+        [TestPart(staves: [[bar(chord(60)), bar(chord(62))], [bar(chord(48))]])],
+        [TestPart(staves: [[bar(chord(60))], [bar(chord(48)), bar(chord(50))]])],
+        // A part without staves, and staves without bars.
+        [TestPart(staves: [])],
+        [TestPart(staves: [[], []])],
+        // Numbers no real file has.
+        [TestPart(staves: [[bar(time(4, 0) + chord(60)), bar(time(0, 4) + chord(62))]])],
+        [TestPart(staves: [[bar(chord(60)), "<Measure><measureRepeatCount>-5</measureRepeatCount>"
+            + "<voice>\(rest())</voice></Measure>"]])],
+        [TestPart(staves: [[bar(chord(60, extra: "<staffMove>9</staffMove>")), bar(chord(62))]])]
+    ])
+    func impossible(parts: [TestPart]) {
+        let document = try? PianoScoreDocument(data: mscx(parts), fileName: "a.mscx")
+        _ = document?.sheet(width: 600)
+    }
+
     @Test("A score with only drums is refused")
     func drumsOnly() {
         let drums = TestPart(name: "Drumset", instrument: "drumset", drums: true,

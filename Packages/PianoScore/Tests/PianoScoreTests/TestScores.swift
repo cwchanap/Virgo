@@ -10,7 +10,7 @@ func committedScore(_ name: String) throws -> PianoScoreDocument {
 
 // MARK: - Small hand-written MuseScore 4 scores, one rule each
 
-struct TestPart {
+struct TestPart: Sendable {
     var name = "Piano"
     var instrument = "piano"
     var drums = false

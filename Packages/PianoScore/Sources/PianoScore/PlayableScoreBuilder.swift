@@ -113,8 +113,7 @@ struct PlayableScoreBuilder {
     private static func meters(_ staff: Staff) -> [PianoTimeSignature] {
         var current = PianoTimeSignature(beats: 4, noteValue: 4)
         return staff.measures.map { measure in
-            for case let .timeSignature(signature) in measure.voices.flatMap(\.elements)
-            where signature.numerator > 0 && signature.denominator > 0 {
+            for case let .timeSignature(signature) in measure.voices.flatMap(\.elements) {
                 current = PianoTimeSignature(beats: signature.numerator, noteValue: signature.denominator)
             }
             return current
@@ -195,7 +194,7 @@ struct PlayableScoreBuilder {
 
     private static func repeatLength(_ index: Int, in staff: Staff) -> Int? {
         // The sign sits in one bar of its group, and `measureRepeatCount` is a bar's place in that group.
-        let place = staff.measures[index].measureRepeatCount
+        let place = staff.measures[index].measureRepeatCount.map { max(1, $0) }
         let first = max(0, index - ((place ?? 1) - 1))
         let last = place == nil ? index : min(first + 3, staff.measures.count - 1)
         for bar in first ... last {
