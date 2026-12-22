@@ -413,6 +413,7 @@ jobs:
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.id }}" \
             -configuration Debug \
             -only-testing:VirgoTests/ToyboxTypeAccessibilityTests \
+            -only-testing:VirgoTests/ToyboxDockTests \
             -parallel-testing-enabled NO \
             ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_REQUIRED=NO \
