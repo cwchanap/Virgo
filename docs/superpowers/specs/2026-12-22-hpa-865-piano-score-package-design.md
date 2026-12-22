@@ -131,7 +131,7 @@ Repeats, endings and tempo belong to the whole score, so they are kept when the 
 
 ### Developer preview
 
-A `#if DEBUG` view next to the Toybox gallery, reachable only from Xcode previews and hosted tests. It shows two MuseScore scores, one saved by MuseScore 4 and one by MuseScore 3, each with its sheet and its list of notes with times. The two sample files live in a folder that the app target lists under Development Assets, a setting the project does not have yet. Xcode leaves such files out of archives, and an acceptance check proves it.
+A `#if DEBUG` view next to the Toybox gallery, reachable only from Xcode previews and hosted tests. It shows two MuseScore scores, one saved by MuseScore 4 and one by MuseScore 3, each with its sheet and its list of notes with times. The two sample files live in a folder that the app target lists under Development Assets, a setting the project does not have yet. That setting alone did not keep files of a synchronized folder out of the archive, so the Release configuration also excludes them by name (`EXCLUDED_SOURCE_FILE_NAMES`), and an acceptance check proves it.
 
 ## Platform minimum
 

@@ -218,8 +218,8 @@ a note or chord hidden in the file is left out; a repeat-the-bar sign plays that
 
 Run its tests with `swift test --package-path Packages/PianoScore`; timings of the long score run only with
 `PIANO_SCORE_TIMINGS=1 swift test -c release --package-path Packages/PianoScore --filter PerformanceTests`.
-The debug-only `PianoScorePreview` shows two sample files from `Virgo/PreviewContent/` (a Development Assets
-folder, left out of archives); `PianoScorePreviewTests` writes its PNGs when `TEST_RUNNER_VIRGO_SCREENSHOT_DIR`
+The debug-only `PianoScorePreview` shows two sample files from `Virgo/PreviewContent/` (left out of Release
+builds by name through `EXCLUDED_SOURCE_FILE_NAMES`, so add any new sample's name there); `PianoScorePreviewTests` writes its PNGs when `TEST_RUNNER_VIRGO_SCREENSHOT_DIR`
 is set. Nothing in the shipping app uses the package yet.
 
 ### Gameplay Architecture
