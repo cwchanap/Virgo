@@ -1,0 +1,317 @@
+import SheetMusicCore
+import SheetMusicMIDI
+
+/// Turns a one-part score into a `PlayableScore`. It walks the written notes itself, because the library's MIDI
+/// output loses the staff a note is printed on and the link back to the drawing.
+struct PlayableScoreBuilder {
+    private let score: Score
+    private let tempoMap: ResolvedTempoMap
+    private let clock: NotatedClock
+    private let staves: [Staff]
+    private let durations: [[Fraction]]
+    private let ottavas: [[OttavaRange]]
+    private let meters: [PianoTimeSignature]
+
+    private var notes: [PendingNote] = []
+    private var bars: [PlayedBar] = []
+    private var tempos: [PianoTempoChange] = []
+    private var judged: [Moment: Int] = [:]
+
+    static func build(_ score: Score) -> PlayableScore {
+        var builder = PlayableScoreBuilder(score)
+        return builder.build()
+    }
+
+    private init(_ written: Score) {
+        score = Self.withoutJumpsAndHolds(written)
+        tempoMap = score.resolvedTempoMap()
+        clock = score.notatedClock(tempoMap: tempoMap)
+        staves = Array(score.parts[0].staves)
+        durations = staves.map { $0.measures.effectiveMeasureDurations() }
+        ottavas = staves.map(Self.ottavaRanges)
+        meters = Self.meters(staves[0])
+    }
+
+    private mutating func build() -> PlayableScore {
+        var elapsed = 0.0
+        var previous: Int?
+        for (played, span) in MidiRenderer.playbackUnroll(score: score).spans.enumerated() {
+            let measure = span.measureIndex
+            // The bar's own length. The library sums the first voice instead, which tuplets can round short.
+            let length = durations[0][measure].ticks(division: score.division)
+            let origin = clock.seconds(measureIndex: measure, tickInMeasure: 0)
+            let seconds = { [clock, elapsed] (tick: Int) in
+                elapsed + (clock.seconds(measureIndex: measure, tickInMeasure: tick) - origin)
+            }
+            addTempos(measure: measure, length: length,
+                      jumped: previous.map { measure != $0 + 1 } ?? true, seconds: seconds)
+            bars.append(PlayedBar(
+                id: played,
+                printedID: PrintedBarID(index: measure),
+                number: score.displayedMeasureNumber(at: measure),
+                start: elapsed,
+                length: seconds(length) - elapsed,
+                timeSignature: meters[measure],
+                beatTimes: beatTicks(measure: measure, length: length).map(seconds)
+            ))
+            for staffIndex in staves.indices {
+                addNotes(staffIndex: staffIndex, measure: measure, played: played, seconds: seconds)
+            }
+            elapsed = seconds(length)
+            previous = measure
+        }
+        return PlayableScore(
+            notes: numberedNotes(),
+            bars: bars,
+            tempoChanges: tempos,
+            length: elapsed,
+            hasTwoStaves: staves.count >= 2
+        )
+    }
+
+    private func numberedNotes() -> [PlayableNote] {
+        notes
+            .sorted { ($0.start, $0.pitch, $0.isJudged ? 1 : 0) < ($1.start, $1.pitch, $1.isJudged ? 1 : 0) }
+            .enumerated()
+            .map { index, note in
+                PlayableNote(id: index, pitch: note.pitch, start: note.start, hands: note.hands,
+                             isJudged: note.isJudged, barID: note.barID, printedIDs: note.printedIDs)
+            }
+    }
+
+    // MARK: - Tempo and beats
+
+    /// The markings inside this bar. After a jump the tempo in force here is listed again.
+    private mutating func addTempos(measure: Int, length: Int, jumped: Bool, seconds: (Int) -> Double) {
+        let marked = tempoMap.points(inMeasure: measure).filter { $0.tickInMeasure < length }
+        if jumped, marked.first?.tickInMeasure != 0 {
+            let inForce = tempoMap.point(inForceAtMeasure: measure, tickInMeasure: 0)
+            tempos.append(change(inForce, at: seconds(0)))
+        }
+        tempos += marked.map { change($0, at: seconds($0.tickInMeasure)) }
+    }
+
+    /// `nil` is a score without a tempo mark, which plays at 120.
+    private func change(_ point: ResolvedTempoMap.Point?, at time: Double) -> PianoTempoChange {
+        let perSecond = point?.beatsPerSecond ?? ResolvedTempoMap.defaultBeatsPerSecond
+        return PianoTempoChange(
+            time: time,
+            quarterNotesPerMinute: perSecond * 60,
+            beatUnit: PianoBeatUnit(noteValue: point?.beatNote.asFraction.denominator ?? 4, dots: point?.beatDots ?? 0),
+            beatsPerMinute: point?.beatsPerMinute ?? perSecond * 60
+        )
+    }
+
+    private func beatTicks(measure: Int, length: Int) -> [Int] {
+        let meter = meters[measure]
+        let beat = max(1, score.division * 4 / meter.noteValue)
+        // A short first bar is the end of a full one, so its beats are counted back from the barline.
+        let missing = measure == 0 ? max(0, meter.beats * beat - length) : 0
+        return Array(stride(from: (beat - missing % beat) % beat, to: length, by: beat))
+    }
+
+    private static func meters(_ staff: Staff) -> [PianoTimeSignature] {
+        var current = PianoTimeSignature(beats: 4, noteValue: 4)
+        return staff.measures.map { measure in
+            for case let .timeSignature(signature) in measure.voices.flatMap(\.elements)
+            where signature.numerator > 0 && signature.denominator > 0 {
+                current = PianoTimeSignature(beats: signature.numerator, noteValue: signature.denominator)
+            }
+            return current
+        }
+    }
+
+    // MARK: - Notes
+
+    private mutating func addNotes(staffIndex: Int, measure: Int, played: Int, seconds: (Int) -> Double) {
+        let staff = staves[staffIndex]
+        let source = Self.sourceBar(measure, in: staff)
+        let address = StaffAddress(partIndex: 0, staffIndexInPart: staffIndex)
+        for (voiceIndex, voice) in staff.measures[source].voices.enumerated() {
+            var offset = Fraction(numerator: 0, denominator: 1)
+            for (elementIndex, element) in voice.elements.enumerated() {
+                if case let .locationShift(delta) = element { offset += delta }
+                guard case let .chord(chord) = element else { continue }
+                let length = chord.duration.resolved(in: durations[staffIndex][source]).asFraction
+                defer { offset += length }
+                guard chord.visible else { continue }
+
+                let printedStaff = staffIndex + chord.staffMove
+                let hands: Set<PianoHand> = staves.count < 2 ? [] : [printedStaff <= 0 ? .right : .left]
+                let shift = ottavaShift(staffIndex: staffIndex, at: Position(measure: measure, offset: offset))
+                func add(_ note: Note, at moment: Fraction, judged: Bool, printed: PrintedNoteID.Source) {
+                    guard note.visible else { return }
+                    addNote(PendingNote(
+                        pitch: UInt8(clamping: note.pitch + shift),
+                        start: seconds(moment.ticks(division: score.division)),
+                        hands: hands, isJudged: judged, barID: played,
+                        printedIDs: [PrintedNoteID(source: printed)]
+                    ), at: moment)
+                }
+
+                let parent = VoiceElementID(staff: address, measureIndex: source, voiceIndex: voiceIndex,
+                                            elementIndex: elementIndex)
+                let graces = [(GraceNoteID.Side.before, chord.graceNotesBefore, offset),
+                              (GraceNoteID.Side.after, chord.graceNotesAfter, offset + length)]
+                for (side, chords, moment) in graces {
+                    for (graceIndex, grace) in chords.enumerated() {
+                        for (noteIndex, note) in grace.notes.enumerated() {
+                            add(note, at: moment, judged: false, printed: .grace(GraceNoteID(
+                                parent: parent, side: side, graceIndex: graceIndex, noteIndexInGraceChord: noteIndex)))
+                        }
+                    }
+                }
+                // A tied note counts once, at its start.
+                for (noteIndex, note) in chord.notes.enumerated() where note.tieBack == nil {
+                    add(note, at: offset, judged: true, printed: .note(NoteID(
+                        staff: address, measureIndex: source, voiceIndex: voiceIndex,
+                        elementIndex: elementIndex, noteIndexInChord: noteIndex)))
+                }
+            }
+        }
+    }
+
+    /// Two judged notes on one key at one moment, decided in exact score time, are one note.
+    private mutating func addNote(_ note: PendingNote, at offset: Fraction) {
+        guard note.isJudged else { return notes.append(note) }
+        let moment = Moment(barID: note.barID, offset: offset, pitch: note.pitch)
+        if let index = judged[moment] {
+            notes[index].hands.formUnion(note.hands)
+            notes[index].printedIDs += note.printedIDs
+        } else {
+            judged[moment] = notes.count
+            notes.append(note)
+        }
+    }
+
+    /// The bar whose notes a bar plays: a "repeat the last bar" sign points back over its own length.
+    private static func sourceBar(_ index: Int, in staff: Staff) -> Int {
+        var index = index
+        while let back = repeatLength(index, in: staff), back > 0, index >= back {
+            index -= back
+        }
+        return index
+    }
+
+    private static func repeatLength(_ index: Int, in staff: Staff) -> Int? {
+        // The sign sits in one bar of its group, and `measureRepeatCount` is a bar's place in that group.
+        let place = staff.measures[index].measureRepeatCount
+        let first = max(0, index - ((place ?? 1) - 1))
+        let last = place == nil ? index : min(first + 3, staff.measures.count - 1)
+        for bar in first ... last {
+            for case let .measureRepeat(sign) in staff.measures[bar].voices.flatMap(\.elements) {
+                return sign.numMeasures
+            }
+        }
+        return nil
+    }
+
+    // MARK: - 8va
+
+    /// Under an 8va line the stored pitch is the written one.
+    private func ottavaShift(staffIndex: Int, at position: Position) -> Int {
+        ottavas[staffIndex].last { $0.from <= position && position < $0.end }?.semitones ?? 0
+    }
+
+    private static func ottavaRanges(_ staff: Staff) -> [OttavaRange] {
+        let durations = staff.measures.effectiveMeasureDurations()
+        var ranges: [OttavaRange] = []
+        for (measure, bar) in staff.measures.enumerated() {
+            for voice in bar.voices {
+                var offset = Fraction(numerator: 0, denominator: 1)
+                for element in voice.elements {
+                    switch element {
+                    case let .spanner(spanner) where spanner.kind == .ottava:
+                        guard let ottava = spanner.ottava else { break }
+                        let shift = spanner.nextFractionsOffset ?? Fraction(numerator: 0, denominator: 1)
+                        ranges.append(OttavaRange(
+                            from: Position(measure: measure, offset: offset),
+                            end: Position(measure: measure + spanner.nextMeasuresOffset, offset: offset + shift),
+                            semitones: ottava.subtype.semitones
+                        ))
+                    case let .chord(chord):
+                        offset += chord.duration.resolved(in: durations[measure]).asFraction
+                    case let .locationShift(delta):
+                        offset += delta
+                    default:
+                        break
+                    }
+                }
+            }
+        }
+        return ranges
+    }
+
+    // MARK: - Playing straight through
+
+    /// The score without D.C. and D.S. jumps, and with fermatas and breaths that take no time.
+    private static func withoutJumpsAndHolds(_ score: Score) -> Score {
+        var copy = score
+        for partIndex in copy.parts.indices {
+            copy.parts.updateValue(at: partIndex) { part in
+                for staffIndex in part.staves.indices {
+                    part.staves.updateValue(at: staffIndex) { staff in
+                        for measure in staff.measures.indices {
+                            staff.measures[measure].jumps = []
+                            staff.measures[measure].markers = []
+                            for voice in staff.measures[measure].voices.indices {
+                                for element in staff.measures[measure].voices[voice].elements.indices {
+                                    staff.measures[measure].voices[voice].elements.updateValue(at: element) {
+                                        takeNoTime(&$0)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return copy
+    }
+
+    private static func takeNoTime(_ element: inout VoiceElement) {
+        switch element {
+        case var .fermata(fermata):
+            fermata.timeStretch = 1
+            element = .fermata(fermata)
+        case var .breath(breath):
+            breath.pause = 0
+            element = .breath(breath)
+        default:
+            break
+        }
+    }
+}
+
+private struct PendingNote {
+    let pitch: UInt8
+    let start: Double
+    var hands: Set<PianoHand>
+    let isJudged: Bool
+    let barID: Int
+    var printedIDs: [PrintedNoteID]
+}
+
+private struct Moment: Hashable {
+    let barID: Int
+    let offset: Fraction
+    let pitch: UInt8
+}
+
+/// A place in the written score: a bar, and a fraction of a whole note into it.
+private struct Position: Comparable {
+    let measure: Int
+    let offset: Fraction
+
+    static func < (lhs: Position, rhs: Position) -> Bool {
+        lhs.measure != rhs.measure
+            ? lhs.measure < rhs.measure
+            : lhs.offset.numerator * rhs.offset.denominator < rhs.offset.numerator * lhs.offset.denominator
+    }
+}
+
+private struct OttavaRange {
+    let from: Position
+    let end: Position
+    let semitones: Int
+}

@@ -1,0 +1,125 @@
+import Foundation
+import Testing
+import PianoScore
+
+@Suite("Reading a score")
+struct ReaderTests {
+    private func error(_ data: Data, _ fileName: String) -> PianoScoreError? {
+        do {
+            _ = try PianoScoreDocument(data: data, fileName: fileName)
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    @Test("Both MuseScore extensions load", arguments: ["morning-study.mscz", "morning-study.mscx"])
+    func extensionsLoad(name: String) throws {
+        let document = try committedScore(name)
+        #expect(document.title == "Study in G")
+        #expect(document.composer == nil)
+        #expect(document.playable.judgedNotes().count == 141)
+        #expect(document.playable.hasTwoStaves)
+    }
+
+    @Test("The composer comes from the file")
+    func composer() throws {
+        #expect(try committedScore("Reunion.mscz").composer == "Marc Sabatella")
+    }
+
+    @Test("The extension is matched without regard to case")
+    func upperCaseExtension() throws {
+        let data = mscx([TestPart(staves: [[bar(chord(60, duration: "whole"))]])])
+        #expect(error(data, "Test.MSCX") == nil)
+    }
+
+    @Test("MusicXML and other files are refused as unsupported",
+          arguments: ["a.musicxml", "a.xml", "a.mxl", "a.mid", "a", "mscz"])
+    func unsupported(name: String) {
+        #expect(error(Data("<score-partwise/>".utf8), name) == .unsupportedFormat)
+    }
+
+    @Test("A damaged file cannot be read", arguments: ["a.mscz", "a.mscx"])
+    func damaged(name: String) {
+        #expect(error(Data("not a score".utf8), name) == .unreadable)
+    }
+
+    @Test("A truncated file cannot be read")
+    func truncated() throws {
+        let url = try #require(Bundle.module.url(forResource: "morning-study.mscz", withExtension: nil,
+                                                 subdirectory: "Scores"))
+        let data = try Data(contentsOf: url)
+        #expect(error(data.prefix(data.count / 2), "a.mscz") == .unreadable)
+    }
+
+    @Test("A score with only drums is refused")
+    func drumsOnly() {
+        let drums = TestPart(name: "Drumset", instrument: "drumset", drums: true,
+                             staves: [[bar(chord(38, duration: "whole"))]])
+        #expect(error(mscx([drums]), "a.mscx") == .onlyDrums)
+    }
+
+    @Test("A score without notes is refused")
+    func noNotes() {
+        let silent = TestPart(staves: [[bar(wholeRest())], [bar(wholeRest())]])
+        #expect(error(mscx([silent]), "a.mscx") == .noNotes)
+    }
+
+    @Test("A part with one staff has no hands")
+    func oneStaff() throws {
+        let document = try piano([bar(chord(60), chord(62))])
+        #expect(!document.playable.hasTwoStaves)
+        #expect(document.playable.judgedNotes().map(\.hands) == [[], []])
+        #expect(document.playable.judgedNotes(for: .right).isEmpty)
+        #expect(document.playable.judgedNotes(for: .left).isEmpty)
+    }
+
+    private func part(_ name: String, _ instrument: String, pitch: Int) -> TestPart {
+        TestPart(name: name, instrument: instrument, staves: [[bar(chord(pitch, duration: "whole"))]])
+    }
+
+    private func chosenPitches(_ parts: [TestPart]) throws -> [UInt8] {
+        try PianoScoreDocument(data: mscx(parts), fileName: "a.mscx").playable.notes.map(\.pitch)
+    }
+
+    @Test("A piano is taken before an organ, by instrument or by name")
+    func pianoBeforeOrgan() throws {
+        #expect(try chosenPitches([part("Organ", "organ", pitch: 60), part("Piano", "piano", pitch: 62)]) == [62])
+        #expect(try chosenPitches([part("Organ", "organ", pitch: 60), part("Grand Piano", "x", pitch: 62)]) == [62])
+        #expect(try chosenPitches([part("Organ", "organ", pitch: 60), part("Keys", "keyboard.piano", pitch: 62)])
+            == [62])
+    }
+
+    @Test("Another keyboard is taken before a part that is not one")
+    func keyboardBeforeOthers() throws {
+        #expect(try chosenPitches([part("Flute", "flute", pitch: 60), part("Organ", "organ", pitch: 62)]) == [62])
+        #expect(try chosenPitches([part("A", "", pitch: 60), part("B", "harpsichord", pitch: 62)]) == [62])
+    }
+
+    @Test("With only unmarked parts the first one that is not drums is taken")
+    func firstNotDrums() throws {
+        var drums = part("Kit", "drumset", pitch: 38)
+        drums.drums = true
+        #expect(try chosenPitches([drums, part("A", "", pitch: 60), part("B", "", pitch: 62)]) == [60])
+    }
+
+    @Test("A piano after a violin keeps the repeats and endings")
+    func laterPartKeepsRepeats() throws {
+        let volta = #"<Spanner type="Volta"><Volta><endings>1</endings></Volta>"#
+            + "<next><location><measures>1</measures></location></next></Spanner>"
+        let voltaEnd = #"<Spanner type="Volta"><prev><location><measures>-1</measures></location></prev></Spanner>"#
+        // Only the top part carries the repeat signs and the ending, as MuseScore writes them.
+        let violin = TestPart(name: "Violin", instrument: "violin", staves: [[
+            bar(time(4, 4) + chord(72, duration: "whole")),
+            bar(chord(72, duration: "whole"), start: true),
+            bar(volta + chord(72, duration: "whole"), end: true),
+            bar(voltaEnd + chord(72, duration: "whole"))
+        ]])
+        let pianoPart = TestPart(staves: [[60, 62, 64, 65].enumerated().map { index, pitch in
+            bar((index == 0 ? time(4, 4) : "") + chord(pitch, duration: "whole"))
+        }])
+        let document = try PianoScoreDocument(data: mscx([violin, pianoPart]), fileName: "a.mscx")
+        #expect(document.playable.notes.map(\.pitch) == [60, 62, 64, 62, 65])
+        #expect(document.playable.bars.map(\.number) == [1, 2, 3, 2, 4])
+    }
+}

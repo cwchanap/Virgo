@@ -1,0 +1,51 @@
+import Foundation
+import SheetMusicCore
+import SheetMusicMSCX
+
+/// Why a file was not turned into a score. The app words these for the player.
+public enum PianoScoreError: Error, Equatable, Sendable {
+    case unsupportedFormat
+    case unreadable
+    case onlyDrums
+    case noNotes
+}
+
+/// One piano part read from a MuseScore file (`.mscz` or `.mscx`).
+public struct PianoScoreDocument: Sendable {
+    public let title: String?
+    public let composer: String?
+    public let playable: PlayableScore
+    /// The chosen part only, as written. The sheet is drawn from this, so its IDs match `playable`.
+    let score: Score
+
+    /// `fileName` decides how `data` is read.
+    public init(data: Data, fileName: String) throws(PianoScoreError) {
+        let parsed = try Self.parse(data, fileName: fileName)
+        score = try PartChoice.pianoOnly(parsed)
+        playable = PlayableScoreBuilder.build(score)
+        guard playable.notes.contains(where: \.isJudged) else { throw .noNotes }
+        title = Self.text(parsed, metaTag: "workTitle", frameStyle: .title)
+        composer = Self.text(parsed, metaTag: "composer", frameStyle: .composer)
+    }
+
+    private static func parse(_ data: Data, fileName: String) throws(PianoScoreError) -> Score {
+        let parser: (Data) throws -> Score
+        switch (fileName as NSString).pathExtension.lowercased() {
+        case "mscz": parser = MSCZReader.parse
+        case "mscx": parser = MSCXParser.parse
+        default: throw .unsupportedFormat
+        }
+        do {
+            return try parser(data)
+        } catch {
+            throw .unreadable
+        }
+    }
+
+    /// The file's own tag, else the text of its title block.
+    private static func text(_ score: Score, metaTag: String, frameStyle: FrameText.Style) -> String? {
+        let tagged = score.metaTags[metaTag] ?? ""
+        let text = tagged.isEmpty ? score.titleFrame?.texts.first { $0.style == frameStyle }?.text : tagged
+        return text.flatMap { $0.isEmpty ? nil : $0 }
+    }
+}
