@@ -53,7 +53,7 @@ Run on 2026-12-22, with the result in a comment on HPA-865. Two checks failed: t
 
 ## Step 6 — Developer preview and docs
 
-- [ ] Add the debug preview with its two MuseScore sample files, and set `DEVELOPMENT_ASSET_PATHS` for the app target to their folder. The project includes everything under `Virgo/` by default and does not have this setting yet.
+- [ ] Add the debug preview with its two MuseScore sample files, and set `DEVELOPMENT_ASSET_PATHS` for the app target to their folder. The project includes everything under `Virgo/` by default and does not have this setting yet. The setting alone does not strip files of a synchronized folder, so also set `EXCLUDED_SOURCE_FILE_NAMES` for the Release configuration.
 - [ ] Add a hosted test that renders the preview in Light and Dark and writes PNGs when a screenshot folder is given, like the gameplay state gallery.
 - [ ] Add a short `PianoScore` section to `CLAUDE.md`: what the package owns, the note rules, and that it is the only place that knows the library.
 
