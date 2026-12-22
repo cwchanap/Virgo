@@ -25,6 +25,7 @@ ignore:
   - "VirgoTests"
   - "VirgoUITests"
   - "Packages/DrumNotation/Tests"
+  - "Packages/PianoScore/Tests"
   - "**/*.xctest/**"
 
 comment:
