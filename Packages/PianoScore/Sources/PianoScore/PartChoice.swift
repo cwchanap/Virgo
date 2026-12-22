@@ -24,7 +24,17 @@ enum PartChoice {
                 throw .unreadable
             }
         }
-        return editor.score
+        var kept = editor.score
+        // MuseScore writes "do not count this bar" on the top staff of the score only, and `RemovePart` drops it.
+        let uncounted = parts[0].staves[0].measures.map(\.irregular)
+        kept.parts.updateValue(at: 0) { part in
+            part.staves.updateValue(at: 0) { staff in
+                for (index, value) in zip(staff.measures.indices, uncounted) {
+                    staff.measures[index].irregular = value
+                }
+            }
+        }
+        return kept
     }
 
     /// What no MuseScore file has but a damaged one can: staves with different numbers of bars, which are read

@@ -137,18 +137,52 @@ struct NoteRuleTests {
 
     @Test("First and second endings play in order")
     func endings() throws {
-        func volta(_ number: Int) -> String {
-            #"<Spanner type="Volta"><Volta><endings>\#(number)</endings></Volta>"#
-                + "<next><location><measures>1</measures></location></next></Spanner>"
-        }
-        let close = #"<Spanner type="Volta"><prev><location><measures>-1</measures></location></prev></Spanner>"#
         let document = try piano([
             bar(chord(60, duration: "whole"), start: true),
-            bar(volta(1) + chord(62, duration: "whole"), end: true),
-            bar(close + volta(2) + chord(64, duration: "whole")),
-            bar(close + chord(65, duration: "whole"))
+            bar(volta("1") + chord(62, duration: "whole"), end: true),
+            bar(voltaEnd() + volta("2", closed: false) + chord(64, duration: "whole")),
+            bar(voltaEnd() + chord(65, duration: "whole"))
         ])
         #expect(pitches(document) == [60, 62, 60, 64, 65])
+    }
+
+    @Test("A first ending that stops short of its repeat sign leaves out only its own bars")
+    func shortEnding() throws {
+        // The bar with the repeat sign is after the bracket, so the second pass plays it, as MuseScore does.
+        let document = try piano([
+            bar(chord(60, duration: "whole"), start: true),
+            bar(volta("1") + chord(62, duration: "whole")),
+            bar(voltaEnd() + chord(64, duration: "whole"), end: true),
+            bar(volta("2", closed: false) + chord(65, duration: "whole")),
+            bar(voltaEnd() + chord(67, duration: "whole"))
+        ])
+        #expect(pitches(document) == [60, 62, 64, 60, 64, 65, 67])
+    }
+
+    @Test("An ending that is never taken does not take the bar after it with it")
+    func skippedEnding() throws {
+        // Two passes, so ending 3 is never played. No repeat sign closes it.
+        let document = try piano([
+            bar(chord(60, duration: "whole")),
+            bar(chord(62, duration: "whole"), start: true),
+            bar(volta("1,2") + chord(64, duration: "whole"), end: true),
+            bar(voltaEnd() + volta("3", over: 2) + chord(65, duration: "whole")),
+            bar(chord(67, duration: "whole")),
+            bar(voltaEnd(2) + chord(69, duration: "whole"))
+        ])
+        #expect(pitches(document) == [60, 62, 64, 62, 64, 69])
+    }
+
+    @Test("A D.C. in a first ending leaves only the second ending out")
+    func daCapoInEnding() throws {
+        let jump = "<Jump><text>D.C.</text><jumpTo>start</jumpTo><playUntil>end</playUntil></Jump>"
+        let document = try piano([
+            bar(chord(60, duration: "whole")),
+            bar(volta("1") + chord(62, duration: "whole") + jump),
+            bar(voltaEnd() + volta("2") + chord(64, duration: "whole")),
+            bar(voltaEnd() + chord(65, duration: "whole"))
+        ])
+        #expect(pitches(document) == [60, 62, 65])
     }
 
     @Test("A D.C. is ignored")
@@ -242,4 +276,50 @@ struct NoteRuleTests {
         #expect(score.judgedNotes().map(\.start) == [0, 1, 2, 3])
         #expect(score.notes.map(\.barID) == [0, 0, 1, 1])
     }
+
+    @Test("A repeated bar sounds at the pitch it has in the bar it repeats, also next to an 8va line")
+    func measureRepeatUnderOttava() throws {
+        let begin = #"<Spanner type="Ottava"><Ottava><subtype>8va</subtype></Ottava>"#
+            + "<next><location><measures>1</measures></location></next></Spanner>"
+        let end = #"<Spanner type="Ottava"><prev><location><measures>-1</measures></location></prev></Spanner>"#
+        func sign(after spanner: String) -> String {
+            "<Measure><measureRepeatCount>1</measureRepeatCount><voice>\(spanner)<MeasureRepeat><subtype>1</subtype>"
+                + "<durationType>measure</durationType><duration>4/4</duration></MeasureRepeat></voice></Measure>"
+        }
+        let document = try piano([
+            bar(begin + chord(72, duration: "whole")),
+            sign(after: end),
+            bar(chord(74, duration: "whole")),
+            sign(after: begin),
+            bar(end + chord(76, duration: "whole"))
+        ])
+        #expect(pitches(document) == [84, 84, 74, 74, 76])
+    }
+
+    @Test("A short first bar has no number also when a part above the piano is left out")
+    func pickupUnderAnotherPart() throws {
+        func bars(irregular: Bool) -> [String] {
+            let mark = irregular ? "<irregular>1</irregular>" : ""
+            return ["<Measure len=\"1/4\">\(mark)<voice>\(chord(60))</voice></Measure>",
+                    bar(chord(62, duration: "whole"))]
+        }
+        // MuseScore writes "do not count" on the top staff of the score only.
+        let data = mscx([
+            TestPart(name: "Violin", instrument: "violin", staves: [bars(irregular: true)]),
+            TestPart(staves: [bars(irregular: false), bars(irregular: false)])
+        ])
+        let score = try PianoScoreDocument(data: data, fileName: "test.mscx").playable
+        #expect(score.bars.map(\.number) == [nil, 1])
+    }
+}
+
+/// MuseScore's first ending is closed (a hook at its end) and its last is open.
+private func volta(_ endings: String, over measures: Int = 1, closed: Bool = true) -> String {
+    let hook = closed ? "<endHookType>1</endHookType>" : ""
+    return #"<Spanner type="Volta"><Volta>\#(hook)<endings>\#(endings)</endings></Volta>"#
+        + "<next><location><measures>\(measures)</measures></location></next></Spanner>"
+}
+
+private func voltaEnd(_ measures: Int = 1) -> String {
+    #"<Spanner type="Volta"><prev><location><measures>-\#(measures)</measures></location></prev></Spanner>"#
 }

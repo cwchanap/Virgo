@@ -42,7 +42,8 @@ struct RealScoreTests {
     @Test("The Goldberg score plays its repeats")
     func goldberg() throws {
         let score = try committedScore("open-goldberg-variations.mscz").playable
-        #expect(score.bars.count == 1968)
+        // The number of bars MuseScore itself plays.
+        #expect(score.bars.count == 2014)
         #expect(Set(score.bars.map(\.timeSignature)).count > 3)
         #expect(score.notes.contains { !$0.isJudged })
         #expect(score.notes.map(\.start) == score.notes.map(\.start).sorted())

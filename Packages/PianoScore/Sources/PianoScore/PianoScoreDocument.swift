@@ -10,7 +10,7 @@ public enum PianoScoreError: Error, Equatable, Sendable {
     case noNotes
 }
 
-/// One piano part read from a MuseScore file (`.mscz` or `.mscx`).
+/// One piano part read from a MuseScore 3 or 4 file (`.mscz` or `.mscx`).
 public struct PianoScoreDocument: Sendable {
     public let title: String?
     public let composer: String?
@@ -21,6 +21,8 @@ public struct PianoScoreDocument: Sendable {
     /// `fileName` decides how `data` is read.
     public init(data: Data, fileName: String) throws(PianoScoreError) {
         let parsed = try Self.parse(data, fileName: fileName)
+        // The library reads MuseScore 2 only in part: voices start early, and endings and 8va lines are lost.
+        guard parsed.source != .museScore(.v2) else { throw .unsupportedFormat }
         score = try PartChoice.pianoOnly(parsed)
         playable = PlayableScoreBuilder.build(score)
         guard playable.notes.contains(where: \.isJudged) else { throw .noNotes }
