@@ -1,0 +1,121 @@
+import Foundation
+import SheetMusicCore
+import SheetMusicLayout
+import SheetMusicLayoutApple
+import SheetMusicUI
+
+/// A score laid out for one width. Every position is in the sheet's own coordinates, from its top left.
+public struct PianoSheet: Sendable {
+    /// One row of music.
+    public struct System: Sendable {
+        public let frame: CGRect
+        /// The five lines of each staff, top staff first.
+        public let staffFrames: [CGRect]
+    }
+
+    public let size: CGSize
+    public let systems: [System]
+    /// The notehead of every printed note and grace note.
+    public let noteFrames: [PrintedNoteID: CGRect]
+    public let barFrames: [PrintedBarID: CGRect]
+    let document: LayoutDocument
+}
+
+extension PianoScoreDocument {
+    /// Lays the sheet out for a width in points. It changes nothing, so it can run off the main thread.
+    public func sheet(width: CGFloat) -> PianoSheet {
+        PianoSheet(score: score, width: width)
+    }
+}
+
+extension PianoSheet {
+    private static let staffSize: CGFloat = 28
+
+    init(score: Score, width: CGFloat) {
+        _ = SheetMusicLayoutApple.install
+        var options = ScoreViewOptions()
+        options.staffSize = Self.staffSize
+        options.includeTitleFrame = false
+        // The file's own line breaks are for its own page width.
+        options.breakPolicy = .ignoreAll
+        options.measureNumbers = .everyMeasure
+        options.hidesEmptyStaves = false
+        let document = LayoutEngine.layout(score: Self.withMusicSymbols(score), options: options,
+                                           availableWidth: width)
+
+        let space = document.metrics.sp
+        var systems: [System] = []
+        var noteFrames: [PrintedNoteID: CGRect] = [:]
+        var barFrames: [PrintedBarID: CGRect] = [:]
+        for system in document.systems {
+            let staffFrames = system.staffOrigins.map { origin in
+                CGRect(x: system.origin.x + origin.x, y: system.origin.y + origin.y,
+                       width: system.size.width - origin.x, height: 4 * space)
+            }
+            systems.append(System(frame: CGRect(origin: system.origin, size: system.size),
+                                  staffFrames: staffFrames))
+            guard let top = staffFrames.first, let bottom = staffFrames.last else { continue }
+            for measure in system.measures {
+                let base = CGPoint(x: system.origin.x + measure.origin.x, y: system.origin.y + measure.origin.y)
+                barFrames[PrintedBarID(index: measure.measureIndex)] = CGRect(
+                    x: base.x, y: top.minY, width: measure.width, height: bottom.maxY - top.minY)
+                for element in measure.elements {
+                    Self.addNoteheads(of: element, at: base, space: space, into: &noteFrames)
+                }
+            }
+        }
+        self.init(size: document.size, systems: systems, noteFrames: noteFrames, barFrames: barFrames,
+                  document: document)
+    }
+
+    private static func addNoteheads(
+        of element: LayoutElement, at base: CGPoint, space: CGFloat, into frames: inout [PrintedNoteID: CGRect]
+    ) {
+        func frame(_ origin: CGPoint, _ magnification: CGFloat) -> CGRect {
+            let size = CGSize(width: 1.18 * space * magnification, height: space * magnification)
+            return CGRect(x: base.x + origin.x - size.width / 2, y: base.y + origin.y - size.height / 2,
+                          width: size.width, height: size.height)
+        }
+        switch element {
+        case let .chord(notes, _, _, _, _, _, _, _, _, _, magnification):
+            for note in notes {
+                frames[PrintedNoteID(source: .note(note.noteID))] = frame(note.origin, magnification)
+            }
+        case let .graceChord(notes, _, _, _, _, _, magnification, _):
+            for note in notes {
+                guard let id = note.graceNoteID else { continue }
+                frames[PrintedNoteID(source: .grace(id))] = frame(note.origin, magnification)
+            }
+        default:
+            break
+        }
+    }
+
+    /// MuseScore 2 and 3 can write the note of a tempo mark as a bare music-font character, which the text font
+    /// cannot draw. Such a mark is set in the music font, as MuseScore 4 writes it.
+    private static func withMusicSymbols(_ score: Score) -> Score {
+        var copy = score
+        for measure in copy.systemMeasures.indices {
+            copy.systemMeasures.updateValue(at: measure) { systemMeasure in
+                for index in systemMeasure.elements.indices {
+                    systemMeasure.elements.updateValue(at: index) { positioned in
+                        guard case var .tempo(tempo) = positioned.element, let text = tempo.text,
+                              text.unicodeScalars.contains(where: { (0xE000 ... 0xF8FF).contains($0.value) }),
+                              isPlain(tempo.preservedTextMarkup)
+                        else { return }
+                        tempo.preservedTextMarkup = PreservedTextMarkup(
+                            content: [.element(.init(name: "font", attributes: ["face": "ScoreText"])),
+                                      .characters(text)],
+                            derivedText: text)
+                        positioned.element = .tempo(tempo)
+                    }
+                }
+            }
+        }
+        return copy
+    }
+
+    private static func isPlain(_ markup: PreservedTextMarkup?) -> Bool {
+        markup?.content.allSatisfy { if case .characters = $0 { true } else { false } } ?? true
+    }
+}
