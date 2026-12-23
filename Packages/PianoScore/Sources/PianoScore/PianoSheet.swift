@@ -86,16 +86,16 @@ extension PianoSheet {
 
     /// The staff a note is drawn on. For a note that crosses over, it is not the one it is written in.
     private static func staff(drawing note: PrintedNoteID, in score: Score) -> Int {
-        let element: VoiceElementID
         switch note.source {
         case let .note(id):
-            element = VoiceElementID(staff: id.staff, measureIndex: id.measureIndex, voiceIndex: id.voiceIndex,
-                                     elementIndex: id.elementIndex)
+            let element = VoiceElementID(staff: id.staff, measureIndex: id.measureIndex, voiceIndex: id.voiceIndex,
+                                         elementIndex: id.elementIndex)
+            guard case let .chord(chord) = score[element] else { return id.staff.staffIndexInPart }
+            return id.staff.staffIndexInPart + chord.staffMove
         case let .grace(id):
-            element = id.parent
+            // A grace note stays on its own staff, also before a chord that crosses over.
+            return id.parent.staff.staffIndexInPart
         }
-        guard case let .chord(chord) = score[element] else { return element.staff.staffIndexInPart }
-        return element.staff.staffIndexInPart + chord.staffMove
     }
 
     private static func addNoteheads(

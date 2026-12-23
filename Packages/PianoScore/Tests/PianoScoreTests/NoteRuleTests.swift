@@ -219,6 +219,18 @@ struct NoteRuleTests {
         #expect(second.tempoChanges.map(\.time) == [0, 1])
     }
 
+    @Test("The bar keeps the score's time signature when the piano's only staff has its own")
+    func localMeterAlone() throws {
+        let local = "<TimeSig><sigN>6</sigN><sigD>8</sigD><stretchN>3</stretchN><stretchD>2</stretchD></TimeSig>"
+        let violin = TestPart(name: "Violin", instrument: "violin", staves: [[
+            bar(time(2, 4) + chord(84, duration: "half"))
+        ]])
+        let keys = TestPart(staves: [[bar(local + String(repeating: chord(60, duration: "eighth"), count: 6))]])
+        let first = try PianoScoreDocument(data: mscx([violin, keys]), fileName: "a.mscx").playable.bars[0]
+        #expect(first.timeSignature.beats == 2 && first.timeSignature.noteValue == 4)
+        #expect(first.beatTimes == [0, 0.5])
+    }
+
     @Test("A gradual change is timed in bar time also on a score with a local time signature")
     func stretchedRitardando() throws {
         let stretched = "<TimeSig><sigN>2</sigN><sigD>4</sigD><stretchN>1</stretchN><stretchD>2</stretchD></TimeSig>"

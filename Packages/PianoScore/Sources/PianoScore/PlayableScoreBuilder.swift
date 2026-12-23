@@ -11,6 +11,8 @@ struct PlayableScoreBuilder {
     private let durations: [[Fraction]]
     private let ottavas: [[OttavaRange]]
     private let staffMeters: [[StaffMeter]]
+    /// The staves a bar's time signature is read from: the piano's, then every staff of the whole score.
+    private let meterStaves: [[StaffMeter]]
 
     private var notes: [PendingNote] = []
     private var bars: [PlayedBar] = []
@@ -47,48 +49,53 @@ struct PlayableScoreBuilder {
         return copy
     }
 
-    static func build(_ score: Score) -> PlayableScore {
-        var builder = PlayableScoreBuilder(score)
+    /// `piano` is the part that is played. The `whole` score it came from sets the tempo and the time signature,
+    /// which can be written on parts that are left out.
+    static func build(_ piano: Score, of whole: Score) -> PlayableScore {
+        var builder = PlayableScoreBuilder(piano, of: whole)
         return builder.build()
     }
 
-    private init(_ written: Score) {
+    private init(_ written: Score, of whole: Score) {
         score = PlaybackCopy.of(written)
         staves = Array(score.parts[0].staves)
         durations = staves.map { $0.measures.effectiveMeasureDurations() }
         ottavas = staves.map(Self.ottavaRanges)
         staffMeters = staves.map(Self.meters)
-        let timed = Self.writtenInBarTime(score)
-        tempoMap = timed.resolvedTempoMap()
-        clock = timed.notatedClock(tempoMap: tempoMap)
+        meterStaves = staffMeters + whole.parts.flatMap(\.staves).map(Self.meters)
+        tempoMap = Self.writtenInBarTime(PlaybackCopy.of(whole)).resolvedTempoMap()
+        clock = Self.writtenInBarTime(score).notatedClock(tempoMap: tempoMap)
     }
 
     /// The library times a bar and places a gradual tempo change by written values, which on a staff with its own
     /// time signature are not the bar's time. For those sums, such a staff is rewritten in the bar's time.
     static func writtenInBarTime(_ score: Score) -> Score {
         var copy = score
-        copy.parts.updateValue(at: 0) { part in
-            for index in part.staves.indices {
-                part.staves.updateValue(at: index) { staff in
-                    let durations = staff.measures.effectiveMeasureDurations()
-                    for (bar, meter) in meters(staff).enumerated() where meter.squeeze != StaffMeter.whole {
-                        staff.measures[bar].actualLength = staff.measures[bar].actualLength
-                            ?? inBarTime(durations[bar], meter)
-                        for voice in staff.measures[bar].voices.indices {
-                            for element in staff.measures[bar].voices[voice].elements.indices {
-                                staff.measures[bar].voices[voice].elements.updateValue(at: element) {
-                                    guard case var .chord(chord) = $0 else { return }
-                                    let value = chord.duration.resolved(in: durations[bar]).asFraction
-                                    chord.duration = .fraction(inBarTime(value, meter))
-                                    $0 = .chord(chord)
-                                }
-                            }
-                        }
-                    }
+        for partIndex in copy.parts.indices {
+            copy.parts.updateValue(at: partIndex) { part in
+                for index in part.staves.indices {
+                    part.staves.updateValue(at: index) { writeInBarTime(&$0) }
                 }
             }
         }
         return copy
+    }
+
+    private static func writeInBarTime(_ staff: inout Staff) {
+        let durations = staff.measures.effectiveMeasureDurations()
+        for (bar, meter) in meters(staff).enumerated() where meter.squeeze != StaffMeter.whole {
+            staff.measures[bar].actualLength = staff.measures[bar].actualLength ?? inBarTime(durations[bar], meter)
+            for voice in staff.measures[bar].voices.indices {
+                for element in staff.measures[bar].voices[voice].elements.indices {
+                    staff.measures[bar].voices[voice].elements.updateValue(at: element) {
+                        guard case var .chord(chord) = $0 else { return }
+                        let value = chord.duration.resolved(in: durations[bar]).asFraction
+                        chord.duration = .fraction(inBarTime(value, meter))
+                        $0 = .chord(chord)
+                    }
+                }
+            }
+        }
     }
 
     private mutating func build() -> PlayableScore {
@@ -175,9 +182,9 @@ struct PlayableScoreBuilder {
         return Array(stride(from: (beat - missing % beat) % beat, to: length, by: beat))
     }
 
-    /// The bar's own time signature: that of the first staff which does not have a local one.
+    /// The score's time signature for a bar: that of the first staff which does not have a local one.
     private func meter(of measure: Int) -> PianoTimeSignature {
-        let meters = staffMeters.map { $0[measure] }
+        let meters = meterStaves.compactMap { $0.indices.contains(measure) ? $0[measure] : nil }
         return (meters.first { $0.squeeze == StaffMeter.whole } ?? meters[0]).signature
     }
 
@@ -216,12 +223,13 @@ struct PlayableScoreBuilder {
                                             staffMeters[staffIndex][source])
                 defer { offset += length }
 
-                let printedStaff = staffIndex + chord.staffMove
-                let hands: Set<PianoHand> = staves.count < 2 ? [] : [printedStaff <= 0 ? .right : .left]
                 let shift = ottavaShift(staffIndex: staffIndex, at: Position(measure: source, offset: offset))
                 func add(_ note: Note, at moment: Fraction, judged: Bool, printed: PrintedNoteID.Source,
                          heldFrom: Moment? = nil) {
                     guard chord.visible, note.visible else { return }
+                    // A grace note is drawn on the staff it is written in, also before a chord that crosses over.
+                    let printedStaff = if case .grace = printed { staffIndex } else { staffIndex + chord.staffMove }
+                    let hands: Set<PianoHand> = staves.count < 2 ? [] : [printedStaff <= 0 ? .right : .left]
                     let pending = PendingNote(
                         pitch: UInt8(clamping: note.pitch + shift),
                         start: seconds(moment.ticks(division: score.division)),

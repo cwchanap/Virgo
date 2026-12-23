@@ -129,6 +129,22 @@ struct SheetDrawingTests {
         }
     }
 
+    @Test("A grace note before a chord that crosses over stays with its own staff's hand")
+    func graceBeforeCrossStaff() throws {
+        let grace = "<Chord><durationType>eighth</durationType><acciaccatura/>\(notehead(72))</Chord>"
+        let moved = chord(72, duration: "half", extra: "<staffMove>1</staffMove>")
+        let document = try piano([bar(grace + moved + chord(65, duration: "half"))], [bar(wholeRest())])
+        let notes = document.playable.notes
+        #expect(notes.map(\.hands) == [[.right], [.left], [.right]])
+
+        let sheet = document.sheet(width: 500)
+        let dimmed = try Raster(sheet, ink: inkDark, dimmedHand: .left)
+        for note in notes {
+            let frame = try #require(sheet.noteFrames[note.printedIDs[0]])
+            #expect((dimmed.maxAlpha(in: frame) < 110) == (note.hands == [.left]))
+        }
+    }
+
     @Test("On a three-staff part a middle staff that only rests is dimmed with the left hand")
     func restingMiddleStaff() throws {
         let sheet = try piano([bar(chord(72, duration: "whole"))], [bar(wholeRest())],
