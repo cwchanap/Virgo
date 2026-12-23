@@ -213,7 +213,7 @@ and `PianoSheet` (frames for systems, staves, bars and notes) drawn by `PianoShe
 
 Note rules, in `PlayableScoreBuilder` and in `PlaybackCopy` (the copy of the score the times come from): the
 hand is the staff a note is printed on; a tied note counts once (a tie from a grace or hidden note leaves the
-note it lands on judged); the same key at the same moment is one note for every hand printing it; repeats and
+note it lands on judged, unless a shown note of that hand started with the hidden one); the same key at the same moment is one note for every hand printing it; repeats and
 endings are played out (a closed ending leaves out only its own bars, and a tempo mark inside a repeat-closed
 ending lasts only to its end) and D.C./D.S. jumps ignored; grace notes are listed but not judged; fermatas and
 breaths add no time; 8va is applied; a note or chord hidden in the file is left out; a repeat-the-bar sign plays

@@ -16,8 +16,8 @@ struct PlayableScoreBuilder {
     private var bars: [PlayedBar] = []
     private var tempos: [PianoTempoChange] = []
     private var judged: [Moment: Int] = [:]
-    /// Keys held into the next note by a tie from a hidden one.
-    private var heldUnseen: Set<Int> = []
+    /// Where each key held into a later note by a tie from a hidden one started, by staff, voice and key.
+    private var heldUnseen: [[Int]: Moment] = [:]
 
     static func build(_ score: Score) -> PlayableScore {
         var builder = PlayableScoreBuilder(score)
@@ -177,20 +177,33 @@ struct PlayableScoreBuilder {
                         }
                     }
                 }
-                // A tied note counts once, at its start. A tie from a grace note or a hidden note starts nothing
-                // the player is judged on, so there the note it lands on is the start.
-                let heldGraces = chord.graceNotesBefore.flatMap(\.notes).filter { $0.tieForward != nil }
-                let fromGrace = Set(heldGraces.map(\.pitch))
                 for (noteIndex, note) in chord.notes.enumerated() {
-                    let fromHidden = note.tieBack != nil && heldUnseen.remove(note.pitch) != nil
-                    guard note.tieBack == nil || fromHidden || fromGrace.contains(note.pitch) else { continue }
-                    if note.tieForward != nil, !(chord.visible && note.visible) { heldUnseen.insert(note.pitch) }
+                    let start = Moment(barID: played, offset: offset, pitch: UInt8(clamping: note.pitch + shift))
+                    guard isPressed(note, of: chord, voice: [staffIndex, voiceIndex], at: start, hands: hands)
+                    else { continue }
                     add(note, at: offset, judged: true, printed: .note(NoteID(
                         staff: address, measureIndex: source, voiceIndex: voiceIndex,
                         elementIndex: elementIndex, noteIndexInChord: noteIndex)))
                 }
             }
         }
+    }
+
+    /// Whether the player presses a note. A tied note counts once, at its start. A tie from a grace note or a hidden
+    /// note starts nothing the player is judged on, so there the note it lands on is the start, unless the same hand
+    /// already has a shown note that started that key with the hidden one. A hidden note tied into another voice
+    /// is not followed.
+    private mutating func isPressed(_ note: Note, of chord: Chord, voice: [Int], at moment: Moment,
+                                    hands: Set<PianoHand>) -> Bool {
+        // The library keeps the tie of only the last of several tied grace notes, so a roll of them counts as a whole.
+        let graceNotes = chord.graceNotesBefore.flatMap(\.notes)
+        let fromGrace = graceNotes.contains { $0.tieForward != nil } && graceNotes.contains { $0.pitch == note.pitch }
+        let key = voice + [note.pitch]
+        let held = note.tieBack == nil ? nil : heldUnseen.removeValue(forKey: key)
+        let unseen = held.map { start in judged[start].map { !notes[$0].hands.isSuperset(of: hands) } ?? true } ?? false
+        guard note.tieBack == nil || fromGrace || unseen else { return false }
+        if note.tieForward != nil, !(chord.visible && note.visible) { heldUnseen[key] = held ?? moment }
+        return true
     }
 
     /// Two judged notes on one key at one moment, decided in exact score time, are one note.

@@ -39,7 +39,8 @@ enum PlaybackCopy {
     }
 
     /// After an ending that closes with a repeat sign, MuseScore goes back to the tempo from before the ending.
-    /// A gradual change is not undone, as it is worked out after the marks.
+    /// A gradual change is not undone, as it is worked out after the marks. MuseScore 4.4 drops the return in a
+    /// score with any gradual line; this keeps it.
     private static func restoreTempos(_ score: inout Score) {
         let bars = Array(score.parts[0].staves[0].measures)
         // The marks as written: those put back here do not belong to an ending.
