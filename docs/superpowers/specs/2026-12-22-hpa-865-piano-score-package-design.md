@@ -101,11 +101,11 @@ score file ─► PianoScore package ─┬─► PlayableScore   notes, bars, b
 These are the ticket's decisions and the details that follow from them. They live in the playable score builder and in the playing copy it reads:
 
 - The hand comes from the staff a note is **printed** on, also when it crosses over from the other staff.
-- A tied note counts once, at its start. A tie from a grace note or a hidden note starts nothing the player is judged on, so the note it lands on is judged.
+- A tied note counts once, at its start. A tie from a grace note or a hidden note starts nothing the player is judged on, so the note it lands on is judged, unless the same hand already has a shown note that started that key with the hidden one. A hidden note tied into another voice is not followed.
 - The same key starting twice at the same moment is one note, whether it comes from two voices or from both hands. It belongs to every hand it is printed for.
 - Repeats are played out with first and second endings, at the tempo written in that bar. Jumps are ignored.
 - An ending with a closing hook leaves out only the bars under it, also when its repeat sign comes later, as MuseScore plays it.
-- A tempo mark inside an ending that closes with a repeat sign lasts only to the end of that ending. Then the tempo from before the ending returns, unless the next bar has its own mark, as in MuseScore. A rit. or accel. line is not undone.
+- A tempo mark inside an ending that closes with a repeat sign lasts only to the end of that ending. Then the tempo from before the ending returns, unless the next bar has its own mark, as in MuseScore. A rit. or accel. line is not undone. MuseScore 4.4 skips this return altogether in a score that has such a line anywhere; the package still returns, on purpose.
 - A repeat-the-last-bar sign plays that bar again. Its notes keep their place in the bar where they are printed.
 - A written rit. or accel. line changes the tempo gradually, as MuseScore plays it.
 - A staff with its own time signature (18/16 beside 3/4) fills the same bar as the other staff. The library keeps MuseScore's ratio but does not act on it, so the package does.
