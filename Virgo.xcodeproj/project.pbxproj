@@ -359,7 +359,7 @@
 				DEVELOPMENT_ASSET_PATHS = "\"Virgo/PreviewContent\"";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
-				EXCLUDED_SOURCE_FILE_NAMES = "*.mscz PianoScores-LICENCES.md";
+				EXCLUDED_SOURCE_FILE_NAMES = "morning-study.mscz Reunion.mscz PianoScores-LICENCES.md";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Virgo/Info.plist;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;

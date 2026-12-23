@@ -57,7 +57,8 @@ enum PlaybackCopy {
                       written[start ..< next].contains(where: { $0.elements.contains(where: isMark) })
                 else { continue }
                 let tempo = putBack[start] ?? {
-                    let before = score.resolvedTempoMap().point(inForceAtMeasure: start, tickInMeasure: -1)
+                    let timed = PlayableScoreBuilder.writtenInBarTime(score)
+                    let before = timed.resolvedTempoMap().point(inForceAtMeasure: start, tickInMeasure: -1)
                     return Tempo(beatsPerSecond: before?.beatsPerSecond ?? ResolvedTempoMap.defaultBeatsPerSecond,
                                  beatNote: before?.beatNote ?? .quarter, beatDots: before?.beatDots ?? 0)
                 }()

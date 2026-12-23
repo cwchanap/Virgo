@@ -18,8 +18,10 @@ struct PlayableScoreBuilder {
     private var judged: [Moment: Int] = [:]
     /// The written bar played last.
     private var previous: Int?
-    /// The keys the notes read so far leave tied, by staff, voice and key.
+    /// The keys tied over the barline into the bar being read, by staff, voice and key.
     private var tied: Set<[Int]> = []
+    /// The keys the bar being read leaves tied over its own barline.
+    private var tying: Set<[Int]> = []
     /// Where each key held into a later note by a tie from a hidden one started, by staff, voice and key.
     private var heldUnseen: [[Int]: Moment] = [:]
     /// The notes of the bar being read that such a tie lands on, with where it started.
@@ -52,38 +54,48 @@ struct PlayableScoreBuilder {
 
     private init(_ written: Score) {
         score = PlaybackCopy.of(written)
-        tempoMap = score.resolvedTempoMap()
         staves = Array(score.parts[0].staves)
         durations = staves.map { $0.measures.effectiveMeasureDurations() }
         ottavas = staves.map(Self.ottavaRanges)
         staffMeters = staves.map(Self.meters)
-        clock = Self.clock(score, staffMeters[0], durations[0], tempoMap)
+        let timed = Self.writtenInBarTime(score)
+        tempoMap = timed.resolvedTempoMap()
+        clock = timed.notatedClock(tempoMap: tempoMap)
     }
 
-    /// The library's clock measures a bar by the first staff's written values and stops there, so a first staff
-    /// whose own time signature stretches its notes is given the bar's real length.
-    private static func clock(_ score: Score, _ meters: [StaffMeter], _ durations: [Fraction],
-                              _ tempoMap: ResolvedTempoMap) -> NotatedClock {
+    /// The library times a bar and places a gradual tempo change by written values, which on a staff with its own
+    /// time signature are not the bar's time. For those sums, such a staff is rewritten in the bar's time.
+    static func writtenInBarTime(_ score: Score) -> Score {
         var copy = score
         copy.parts.updateValue(at: 0) { part in
-            part.staves.updateValue(at: 0) { staff in
-                for (index, meter) in meters.enumerated() where meter.squeeze != StaffMeter.whole {
-                    staff.measures[index].actualLength = staff.measures[index].actualLength
-                        ?? inBarTime(durations[index], meter)
+            for index in part.staves.indices {
+                part.staves.updateValue(at: index) { staff in
+                    let durations = staff.measures.effectiveMeasureDurations()
+                    for (bar, meter) in meters(staff).enumerated() where meter.squeeze != StaffMeter.whole {
+                        staff.measures[bar].actualLength = staff.measures[bar].actualLength
+                            ?? inBarTime(durations[bar], meter)
+                        for voice in staff.measures[bar].voices.indices {
+                            for element in staff.measures[bar].voices[voice].elements.indices {
+                                staff.measures[bar].voices[voice].elements.updateValue(at: element) {
+                                    guard case var .chord(chord) = $0 else { return }
+                                    let value = chord.duration.resolved(in: durations[bar]).asFraction
+                                    chord.duration = .fraction(inBarTime(value, meter))
+                                    $0 = .chord(chord)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
-        return copy.notatedClock(tempoMap: tempoMap)
+        return copy
     }
 
     private mutating func build() -> PlayableScore {
         var elapsed = 0.0
         for (played, span) in MidiRenderer.playbackUnroll(score: score).spans.enumerated() {
             let measure = span.measureIndex
-            // The bar's own length. The library sums the first voice instead, which tuplets can round short.
-            // A written bar length (`len`) is already in the bar's time.
-            let length = (staves[0].measures[measure].actualLength
-                ?? Self.inBarTime(durations[0][measure], staffMeters[0][measure])).ticks(division: score.division)
+            let length = barLength(measure).ticks(division: score.division)
             let origin = clock.seconds(measureIndex: measure, tickInMeasure: 0)
             let seconds = { [clock, elapsed] (tick: Int) in
                 elapsed + (clock.seconds(measureIndex: measure, tickInMeasure: tick) - origin)
@@ -102,7 +114,7 @@ struct PlayableScoreBuilder {
             for staffIndex in staves.indices {
                 addNotes(staffIndex: staffIndex, measure: measure, played: played, seconds: seconds)
             }
-            addLandings()
+            endBar()
             elapsed = seconds(length)
             previous = measure
         }
@@ -113,6 +125,13 @@ struct PlayableScoreBuilder {
             length: elapsed,
             hasTwoStaves: staves.count >= 2
         )
+    }
+
+    /// The bar's own length. The library sums the first voice instead, which tuplets can round short.
+    /// A written bar length (`len`) is already in the bar's time.
+    private func barLength(_ measure: Int) -> Fraction {
+        staves[0].measures[measure].actualLength
+            ?? Self.inBarTime(durations[0][measure], staffMeters[0][measure])
     }
 
     private func numberedNotes() -> [PlayableNote] {
@@ -187,6 +206,7 @@ struct PlayableScoreBuilder {
         let address = StaffAddress(partIndex: 0, staffIndexInPart: staffIndex)
         // Not so after a jump, or where a bar repeats itself.
         let followsOn = previous.map { source == Self.sourceBar($0, in: staff) + 1 } ?? false
+        let barline = Position(measure: 0, offset: barLength(measure))
         for (voiceIndex, voice) in staff.measures[source].voices.enumerated() {
             var offset = Fraction(numerator: 0, denominator: 1)
             for (elementIndex, element) in voice.elements.enumerated() {
@@ -212,21 +232,17 @@ struct PlayableScoreBuilder {
                     addNote(pending, at: moment)
                 }
 
+                let endsBar = !(Position(measure: 0, offset: offset + length) < barline)
                 let parent = VoiceElementID(staff: address, measureIndex: source, voiceIndex: voiceIndex,
                                             elementIndex: elementIndex)
-                let graces = [(GraceNoteID.Side.before, chord.graceNotesBefore, offset),
-                              (GraceNoteID.Side.after, chord.graceNotesAfter, offset + length)]
-                for (side, chords, moment) in graces {
-                    for (graceIndex, grace) in chords.enumerated() {
-                        for (noteIndex, note) in grace.notes.enumerated() {
-                            add(note, at: moment, judged: false, printed: .grace(GraceNoteID(
-                                parent: parent, side: side, graceIndex: graceIndex, noteIndexInGraceChord: noteIndex)))
-                        }
-                    }
+                for grace in chord.listedGraces(parent: parent, start: offset, end: offset + length) {
+                    add(grace.note, at: grace.moment, judged: false, printed: .grace(grace.id))
                 }
                 for (noteIndex, note) in chord.notes.enumerated() {
                     let start = Moment(barID: played, offset: offset, pitch: UInt8(clamping: note.pitch + shift))
-                    let (pressed, heldFrom) = press(note, of: chord, voice: [staffIndex, voiceIndex], at: start,
+                    let key = [staffIndex, voiceIndex, note.pitch]
+                    if note.tieForward != nil, endsBar { tying.insert(key) } else { tying.remove(key) }
+                    let (pressed, heldFrom) = press(note, of: chord, key: key, at: start,
                                                     barBreak: !followsOn && offset.numerator == 0)
                     guard pressed else { continue }
                     add(note, at: offset, judged: true, printed: .note(NoteID(
@@ -240,15 +256,13 @@ struct PlayableScoreBuilder {
     /// Whether the player may press a note, and where the hidden tie it lands from started. A tied note counts once,
     /// at its start. A tie from a grace note or a hidden note starts nothing the player is judged on, so there the
     /// note it lands on is the start. A hidden note tied into another voice is not followed. At a break between the
-    /// bars played, a tie holds only a key the bar just played left tied; any other is struck again.
-    private mutating func press(_ note: Note, of chord: Chord, voice: [Int], at moment: Moment,
+    /// bars played, a tie holds only a key the bar just played left tied over its barline; any other is struck again.
+    private mutating func press(_ note: Note, of chord: Chord, key: [Int], at moment: Moment,
                                 barBreak: Bool) -> (Bool, Moment?) {
         // The library keeps the tie of only the last of several tied grace notes, so a roll of them counts as a whole.
         let graceNotes = chord.graceNotesBefore.flatMap(\.notes)
         let fromGrace = graceNotes.contains { $0.tieForward != nil } && graceNotes.contains { $0.pitch == note.pitch }
-        let key = voice + [note.pitch]
         let continues = note.tieBack != nil && (!barBreak || tied.contains(key))
-        if note.tieForward != nil { tied.insert(key) } else { tied.remove(key) }
         // Every note takes the entry, so one whose landing note is never met does not wait for a later tie.
         let waiting = heldUnseen.removeValue(forKey: key)
         let held = continues ? waiting : nil
@@ -257,9 +271,9 @@ struct PlayableScoreBuilder {
         return (true, fromGrace ? nil : held)
     }
 
-    /// A note a hidden tie lands on is judged unless the same hand has a shown note that started that key with the
-    /// hidden one. That is known only once the whole bar is read.
-    private mutating func addLandings() {
+    /// What is known only once the whole bar is read. A note a hidden tie lands on is judged unless the same hand
+    /// has a shown note that started that key with the hidden one.
+    private mutating func endBar() {
         // A landing can start the key another one holds, so they are taken in the order they are played.
         for landing in landings.sorted(by: {
             Position(measure: 0, offset: $0.offset) < Position(measure: 0, offset: $1.offset)
@@ -267,6 +281,10 @@ struct PlayableScoreBuilder {
             addNote(landing.note, at: landing.offset)
         }
         landings = []
+        // Only a tie over the barline reaches the next bar. Any other was never followed.
+        tied = tying
+        tying = []
+        heldUnseen = heldUnseen.filter { tied.contains($0.key) }
     }
 
     /// Two judged notes on one key at one moment, decided in exact score time, are one note.
@@ -340,6 +358,28 @@ struct PlayableScoreBuilder {
             }
         }
         return ranges
+    }
+}
+
+private struct ListedGrace {
+    let note: Note
+    let moment: Fraction
+    let id: GraceNoteID
+}
+
+private extension Chord {
+    /// The grace notes with when each is listed: those before the chord at its start, those after it at its end.
+    func listedGraces(parent: VoiceElementID, start: Fraction, end: Fraction) -> [ListedGrace] {
+        let sides = [(GraceNoteID.Side.before, graceNotesBefore, start),
+                     (GraceNoteID.Side.after, graceNotesAfter, end)]
+        return sides.flatMap { side, chords, moment in
+            chords.enumerated().flatMap { graceIndex, grace in
+                grace.notes.enumerated().map { noteIndex, note in
+                    ListedGrace(note: note, moment: moment, id: GraceNoteID(
+                        parent: parent, side: side, graceIndex: graceIndex, noteIndexInGraceChord: noteIndex))
+                }
+            }
+        }
     }
 }
 

@@ -51,6 +51,34 @@ struct RepeatRuleTests {
         #expect(document.playable.bars.suffix(2).allSatisfy { abs($0.length - 2) < 0.001 })
     }
 
+    @Test("A local time signature does not change the tempo an ending goes back to")
+    func tempoAfterEndingOnLocalMeter() throws {
+        let stretched = "<TimeSig><sigN>2</sigN><sigD>4</sigD><stretchN>1</stretchN><stretchD>2</stretchD></TimeSig>"
+        // A slowing that ends half way into the second bar.
+        let slowing = #"<Spanner type="GradualTempoChange"><GradualTempoChange>"#
+            + "<tempoChangeType>rallentando</tempoChangeType><tempoChangeFactor>0.5</tempoChangeFactor>"
+            + "</GradualTempoChange><next><location><measures>1</measures><fractions>1/2</fractions></location>"
+            + "</next></Spanner>"
+        let slowed = #"<Spanner type="GradualTempoChange"><prev><location><measures>-1</measures>"#
+            + "<fractions>-1/2</fractions></location></prev></Spanner>"
+        let quarters = String(repeating: chord(48), count: 4)
+        let lower = [
+            bar(time(4, 4) + slowing + quarters),
+            bar(chord(48) + chord(48) + slowed + chord(48) + chord(48)),
+            bar(quarters), bar(quarters), bar(quarters)
+        ]
+        func lengths(_ meter: String, _ half: String) throws -> [Double] {
+            try piano([
+                bar(meter + half + half, start: true),
+                bar(half + half),
+                bar(volta("1") + mark(1) + half + half, end: true),
+                bar(voltaEnd() + volta("2", closed: false) + half + half),
+                bar(voltaEnd() + half + half)
+            ], lower).playable.bars.map(\.length)
+        }
+        #expect(try lengths(stretched, chord(72)) == lengths(time(4, 4), chord(72, duration: "half")))
+    }
+
     @Test("An ending without a repeat sign keeps its tempo")
     func tempoAfterOpenEnding() throws {
         let document = try piano([
