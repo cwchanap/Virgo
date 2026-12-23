@@ -199,7 +199,9 @@ struct PlayableScoreBuilder {
         let graceNotes = chord.graceNotesBefore.flatMap(\.notes)
         let fromGrace = graceNotes.contains { $0.tieForward != nil } && graceNotes.contains { $0.pitch == note.pitch }
         let key = voice + [note.pitch]
-        let held = note.tieBack == nil ? nil : heldUnseen.removeValue(forKey: key)
+        // Every note takes the entry, so one whose landing note is never met does not wait for a later tie.
+        let waiting = heldUnseen.removeValue(forKey: key)
+        let held = note.tieBack == nil ? nil : waiting
         let unseen = held.map { start in judged[start].map { !notes[$0].hands.isSuperset(of: hands) } ?? true } ?? false
         guard note.tieBack == nil || fromGrace || unseen else { return false }
         if note.tieForward != nil, !(chord.visible && note.visible) { heldUnseen[key] = held ?? moment }

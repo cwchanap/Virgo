@@ -101,7 +101,7 @@ score file ─► PianoScore package ─┬─► PlayableScore   notes, bars, b
 These are the ticket's decisions and the details that follow from them. They live in the playable score builder and in the playing copy it reads:
 
 - The hand comes from the staff a note is **printed** on, also when it crosses over from the other staff.
-- A tied note counts once, at its start. A tie from a grace note or a hidden note starts nothing the player is judged on, so the note it lands on is judged, unless the same hand already has a shown note that started that key with the hidden one. A hidden note tied into another voice is not followed.
+- A tied note counts once, at its start. A tie from a grace note or a hidden note starts nothing the player is judged on, so the note it lands on is judged, unless the same hand already has a shown note that started that key with the hidden one. A hidden note tied into another voice is not followed. When the tie lands in the same bar, only a shown note of an earlier voice counts.
 - The same key starting twice at the same moment is one note, whether it comes from two voices or from both hands. It belongs to every hand it is printed for.
 - Repeats are played out with first and second endings, at the tempo written in that bar. Jumps are ignored.
 - An ending with a closing hook leaves out only the bars under it, also when its repeat sign comes later, as MuseScore plays it.

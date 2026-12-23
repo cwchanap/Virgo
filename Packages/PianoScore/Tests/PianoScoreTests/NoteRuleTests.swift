@@ -86,6 +86,27 @@ struct NoteRuleTests {
         #expect(apart.playable.judgedNotes().map(\.hands) == [[.left], [.right]])
     }
 
+    @Test("A hidden tie that is never followed leaves nothing behind for a later tie")
+    func unfollowedHiddenTie() throws {
+        // The hidden note's tie goes into the other voice. Two bars on, an ordinary tie on that key follows.
+        let intoSecond = #"<Spanner type="Tie"><Tie/><next><location><measures>1</measures><voices>1</voices>"#
+            + "</location></next></Spanner>"
+        let fromFirst = #"<Spanner type="Tie"><prev><location><measures>-1</measures><voices>-1</voices>"#
+            + "</location></prev></Spanner>"
+        let start = #"<Spanner type="Tie"><Tie/><next><location><measures>1</measures></location></next></Spanner>"#
+        let end = #"<Spanner type="Tie"><prev><location><measures>-1</measures></location></prev></Spanner>"#
+        func whole(_ extra: String) -> String {
+            "<Chord><durationType>whole</durationType>\(notehead(60, extra: extra))</Chord>"
+        }
+        let document = try piano([
+            bar(whole("<visible>0</visible>" + intoSecond), wholeRest()),
+            bar(wholeRest(), whole(fromFirst)),
+            bar(whole(start)),
+            bar(whole(end))
+        ])
+        #expect(document.playable.judgedNotes().map(\.start) == [4])
+    }
+
     @Test("A key shared by two voices is one note")
     func sharedByVoices() throws {
         let document = try piano(
