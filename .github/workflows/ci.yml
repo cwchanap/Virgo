@@ -385,6 +385,8 @@ jobs:
               # set -e would kill the whole step with that code. Skip it instead.
               ver="$(DEVELOPER_DIR="$app/Contents/Developer" xcodebuild -version 2>/dev/null | head -1 | awk '{print $2}' || true)"
               [ -n "$ver" ] || { echo "  skip $app (xcodebuild probe failed)"; continue; }
+              # PianoScore's library needs Swift 6.3, which Xcode has from 26.4.
+              printf '26.4\n%s\n' "$ver" | sort -V -C || { echo "  skip $app (Xcode $ver is too old)"; continue; }
               CANDIDATES="${CANDIDATES}${ver} ${app}"$'\n'
             done
             CHOSEN_APP=""

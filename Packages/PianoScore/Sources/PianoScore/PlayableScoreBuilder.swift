@@ -25,6 +25,26 @@ struct PlayableScoreBuilder {
     /// The notes of the bar being read that such a tie lands on, with where it started.
     private var landings: [Landing] = []
 
+    /// The library places a tempo mark at its written moment on the staff it was written on, and counts a bar in bar
+    /// time. This is done on the whole file, before choosing a part moves a dropped part's marks to another staff.
+    static func temposInBarTime(_ score: Score) -> Score {
+        var copy = score
+        let meters = score.parts.map { $0.staves.map(Self.meters) }
+        for index in copy.systemMeasures.indices {
+            copy.systemMeasures.updateValue(at: index) { bar in
+                for element in bar.elements.indices {
+                    bar.elements.updateValue(at: element) { mark in
+                        let written = mark.originalStaff ?? StaffAddress(partIndex: 0, staffIndexInPart: 0)
+                        let staff = meters[written.partIndex][written.staffIndexInPart]
+                        guard staff.indices.contains(index) else { return }
+                        mark.position = MeasurePosition(offset: inBarTime(mark.position.offset, staff[index]))
+                    }
+                }
+            }
+        }
+        return copy
+    }
+
     static func build(_ score: Score) -> PlayableScore {
         var builder = PlayableScoreBuilder(score)
         return builder.build()
@@ -240,8 +260,10 @@ struct PlayableScoreBuilder {
     /// A note a hidden tie lands on is judged unless the same hand has a shown note that started that key with the
     /// hidden one. That is known only once the whole bar is read.
     private mutating func addLandings() {
-        for landing in landings
-        where !(judged[landing.start].map { notes[$0].hands.isSuperset(of: landing.note.hands) } ?? false) {
+        // A landing can start the key another one holds, so they are taken in the order they are played.
+        for landing in landings.sorted(by: {
+            Position(measure: 0, offset: $0.offset) < Position(measure: 0, offset: $1.offset)
+        }) where !(judged[landing.start].map { notes[$0].hands.isSuperset(of: landing.note.hands) } ?? false) {
             addNote(landing.note, at: landing.offset)
         }
         landings = []

@@ -118,6 +118,21 @@ struct TieRuleTests {
         #expect(pitches(again) == [62, 60, 62, 60, 62])
     }
 
+    @Test("Hidden ties that follow each other leave one press, in either voice order")
+    func hiddenTiesInTurn() throws {
+        let later = #"<Spanner type="Tie"><Tie/><next><location><fractions>1/4</fractions></location></next></Spanner>"#
+        let earlier = #"<Spanner type="Tie"><prev><location><fractions>-1/4</fractions></location></prev></Spanner>"#
+        func quarter(_ extra: String) -> String {
+            "<Chord><durationType>quarter</durationType>\(notehead(60, extra: extra))</Chord>"
+        }
+        // A hidden note tied to a shown one, from the first beat in one voice and from the second in the other.
+        let first = quarter("<visible>0</visible>" + later) + quarter(earlier) + rest("half")
+        let second = rest() + quarter("<visible>0</visible>" + later) + quarter(earlier) + rest()
+        for document in [try piano([bar(first, second)]), try piano([bar(second, first)])] {
+            #expect(document.playable.judgedNotes().map(\.start) == [0.5])
+        }
+    }
+
     @Test("A hidden tie that is never followed leaves nothing behind for a later tie")
     func unfollowedHiddenTie() throws {
         // The hidden note's tie goes into the other voice. Two bars on, an ordinary tie on that key follows.

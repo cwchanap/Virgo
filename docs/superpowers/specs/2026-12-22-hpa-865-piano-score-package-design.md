@@ -176,5 +176,5 @@ The trial checked the risks found by reading the library's source: timing withou
 
 - **The newest file format** was checked only with copies converted by MuseScore 4.4, not with a file saved by hand in a newer release.
 - **The expected counts for `Reunion`** were checked against MuseScore 3's own playback. If the library disagrees, find the rule that differs before changing a number.
-- **A local time signature is drawn out of line.** The times are right, but the library draws the two staves of such a bar as if their notes had their written lengths, so the hands do not line up on the sheet. Goldberg variation 26 shows it. A tempo mark in the middle of such a bar on the top staff also takes effect late, because the library places it.
+- **A local time signature is drawn out of line.** The times are right, but the library draws the two staves of such a bar as if their notes had their written lengths, so the hands do not line up on the sheet. Goldberg variation 26 shows it.
 - **A MuseScore file with first and second endings** is not among the ticket's test scores apart from Goldberg. A small hand-written score covers it.
