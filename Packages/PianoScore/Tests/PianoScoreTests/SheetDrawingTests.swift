@@ -116,6 +116,19 @@ struct SheetDrawingTests {
         }
     }
 
+    @Test("A note far towards the other staff is dimmed with its own hand",
+          arguments: [(PianoHand.right, 40, 72), (PianoHand.left, 72, 100)])
+    func farDimming(hand: PianoHand, upper: Int, lower: Int) throws {
+        let document = try piano([bar(chord(upper, duration: "whole"))], [bar(chord(lower, duration: "whole"))])
+        let sheet = document.sheet(width: 500)
+        let dimmed = try Raster(sheet, ink: inkDark, dimmedHand: hand)
+
+        for note in document.playable.notes {
+            let frame = try #require(sheet.noteFrames[note.printedIDs[0]])
+            #expect((dimmed.maxAlpha(in: frame) < 110) == (note.hands == [hand]))
+        }
+    }
+
     @Test("Stems reaching far above the first row and below the last stay on the sheet")
     func farStems() throws {
         func stemmed(_ pitch: Int, _ direction: String) -> String {

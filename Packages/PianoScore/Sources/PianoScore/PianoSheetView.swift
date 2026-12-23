@@ -46,7 +46,7 @@ public struct PianoSheetView: View {
         guard let dimmedHand, staves.count >= 2 else {
             return paint(system, into: context)
         }
-        let split = (staves[0].maxY + staves[1].minY) / 2
+        let split = sheet.systems[index].split
         // The part name, left of the staves, is not dimmed.
         let left = staves[0].minX
         let top = dimmedHand == .right ? row.lowerBound : split

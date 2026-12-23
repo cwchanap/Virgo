@@ -18,6 +18,8 @@ struct PlayableScoreBuilder {
     private var judged: [Moment: Int] = [:]
     /// Where each key held into a later note by a tie from a hidden one started, by staff, voice and key.
     private var heldUnseen: [[Int]: Moment] = [:]
+    /// The notes of the bar being read that such a tie lands on, with where it started.
+    private var landings: [Landing] = []
 
     static func build(_ score: Score) -> PlayableScore {
         var builder = PlayableScoreBuilder(score)
@@ -27,11 +29,27 @@ struct PlayableScoreBuilder {
     private init(_ written: Score) {
         score = PlaybackCopy.of(written)
         tempoMap = score.resolvedTempoMap()
-        clock = score.notatedClock(tempoMap: tempoMap)
         staves = Array(score.parts[0].staves)
         durations = staves.map { $0.measures.effectiveMeasureDurations() }
         ottavas = staves.map(Self.ottavaRanges)
         staffMeters = staves.map(Self.meters)
+        clock = Self.clock(score, staffMeters[0], durations[0], tempoMap)
+    }
+
+    /// The library's clock measures a bar by the first staff's written values and stops there, so a first staff
+    /// whose own time signature stretches its notes is given the bar's real length.
+    private static func clock(_ score: Score, _ meters: [StaffMeter], _ durations: [Fraction],
+                              _ tempoMap: ResolvedTempoMap) -> NotatedClock {
+        var copy = score
+        copy.parts.updateValue(at: 0) { part in
+            part.staves.updateValue(at: 0) { staff in
+                for (index, meter) in meters.enumerated() where meter.squeeze != StaffMeter.whole {
+                    staff.measures[index].actualLength = staff.measures[index].actualLength
+                        ?? inBarTime(durations[index], meter)
+                }
+            }
+        }
+        return copy.notatedClock(tempoMap: tempoMap)
     }
 
     private mutating func build() -> PlayableScore {
@@ -61,6 +79,7 @@ struct PlayableScoreBuilder {
             for staffIndex in staves.indices {
                 addNotes(staffIndex: staffIndex, measure: measure, played: played, seconds: seconds)
             }
+            addLandings()
             elapsed = seconds(length)
             previous = measure
         }
@@ -155,14 +174,17 @@ struct PlayableScoreBuilder {
                 let printedStaff = staffIndex + chord.staffMove
                 let hands: Set<PianoHand> = staves.count < 2 ? [] : [printedStaff <= 0 ? .right : .left]
                 let shift = ottavaShift(staffIndex: staffIndex, at: Position(measure: source, offset: offset))
-                func add(_ note: Note, at moment: Fraction, judged: Bool, printed: PrintedNoteID.Source) {
+                func add(_ note: Note, at moment: Fraction, judged: Bool, printed: PrintedNoteID.Source,
+                         heldFrom: Moment? = nil) {
                     guard chord.visible, note.visible else { return }
-                    addNote(PendingNote(
+                    let pending = PendingNote(
                         pitch: UInt8(clamping: note.pitch + shift),
                         start: seconds(moment.ticks(division: score.division)),
                         hands: hands, isJudged: judged, barID: played,
                         printedIDs: [PrintedNoteID(source: printed)]
-                    ), at: moment)
+                    )
+                    if let heldFrom { return landings.append(Landing(start: heldFrom, note: pending, offset: moment)) }
+                    addNote(pending, at: moment)
                 }
 
                 let parent = VoiceElementID(staff: address, measureIndex: source, voiceIndex: voiceIndex,
@@ -179,22 +201,20 @@ struct PlayableScoreBuilder {
                 }
                 for (noteIndex, note) in chord.notes.enumerated() {
                     let start = Moment(barID: played, offset: offset, pitch: UInt8(clamping: note.pitch + shift))
-                    guard isPressed(note, of: chord, voice: [staffIndex, voiceIndex], at: start, hands: hands)
-                    else { continue }
+                    let (pressed, heldFrom) = press(note, of: chord, voice: [staffIndex, voiceIndex], at: start)
+                    guard pressed else { continue }
                     add(note, at: offset, judged: true, printed: .note(NoteID(
                         staff: address, measureIndex: source, voiceIndex: voiceIndex,
-                        elementIndex: elementIndex, noteIndexInChord: noteIndex)))
+                        elementIndex: elementIndex, noteIndexInChord: noteIndex)), heldFrom: heldFrom)
                 }
             }
         }
     }
 
-    /// Whether the player presses a note. A tied note counts once, at its start. A tie from a grace note or a hidden
-    /// note starts nothing the player is judged on, so there the note it lands on is the start, unless the same hand
-    /// already has a shown note that started that key with the hidden one. A hidden note tied into another voice
-    /// is not followed.
-    private mutating func isPressed(_ note: Note, of chord: Chord, voice: [Int], at moment: Moment,
-                                    hands: Set<PianoHand>) -> Bool {
+    /// Whether the player may press a note, and where the hidden tie it lands from started. A tied note counts once,
+    /// at its start. A tie from a grace note or a hidden note starts nothing the player is judged on, so there the
+    /// note it lands on is the start. A hidden note tied into another voice is not followed.
+    private mutating func press(_ note: Note, of chord: Chord, voice: [Int], at moment: Moment) -> (Bool, Moment?) {
         // The library keeps the tie of only the last of several tied grace notes, so a roll of them counts as a whole.
         let graceNotes = chord.graceNotesBefore.flatMap(\.notes)
         let fromGrace = graceNotes.contains { $0.tieForward != nil } && graceNotes.contains { $0.pitch == note.pitch }
@@ -202,10 +222,19 @@ struct PlayableScoreBuilder {
         // Every note takes the entry, so one whose landing note is never met does not wait for a later tie.
         let waiting = heldUnseen.removeValue(forKey: key)
         let held = note.tieBack == nil ? nil : waiting
-        let unseen = held.map { start in judged[start].map { !notes[$0].hands.isSuperset(of: hands) } ?? true } ?? false
-        guard note.tieBack == nil || fromGrace || unseen else { return false }
+        guard note.tieBack == nil || fromGrace || held != nil else { return (false, nil) }
         if note.tieForward != nil, !(chord.visible && note.visible) { heldUnseen[key] = held ?? moment }
-        return true
+        return (true, fromGrace ? nil : held)
+    }
+
+    /// A note a hidden tie lands on is judged unless the same hand has a shown note that started that key with the
+    /// hidden one. That is known only once the whole bar is read.
+    private mutating func addLandings() {
+        for landing in landings
+        where !(judged[landing.start].map { notes[$0].hands.isSuperset(of: landing.note.hands) } ?? false) {
+            addNote(landing.note, at: landing.offset)
+        }
+        landings = []
     }
 
     /// Two judged notes on one key at one moment, decided in exact score time, are one note.
@@ -311,6 +340,12 @@ private struct PendingNote {
     let isJudged: Bool
     let barID: Int
     var printedIDs: [PrintedNoteID]
+}
+
+private struct Landing {
+    let start: Moment
+    let note: PendingNote
+    let offset: Fraction
 }
 
 private struct Moment: Hashable {
