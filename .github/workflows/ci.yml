@@ -9,6 +9,7 @@ on:
 
 jobs:
   test:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: Run Tests on macOS
     runs-on: macos-latest
 
@@ -259,6 +260,7 @@ jobs:
             -allowProvisioningUpdates
 
   build-ios:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: Build (iPad Simulator)
     runs-on: macos-26
 
@@ -289,6 +291,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
   test-ipad-unit:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: Run Toybox Type Tests on iPad Simulator
     runs-on: macos-latest
 
@@ -435,7 +438,7 @@ jobs:
     # Artifact validation + Codecov upload need no Xcode/macOS runner.
     runs-on: ubuntu-latest
     needs: test
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
 
     steps:
       - name: Checkout coverage commit
