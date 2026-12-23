@@ -25,14 +25,18 @@ struct RepeatRuleTests {
         #expect(pitches(document) == [60, 62, 60, 64, 65])
     }
 
-    @Test("After an ending closed by a repeat sign the tempo is the one from before it")
-    func tempoAfterEnding() throws {
-        let document = try piano([
+    @Test("After an ending closed by a repeat sign the tempo is the one from before it", arguments: [false, true])
+    func tempoAfterEnding(emptyTopPart: Bool) throws {
+        let keys = TestPart(staves: [[
             bar(mark(2) + chord(60, duration: "whole"), start: true),
             bar(volta("1") + mark(1) + chord(62, duration: "whole"), end: true),
             bar(voltaEnd() + volta("2", closed: false) + chord(64, duration: "whole")),
             bar(voltaEnd() + chord(65, duration: "whole"))
-        ])
+        ]])
+        // A damaged file can have a part with no staff above the piano.
+        let empty = TestPart(name: "Choir", instrument: "choir", staves: [])
+        let parts = (emptyTopPart ? [empty] : []) + [keys]
+        let document = try PianoScoreDocument(data: mscx(parts), fileName: "a.mscx")
         #expect(document.playable.bars.map(\.start) == [0, 2, 6, 8, 10])
         #expect(document.playable.tempoChanges.map(\.beatsPerMinute) == [120, 60, 120, 120])
     }
