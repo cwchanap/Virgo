@@ -72,7 +72,9 @@ extension PianoSheet {
                 }
                 let upper = heads.filter { Self.staff(drawing: $0.key, in: score) <= 0 }.map(\.value.maxY)
                 let lower = heads.filter { Self.staff(drawing: $0.key, in: score) > 0 }.map(\.value.minY)
-                split = (upper.reduce(top.maxY, max) + lower.reduce(bottom.minY, min)) / 2
+                // The left hand starts at the second staff, which may have no notehead of its own here.
+                let leftTop = staffFrames[min(1, staffFrames.count - 1)].minY
+                split = (upper.reduce(top.maxY, max) + lower.reduce(leftTop, min)) / 2
             }
             noteFrames.merge(heads) { $1 }
             systems.append(System(frame: CGRect(origin: corner, size: system.size),

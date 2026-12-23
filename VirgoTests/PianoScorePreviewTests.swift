@@ -5,7 +5,7 @@
 //  Draws the debug piano preview in Light and Dark. Pass `TEST_RUNNER_VIRGO_SCREENSHOT_DIR` to also write PNGs.
 //
 
-#if os(macOS)
+#if DEBUG && os(macOS)
 import Foundation
 import SwiftUI
 import Testing

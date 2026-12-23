@@ -219,6 +219,38 @@ struct NoteRuleTests {
         #expect(second.tempoChanges.map(\.time) == [0, 1])
     }
 
+    @Test("A gradual change is timed in bar time also on a score with a local time signature")
+    func stretchedRitardando() throws {
+        let stretched = "<TimeSig><sigN>2</sigN><sigD>4</sigD><stretchN>1</stretchN><stretchD>2</stretchD></TimeSig>"
+        let slowing = #"<Spanner type="GradualTempoChange"><GradualTempoChange>"#
+            + "<tempoChangeType>rallentando</tempoChangeType><tempoChangeFactor>0.5</tempoChangeFactor>"
+            + "</GradualTempoChange><next><location><measures>1</measures></location></next></Spanner>"
+        let slowed = #"<Spanner type="GradualTempoChange">"#
+            + "<prev><location><measures>-1</measures></location></prev></Spanner>"
+        let quarters = String(repeating: chord(48), count: 4)
+        func starts(_ top: [String], _ bottom: [String]) throws -> [Double] {
+            let score = try piano(top, bottom).playable
+            return score.notes.map(\.start) + [score.length]
+        }
+        // The same music twice: the top staff in 4/4, and in 2/4 with each note filling twice its written time.
+        let plainTop = chord(72, duration: "half")
+        let localTop = chord(72)
+
+        // The line written on the staff in 4/4.
+        let below = [bar(time(4, 4) + slowing + quarters), bar(slowed + quarters), bar(quarters)]
+        #expect(try starts([bar(stretched + localTop + localTop), bar(localTop + localTop),
+                            bar(localTop + localTop)], below)
+                == starts([bar(time(4, 4) + plainTop + plainTop), bar(plainTop + plainTop),
+                           bar(plainTop + plainTop)], below))
+
+        // The line written on the local staff itself, half way into the bar.
+        let under = [bar(time(4, 4) + quarters), bar(quarters), bar(quarters)]
+        #expect(try starts([bar(stretched + localTop + slowing + localTop), bar(localTop + slowed + localTop),
+                            bar(localTop + localTop)], under)
+                == starts([bar(time(4, 4) + plainTop + slowing + plainTop), bar(plainTop + slowed + plainTop),
+                           bar(plainTop + plainTop)], under))
+    }
+
     @Test("Gaps, short bars and 8va lines on a staff with its own time signature are counted in the bar's time")
     func localTimeSignaturePositions() throws {
         let squeezed = "<TimeSig><sigN>6</sigN><sigD>8</sigD><stretchN>3</stretchN><stretchD>2</stretchD></TimeSig>"

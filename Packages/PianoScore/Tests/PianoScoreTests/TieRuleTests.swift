@@ -153,4 +153,63 @@ struct TieRuleTests {
         ])
         #expect(document.playable.judgedNotes().map(\.start) == [4])
     }
+
+    @Test("A tie that does not cross its barline holds nothing at a later jump")
+    func tieLeftBehind() throws {
+        func half(_ pitch: Int, _ tie: String = "") -> String {
+            "<Chord><durationType>half</durationType>\(notehead(pitch, extra: tie))</Chord>"
+        }
+        func whole(_ pitch: Int, _ tie: String = "") -> String {
+            "<Chord><durationType>whole</durationType>\(notehead(pitch, extra: tie))</Chord>"
+        }
+        func to(_ location: String) -> String {
+            #"<Spanner type="Tie"><Tie/><next><location>\#(location)</location></next></Spanner>"#
+        }
+        func from(_ location: String) -> String {
+            #"<Spanner type="Tie"><prev><location>\#(location)</location></prev></Spanner>"#
+        }
+        let start = to("<measures>1</measures><fractions>-1/2</fractions>")
+        let end = from("<measures>-1</measures><fractions>1/2</fractions>")
+        let intoBar = bar(half(62) + half(60, start))
+        let repeated = bar(half(60, end) + half(62), start: true)
+
+        // Left by an earlier bar: its tie goes into the second voice of the bar after.
+        let earlier = try piano([
+            intoBar, repeated,
+            bar(whole(60, to("<measures>1</measures><voices>1</voices>"))),
+            bar(whole(62), whole(60, from("<measures>-1</measures><voices>-1</voices>")), end: true)
+        ])
+        #expect(pitches(earlier) == [62, 60, 62, 60, 62, 60, 62, 60, 62])
+
+        // Left inside the bar that ends the section: its tie goes into the second voice of the same bar.
+        let within = try piano([
+            intoBar, repeated,
+            bar(half(60, to("<voices>1</voices><fractions>1/2</fractions>")) + rest("half"),
+                rest("half") + half(60, from("<voices>-1</voices><fractions>-1/2</fractions>")), end: true)
+        ])
+        #expect(pitches(within) == [62, 60, 62, 60, 60, 62, 60])
+    }
+
+    @Test("A hidden tie into another voice leaves nothing behind for a tie back two bars on")
+    func hiddenTieLeftBehind() throws {
+        let toSecond = #"<Spanner type="Tie"><Tie/><next><location><measures>1</measures><voices>1</voices>"#
+            + "</location></next></Spanner>"
+        let fromFirst = #"<Spanner type="Tie"><prev><location><measures>-1</measures><voices>-1</voices>"#
+            + "</location></prev></Spanner>"
+        let toFirst = #"<Spanner type="Tie"><Tie/><next><location><measures>1</measures><voices>-1</voices>"#
+            + "</location></next></Spanner>"
+        let fromSecond = #"<Spanner type="Tie"><prev><location><measures>-1</measures><voices>1</voices>"#
+            + "</location></prev></Spanner>"
+        func whole(_ extra: String) -> String {
+            "<Chord><durationType>whole</durationType>\(notehead(60, extra: extra))</Chord>"
+        }
+        let document = try piano([
+            bar(whole("<visible>0</visible>" + toSecond), wholeRest()),
+            bar(wholeRest(), whole(fromFirst)),
+            bar(wholeRest(), whole(toFirst)),
+            bar(whole(fromSecond))
+        ])
+        // The key pressed in the third bar is still down in the fourth.
+        #expect(document.playable.judgedNotes().map(\.start) == [4])
+    }
 }

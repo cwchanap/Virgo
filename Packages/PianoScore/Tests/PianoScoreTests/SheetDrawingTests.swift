@@ -129,6 +129,14 @@ struct SheetDrawingTests {
         }
     }
 
+    @Test("On a three-staff part a middle staff that only rests is dimmed with the left hand")
+    func restingMiddleStaff() throws {
+        let sheet = try piano([bar(chord(72, duration: "whole"))], [bar(wholeRest())],
+                              [bar(chord(72, duration: "whole"))]).sheet(width: 500)
+        let dimmed = try Raster(sheet, ink: inkDark, dimmedHand: .left)
+        #expect(dimmed.maxAlpha(in: sheet.systems[0].staffFrames[1]) < 110)
+    }
+
     @Test("Stems reaching far above the first row and below the last stay on the sheet")
     func farStems() throws {
         func stemmed(_ pitch: Int, _ direction: String) -> String {
