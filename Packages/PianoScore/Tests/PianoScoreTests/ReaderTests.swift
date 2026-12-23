@@ -129,6 +129,19 @@ struct ReaderTests {
             == [62])
     }
 
+    @Test("A part without a staff above the piano does not stop it being read")
+    func partWithoutStaff() throws {
+        let empty = TestPart(name: "Violin", instrument: "violin", staves: [])
+        #expect(try chosenPitches([empty, part("Piano", "piano", pitch: 62)]) == [62])
+    }
+
+    @Test("A renamed piano is still found by the name of its instrument")
+    func renamedPiano() throws {
+        var renamed = part("Accompaniment", "", pitch: 62)
+        renamed.instrumentName = "Piano"
+        #expect(try chosenPitches([part("Organ", "organ", pitch: 60), renamed]) == [62])
+    }
+
     @Test("Another keyboard is taken before a part that is not one")
     func keyboardBeforeOthers() throws {
         #expect(try chosenPitches([part("Flute", "flute", pitch: 60), part("Organ", "organ", pitch: 62)]) == [62])
@@ -140,6 +153,30 @@ struct ReaderTests {
         var drums = part("Kit", "drumset", pitch: 38)
         drums.drums = true
         #expect(try chosenPitches([drums, part("A", "", pitch: 60), part("B", "", pitch: 62)]) == [60])
+    }
+
+    @Test("A gradual change on a part that is left out still slows the piano", arguments: [false, true])
+    func ritardandoOnRemovedPart(localMeter: Bool) throws {
+        let slowing = #"<Spanner type="GradualTempoChange"><GradualTempoChange>"#
+            + "<tempoChangeType>rallentando</tempoChangeType><tempoChangeFactor>0.5</tempoChangeFactor>"
+            + "</GradualTempoChange><next><location><measures>1</measures></location></next></Spanner>"
+        let slowed = #"<Spanner type="GradualTempoChange">"#
+            + "<prev><location><measures>-1</measures></location></prev></Spanner>"
+        // From the third beat of the first bar to the third beat of the second, where the piano starts nothing.
+        // With a local time signature each of the violin's quarters fills two beats.
+        let meter = localMeter
+            ? "<TimeSig><sigN>2</sigN><sigD>4</sigD><stretchN>1</stretchN><stretchD>2</stretchD></TimeSig>"
+            : time(4, 4)
+        let half = chord(84, duration: localMeter ? "quarter" : "half")
+        let strings = TestPart(name: "Violin", instrument: "violin", staves: [[
+            bar(meter + half + slowing + half), bar(half + slowed + half), bar(half + half)
+        ]])
+        let held = chord(48, duration: "whole")
+        let keys = TestPart(staves: [[bar(time(4, 4) + held), bar(held), bar(held)]])
+        let lengths = try PianoScoreDocument(data: mscx([strings, keys]), fileName: "a.mscx")
+            .playable.bars.map(\.length)
+        // The bar lengths of the violin's part played alone.
+        #expect(zip(lengths, [2.11, 3.54, 4]).allSatisfy { abs($0 - $1) < 0.01 })
     }
 
     @Test("A piano after a violin keeps the repeats and endings")

@@ -54,7 +54,7 @@ enum PartChoice {
 
     /// Whether the part's instrument or one of its names says it is one of `words`.
     private static func isMarked(_ part: Part, as words: [String]) -> Bool {
-        [part.instrument.id, part.trackName, part.instrument.longName]
+        [part.instrument.id, part.trackName, part.instrument.longName, part.instrument.trackName]
             .compactMap { $0?.lowercased() }
             .contains { name in words.contains { name.contains($0) } }
     }

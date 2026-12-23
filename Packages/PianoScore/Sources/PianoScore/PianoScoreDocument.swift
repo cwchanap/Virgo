@@ -26,8 +26,9 @@ public struct PianoScoreDocument: Sendable {
         // Without it every bar has no length.
         guard parsed.division > 0 else { throw .unreadable }
         score = try PartChoice.pianoOnly(parsed)
-        // Timed from a copy of its own, with the tempo marks in bar time.
-        playable = PlayableScoreBuilder.build(try PartChoice.pianoOnly(PlayableScoreBuilder.temposInBarTime(parsed)))
+        // Timed from copies of their own, with the tempo marks in bar time.
+        let timed = PlayableScoreBuilder.temposInBarTime(parsed)
+        playable = PlayableScoreBuilder.build(try PartChoice.pianoOnly(timed), of: timed)
         guard playable.notes.contains(where: \.isJudged) else { throw .noNotes }
         title = Self.text(parsed, metaTag: "workTitle", frameStyle: .title)
         composer = Self.text(parsed, metaTag: "composer", frameStyle: .composer)

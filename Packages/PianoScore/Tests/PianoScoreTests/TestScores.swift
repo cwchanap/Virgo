@@ -14,6 +14,8 @@ struct TestPart: Sendable {
     var name = "Piano"
     var instrument = "piano"
     var drums = false
+    /// The instrument's own track name, which a part rename leaves alone.
+    var instrumentName: String?
     /// For each staff, the XML of its bars.
     var staves: [[String]]
 }
@@ -30,6 +32,7 @@ func mscx(_ parts: [TestPart]) -> Data {
         }
         xml += "<trackName>\(part.name)</trackName>"
         xml += #"<Instrument id="\#(part.instrument)"><longName>\#(part.name)</longName>"#
+        if let name = part.instrumentName { xml += "<trackName>\(name)</trackName>" }
         if part.drums { xml += "<useDrumset>1</useDrumset>" }
         xml += "</Instrument></Part>"
     }

@@ -42,7 +42,8 @@ enum PlaybackCopy {
     /// A gradual change is not undone, as it is worked out after the marks. MuseScore 4.4 drops the return in a
     /// score with any gradual line; this keeps it.
     private static func restoreTempos(_ score: inout Score) {
-        let bars = Array(score.parts[0].staves[0].measures)
+        // A damaged file can have a part with no staff on top of the piano.
+        let bars = score.parts.first?.staves.first.map { Array($0.measures) } ?? []
         // The marks as written: those put back here do not belong to an ending.
         let written = Array(score.systemMeasures.values)
         func isMark(_ positioned: PositionedSystemElement) -> Bool {

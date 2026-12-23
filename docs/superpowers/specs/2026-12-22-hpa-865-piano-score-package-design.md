@@ -43,7 +43,7 @@ The candidate is `swift-sheet-music` 4.55.0 (MIT). It was compiled and run in th
 | Its repeat logic also follows D.C. and D.S. jumps, and its clock stretches time at fermatas and breath marks. | `PianoScore` neutralises these on a copy of the score before computing times. |
 | Its audio modules pull in macro tooling. | Use only the core, MuseScore reading, MIDI timing and drawing modules. No audio module is compiled. |
 | A MuseScore 3 file can write the note symbol of a tempo mark as a bare music-font character, which the text font cannot draw. | Mark that text as music text before the sheet is laid out. |
-| Its "remove part" edit keeps repeats, endings and tempo when the first part is removed. | Use it to take the piano out of a file with several parts. |
+| Its "remove part" edit keeps repeats, endings and tempo marks when the first part is removed, but can drop a rit. or accel. line. | Use it to take the piano out of a file with several parts. |
 | It hides empty staves if the file asks for it, and never numbers a short first bar. | Turn hiding off. Allow a bar without a number. |
 | It leaves a very short last row unstretched, as MuseScore does. | Keep that. |
 | Its manifest still resolves about 11 packages, used or not. | Accept a slower first resolve in CI. Pin the exact version and commit the resolved file. |
@@ -100,7 +100,7 @@ score file ─► PianoScore package ─┬─► PlayableScore   notes, bars, b
 
 These are the ticket's decisions and the details that follow from them. They live in the playable score builder and in the playing copy it reads:
 
-- The hand comes from the staff a note is **printed** on, also when it crosses over from the other staff.
+- The hand comes from the staff a note is **printed** on, also when it crosses over from the other staff. A grace note stays on the staff it is written in.
 - A tied note counts once, at its start. A tie from a grace note or a hidden note starts nothing the player is judged on, so the note it lands on is judged, unless the same hand already has a shown note that started that key with the hidden one. A hidden note tied into another voice is not followed. After a jump, or where a bar repeats itself, a tie holds only a key that the bar just played left tied; any other tied note is struck again. MuseScore's playback stays silent there (two notes of the long test score).
 - The same key starting twice at the same moment is one note, whether it comes from two voices or from both hands. It belongs to every hand it is printed for.
 - Repeats are played out with first and second endings, at the tempo written in that bar. Jumps are ignored.
@@ -125,7 +125,7 @@ The first match wins, in this order:
 
 Steps 2 and 3 are an addition to the ticket. If only drum parts exist, refuse the file.
 
-Repeats, endings and tempo belong to the whole score, so they are kept when the other parts are dropped. The selection happens once, on a copy. The playable score and the sheet both come from that same copy, so their IDs match. The library's own "remove part" edit moves these marks correctly.
+Repeats, endings and tempo belong to the whole score, so they are kept when the other parts are dropped. The selection happens once, on a copy. The playable score and the sheet both come from that same copy, so their IDs match. The library's own "remove part" edit moves the repeats and endings correctly. The tempo and the time signature are read from the whole score: the edit can drop a rit. or accel. line, and the piano's only staff can have a time signature of its own.
 
 ### Drawing
 
@@ -177,4 +177,5 @@ The trial checked the risks found by reading the library's source: timing withou
 - **The newest file format** was checked only with copies converted by MuseScore 4.4, not with a file saved by hand in a newer release.
 - **The expected counts for `Reunion`** were checked against MuseScore 3's own playback. If the library disagrees, find the rule that differs before changing a number.
 - **A local time signature is drawn out of line.** The times are right, but the library draws the two staves of such a bar as if their notes had their written lengths, so the hands do not line up on the sheet. Goldberg variation 26 shows it.
+- **A rit. or accel. line from a part that is left out can be missing from the sheet.** The tempo still follows it, but the library's edit can only move the line to a moment where the piano starts something.
 - **A MuseScore file with first and second endings** is not among the ticket's test scores apart from Goldberg. A small hand-written score covers it.
