@@ -215,7 +215,8 @@ Note rules, all in `PlayableScoreBuilder`: the hand is the staff a note is print
 the same key at the same moment is one note for every hand printing it; repeats and endings are played out
 (a closed ending leaves out only its own bars) and D.C./D.S. jumps ignored; grace notes are listed but not
 judged; fermatas and breaths add no time; 8va is applied; a note or chord hidden in the file is left out; a
-repeat-the-bar sign plays that bar again.
+repeat-the-bar sign plays that bar again; a staff with a local time signature fills the same bar as the other
+staff (MuseScore's `stretchN`/`stretchD`), though the library still draws such bars out of line.
 
 Run its tests with `swift test --package-path Packages/PianoScore`; timings of the long score run only with
 `PIANO_SCORE_TIMINGS=1 swift test -c release --package-path Packages/PianoScore --filter PerformanceTests`.

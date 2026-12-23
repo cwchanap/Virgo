@@ -247,6 +247,26 @@ struct NoteRuleTests {
         #expect(change.beatsPerMinute == 60)
     }
 
+    @Test("A staff with its own time signature fills the same bar as the other staff", arguments: [true, false])
+    func localTimeSignature(onTopStaff: Bool) throws {
+        // 6/8 squeezed into a bar of 2/4: six eighths take as long as two quarters.
+        let squeezed = "<TimeSig><sigN>6</sigN><sigD>8</sigD><stretchN>3</stretchN><stretchD>2</stretchD></TimeSig>"
+        let eighths = String(repeating: chord(72, duration: "eighth"), count: 6)
+        let quarters = chord(48) + chord(48)
+        let local = [bar(squeezed + eighths), bar(eighths)]
+        let plain = [bar(time(2, 4) + quarters), bar(quarters)]
+        let score = try (onTopStaff ? piano(local, plain) : piano(plain, local)).playable
+        #expect(score.bars.map(\.start) == [0, 1])
+        #expect(score.length == 2)
+        #expect(score.bars[0].timeSignature.beats == 2)
+        #expect(score.bars[0].timeSignature.noteValue == 4)
+        #expect(score.bars[0].beatTimes == [0, 0.5])
+        let inFirstBar = score.notes.filter { $0.barID == 0 }
+        let expected: [Double] = [0, 0, 1.0 / 6, 1.0 / 3, 0.5, 0.5, 2.0 / 3, 5.0 / 6]
+        #expect(inFirstBar.count == expected.count)
+        #expect(zip(inFirstBar, expected).allSatisfy { abs($0.start - $1) < 0.002 })
+    }
+
     @Test("A score without a tempo mark plays at 120")
     func defaultTempo() throws {
         let score = try piano([bar(chord(60, duration: "whole"))]).playable

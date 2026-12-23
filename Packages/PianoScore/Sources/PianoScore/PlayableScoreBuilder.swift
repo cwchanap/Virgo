@@ -10,7 +10,7 @@ struct PlayableScoreBuilder {
     private let staves: [Staff]
     private let durations: [[Fraction]]
     private let ottavas: [[OttavaRange]]
-    private let meters: [PianoTimeSignature]
+    private let staffMeters: [[StaffMeter]]
 
     private var notes: [PendingNote] = []
     private var bars: [PlayedBar] = []
@@ -29,7 +29,7 @@ struct PlayableScoreBuilder {
         staves = Array(score.parts[0].staves)
         durations = staves.map { $0.measures.effectiveMeasureDurations() }
         ottavas = staves.map(Self.ottavaRanges)
-        meters = Self.meters(staves[0])
+        staffMeters = staves.map(Self.meters)
     }
 
     private mutating func build() -> PlayableScore {
@@ -38,7 +38,8 @@ struct PlayableScoreBuilder {
         for (played, span) in MidiRenderer.playbackUnroll(score: score).spans.enumerated() {
             let measure = span.measureIndex
             // The bar's own length. The library sums the first voice instead, which tuplets can round short.
-            let length = durations[0][measure].ticks(division: score.division)
+            let length = inBarTime(durations[0][measure], staffIndex: 0, measure: measure)
+                .ticks(division: score.division)
             let origin = clock.seconds(measureIndex: measure, tickInMeasure: 0)
             let seconds = { [clock, elapsed] (tick: Int) in
                 elapsed + (clock.seconds(measureIndex: measure, tickInMeasure: tick) - origin)
@@ -51,7 +52,7 @@ struct PlayableScoreBuilder {
                 number: score.displayedMeasureNumber(at: measure),
                 start: elapsed,
                 length: seconds(length) - elapsed,
-                timeSignature: meters[measure],
+                timeSignature: meter(of: measure),
                 beatTimes: beatTicks(measure: measure, length: length).map(seconds)
             ))
             for staffIndex in staves.indices {
@@ -103,18 +104,31 @@ struct PlayableScoreBuilder {
     }
 
     private func beatTicks(measure: Int, length: Int) -> [Int] {
-        let meter = meters[measure]
+        let meter = meter(of: measure)
         let beat = max(1, score.division * 4 / meter.noteValue)
         // A short first bar is the end of a full one, so its beats are counted back from the barline.
         let missing = measure == 0 ? max(0, meter.beats * beat - length) : 0
         return Array(stride(from: (beat - missing % beat) % beat, to: length, by: beat))
     }
 
-    private static func meters(_ staff: Staff) -> [PianoTimeSignature] {
-        var current = PianoTimeSignature(beats: 4, noteValue: 4)
+    /// The bar's own time signature: that of the first staff which does not have a local one.
+    private func meter(of measure: Int) -> PianoTimeSignature {
+        let meters = staffMeters.map { $0[measure] }
+        return (meters.first { $0.squeeze == StaffMeter.whole } ?? meters[0]).signature
+    }
+
+    /// A written time on a staff as a time in the bar. They differ only on a staff with a local time signature.
+    private func inBarTime(_ written: Fraction, staffIndex: Int, measure: Int) -> Fraction {
+        let squeeze = staffMeters[staffIndex][measure].squeeze
+        return Fraction(numerator: written.numerator * squeeze.numerator,
+                        denominator: written.denominator * squeeze.denominator)
+    }
+
+    private static func meters(_ staff: Staff) -> [StaffMeter] {
+        var current = StaffMeter()
         return staff.measures.map { measure in
             for case let .timeSignature(signature) in measure.voices.flatMap(\.elements) {
-                current = PianoTimeSignature(beats: signature.numerator, noteValue: signature.denominator)
+                current = StaffMeter(signature)
             }
             return current
         }
@@ -138,8 +152,9 @@ struct PlayableScoreBuilder {
                 let printedStaff = staffIndex + chord.staffMove
                 let hands: Set<PianoHand> = staves.count < 2 ? [] : [printedStaff <= 0 ? .right : .left]
                 let shift = ottavaShift(staffIndex: staffIndex, at: Position(measure: source, offset: offset))
-                func add(_ note: Note, at moment: Fraction, judged: Bool, printed: PrintedNoteID.Source) {
+                func add(_ note: Note, at written: Fraction, judged: Bool, printed: PrintedNoteID.Source) {
                     guard note.visible else { return }
+                    let moment = inBarTime(written, staffIndex: staffIndex, measure: source)
                     addNote(PendingNote(
                         pitch: UInt8(clamping: note.pitch + shift),
                         start: seconds(moment.ticks(division: score.division)),
@@ -304,6 +319,28 @@ struct PlayableScoreBuilder {
             element = .breath(breath)
         default:
             break
+        }
+    }
+}
+
+/// A staff's time signature, and how much of the bar's time one written moment on that staff takes. A staff can
+/// have its own meter (18/16 beside 3/4): MuseScore writes the ratio as `stretchN`/`stretchD`, which the library
+/// keeps but does not act on.
+private struct StaffMeter {
+    static let whole = Fraction(numerator: 1, denominator: 1)
+
+    var signature = PianoTimeSignature(beats: 4, noteValue: 4)
+    var squeeze = StaffMeter.whole
+
+    init() {}
+
+    init(_ written: TimeSignature) {
+        signature = PianoTimeSignature(beats: written.numerator, noteValue: written.denominator)
+        func stretch(_ name: String) -> Int? {
+            written.preservedMarkup.first { $0.name == name }.flatMap { Int($0.text) }.flatMap { $0 > 0 ? $0 : nil }
+        }
+        if let numerator = stretch("stretchN"), let denominator = stretch("stretchD") {
+            squeeze = Fraction(numerator: denominator, denominator: numerator)
         }
     }
 }
