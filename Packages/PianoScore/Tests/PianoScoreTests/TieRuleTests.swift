@@ -90,6 +90,34 @@ struct TieRuleTests {
         #expect(apart.playable.judgedNotes().map(\.hands) == [[.left], [.right]])
     }
 
+    @Test("A tied note is struck again when a repeat reaches it with the key up")
+    func tieAfterJump() throws {
+        let start = #"<Spanner type="Tie"><Tie/><next><location><measures>1</measures>"#
+            + "<fractions>-1/2</fractions></location></next></Spanner>"
+        let end = #"<Spanner type="Tie"><prev><location><measures>-1</measures>"#
+            + "<fractions>1/2</fractions></location></prev></Spanner>"
+        func half(_ pitch: Int, _ tie: String = "") -> String {
+            "<Chord><durationType>half</durationType>\(notehead(pitch, extra: tie))</Chord>"
+        }
+        let intoBar = bar(half(62) + half(60, start))
+        // The repeated bar starts on a C tied from the bar before it, and ends on a D.
+        let open = try piano([intoBar, bar(half(60, end) + half(62), start: true, end: true)])
+        #expect(pitches(open) == [62, 60, 62, 60, 62])
+        // Here the section also ends on a tied C, so the key is still down after the jump back.
+        let held = try piano([
+            intoBar,
+            bar(half(60, end) + half(62), start: true),
+            bar(half(62) + half(60, start), end: true),
+            bar(half(60, end) + half(62))
+        ])
+        #expect(pitches(held) == [62, 60, 62, 62, 60, 62, 62, 60, 62])
+        // A repeat-the-bar sign plays the tied bar again after it, not after the bar the tie came from.
+        let sign = "<measureRepeatCount>1</measureRepeatCount><voice><MeasureRepeat><subtype>1</subtype>"
+            + "<durationType>measure</durationType><duration>4/4</duration></MeasureRepeat></voice>"
+        let again = try piano([intoBar, bar(half(60, end) + half(62)), "<Measure>\(sign)</Measure>"])
+        #expect(pitches(again) == [62, 60, 62, 60, 62])
+    }
+
     @Test("A hidden tie that is never followed leaves nothing behind for a later tie")
     func unfollowedHiddenTie() throws {
         // The hidden note's tie goes into the other voice. Two bars on, an ordinary tie on that key follows.

@@ -16,6 +16,10 @@ struct PlayableScoreBuilder {
     private var bars: [PlayedBar] = []
     private var tempos: [PianoTempoChange] = []
     private var judged: [Moment: Int] = [:]
+    /// The written bar played last.
+    private var previous: Int?
+    /// The keys the notes read so far leave tied, by staff, voice and key.
+    private var tied: Set<[Int]> = []
     /// Where each key held into a later note by a tie from a hidden one started, by staff, voice and key.
     private var heldUnseen: [[Int]: Moment] = [:]
     /// The notes of the bar being read that such a tie lands on, with where it started.
@@ -54,7 +58,6 @@ struct PlayableScoreBuilder {
 
     private mutating func build() -> PlayableScore {
         var elapsed = 0.0
-        var previous: Int?
         for (played, span) in MidiRenderer.playbackUnroll(score: score).spans.enumerated() {
             let measure = span.measureIndex
             // The bar's own length. The library sums the first voice instead, which tuplets can round short.
@@ -162,6 +165,8 @@ struct PlayableScoreBuilder {
         let staff = staves[staffIndex]
         let source = Self.sourceBar(measure, in: staff)
         let address = StaffAddress(partIndex: 0, staffIndexInPart: staffIndex)
+        // Not so after a jump, or where a bar repeats itself.
+        let followsOn = previous.map { source == Self.sourceBar($0, in: staff) + 1 } ?? false
         for (voiceIndex, voice) in staff.measures[source].voices.enumerated() {
             var offset = Fraction(numerator: 0, denominator: 1)
             for (elementIndex, element) in voice.elements.enumerated() {
@@ -201,7 +206,8 @@ struct PlayableScoreBuilder {
                 }
                 for (noteIndex, note) in chord.notes.enumerated() {
                     let start = Moment(barID: played, offset: offset, pitch: UInt8(clamping: note.pitch + shift))
-                    let (pressed, heldFrom) = press(note, of: chord, voice: [staffIndex, voiceIndex], at: start)
+                    let (pressed, heldFrom) = press(note, of: chord, voice: [staffIndex, voiceIndex], at: start,
+                                                    barBreak: !followsOn && offset.numerator == 0)
                     guard pressed else { continue }
                     add(note, at: offset, judged: true, printed: .note(NoteID(
                         staff: address, measureIndex: source, voiceIndex: voiceIndex,
@@ -213,16 +219,20 @@ struct PlayableScoreBuilder {
 
     /// Whether the player may press a note, and where the hidden tie it lands from started. A tied note counts once,
     /// at its start. A tie from a grace note or a hidden note starts nothing the player is judged on, so there the
-    /// note it lands on is the start. A hidden note tied into another voice is not followed.
-    private mutating func press(_ note: Note, of chord: Chord, voice: [Int], at moment: Moment) -> (Bool, Moment?) {
+    /// note it lands on is the start. A hidden note tied into another voice is not followed. At a break between the
+    /// bars played, a tie holds only a key the bar just played left tied; any other is struck again.
+    private mutating func press(_ note: Note, of chord: Chord, voice: [Int], at moment: Moment,
+                                barBreak: Bool) -> (Bool, Moment?) {
         // The library keeps the tie of only the last of several tied grace notes, so a roll of them counts as a whole.
         let graceNotes = chord.graceNotesBefore.flatMap(\.notes)
         let fromGrace = graceNotes.contains { $0.tieForward != nil } && graceNotes.contains { $0.pitch == note.pitch }
         let key = voice + [note.pitch]
+        let continues = note.tieBack != nil && (!barBreak || tied.contains(key))
+        if note.tieForward != nil { tied.insert(key) } else { tied.remove(key) }
         // Every note takes the entry, so one whose landing note is never met does not wait for a later tie.
         let waiting = heldUnseen.removeValue(forKey: key)
-        let held = note.tieBack == nil ? nil : waiting
-        guard note.tieBack == nil || fromGrace || held != nil else { return (false, nil) }
+        let held = continues ? waiting : nil
+        guard !continues || fromGrace || held != nil else { return (false, nil) }
         if note.tieForward != nil, !(chord.visible && note.visible) { heldUnseen[key] = held ?? moment }
         return (true, fromGrace ? nil : held)
     }
