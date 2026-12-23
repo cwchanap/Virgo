@@ -67,6 +67,8 @@ struct ReaderTests {
         // A part without staves, and staves without bars.
         [TestPart(staves: [])],
         [TestPart(staves: [[], []])],
+        // A part without staves above the piano.
+        [TestPart(name: "Violin", instrument: "violin", staves: []), TestPart(staves: [[bar(chord(60))]])],
         // Numbers no real file has.
         [TestPart(staves: [[bar(time(4, 0) + chord(60)), bar(time(0, 4) + chord(62))]])],
         [TestPart(staves: [[bar(chord(60)), "<Measure><measureRepeatCount>-5</measureRepeatCount>"

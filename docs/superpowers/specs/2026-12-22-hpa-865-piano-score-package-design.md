@@ -106,6 +106,7 @@ These are the ticket's decisions, and they all live in the playable score builde
 - An ending with a closing hook leaves out only the bars under it, also when its repeat sign comes later, as MuseScore plays it.
 - A repeat-the-last-bar sign plays that bar again. Its notes keep their place in the bar where they are printed.
 - A written rit. or accel. line changes the tempo gradually, as MuseScore plays it.
+- A staff with its own time signature (18/16 beside 3/4) fills the same bar as the other staff. The library keeps MuseScore's ratio but does not act on it, so the package does.
 - A note the file hides is left out, because the player cannot see it.
 - Grace notes are listed but not judged. They take no time of their own, so a grace note before a note gets that note's start, and one after it gets that note's end. Ornaments and rolled chords count as their written notes at the written time.
 - Beats follow the time signature's lower number, so 3/8 has three beats and 2/2 has two. Any grouping for the metronome is up to HPA-869.
@@ -173,4 +174,5 @@ The trial checked the risks found by reading the library's source: timing withou
 
 - **The newest file format** was checked only with copies converted by MuseScore 4.4, not with a file saved by hand in a newer release.
 - **The expected counts for `Reunion`** were checked against MuseScore 3's own playback. If the library disagrees, find the rule that differs before changing a number.
+- **A local time signature is drawn out of line.** The times are right, but the library draws the two staves of such a bar as if their notes had their written lengths, so the hands do not line up on the sheet. Goldberg variation 26 shows it.
 - **A MuseScore file with first and second endings** is not among the ticket's test scores apart from Goldberg. A small hand-written score covers it.

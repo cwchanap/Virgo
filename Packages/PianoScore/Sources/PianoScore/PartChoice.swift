@@ -26,7 +26,7 @@ enum PartChoice {
         }
         var kept = editor.score
         // MuseScore writes "do not count this bar" on the top staff of the score only, and `RemovePart` drops it.
-        let uncounted = parts[0].staves[0].measures.map(\.irregular)
+        let uncounted = parts[0].staves.first?.measures.map(\.irregular) ?? []
         kept.parts.updateValue(at: 0) { part in
             part.staves.updateValue(at: 0) { staff in
                 for (index, value) in zip(staff.measures.indices, uncounted) {
