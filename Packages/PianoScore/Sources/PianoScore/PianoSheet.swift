@@ -11,6 +11,8 @@ public struct PianoSheet: Sendable {
         public let frame: CGRect
         /// The five lines of each staff, top staff first.
         public let staffFrames: [CGRect]
+        /// The height that parts the two hands: between the noteheads of the top staff and those below it.
+        let split: CGFloat
     }
 
     public let size: CGSize
@@ -57,20 +59,41 @@ extension PianoSheet {
                 CGRect(x: corner.x + origin.x, y: corner.y + origin.y,
                        width: system.size.width - origin.x, height: 4 * space)
             }
-            systems.append(System(frame: CGRect(origin: corner, size: system.size),
-                                  staffFrames: staffFrames))
-            guard let top = staffFrames.first, let bottom = staffFrames.last else { continue }
-            for measure in system.measures {
-                let base = CGPoint(x: corner.x + measure.origin.x, y: corner.y + measure.origin.y)
-                barFrames[PrintedBarID(index: measure.measureIndex)] = CGRect(
-                    x: base.x, y: top.minY, width: measure.width, height: bottom.maxY - top.minY)
-                for element in measure.elements {
-                    Self.addNoteheads(of: element, at: base, space: space, into: &noteFrames)
+            var heads: [PrintedNoteID: CGRect] = [:]
+            var split: CGFloat = 0
+            if let top = staffFrames.first, let bottom = staffFrames.last {
+                for measure in system.measures {
+                    let base = CGPoint(x: corner.x + measure.origin.x, y: corner.y + measure.origin.y)
+                    barFrames[PrintedBarID(index: measure.measureIndex)] = CGRect(
+                        x: base.x, y: top.minY, width: measure.width, height: bottom.maxY - top.minY)
+                    for element in measure.elements {
+                        Self.addNoteheads(of: element, at: base, space: space, into: &heads)
+                    }
                 }
+                let upper = heads.filter { Self.staff(drawing: $0.key, in: score) <= 0 }.map(\.value.maxY)
+                let lower = heads.filter { Self.staff(drawing: $0.key, in: score) > 0 }.map(\.value.minY)
+                split = (upper.reduce(top.maxY, max) + lower.reduce(bottom.minY, min)) / 2
             }
+            noteFrames.merge(heads) { $1 }
+            systems.append(System(frame: CGRect(origin: corner, size: system.size),
+                                  staffFrames: staffFrames, split: split))
         }
         self.init(size: CGSize(width: document.size.width, height: document.size.height + 2 * margin),
                   systems: systems, noteFrames: noteFrames, barFrames: barFrames, document: document, margin: margin)
+    }
+
+    /// The staff a note is drawn on. For a note that crosses over, it is not the one it is written in.
+    private static func staff(drawing note: PrintedNoteID, in score: Score) -> Int {
+        let element: VoiceElementID
+        switch note.source {
+        case let .note(id):
+            element = VoiceElementID(staff: id.staff, measureIndex: id.measureIndex, voiceIndex: id.voiceIndex,
+                                     elementIndex: id.elementIndex)
+        case let .grace(id):
+            element = id.parent
+        }
+        guard case let .chord(chord) = score[element] else { return element.staff.staffIndexInPart }
+        return element.staff.staffIndexInPart + chord.staffMove
     }
 
     private static func addNoteheads(

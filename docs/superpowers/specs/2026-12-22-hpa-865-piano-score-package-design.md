@@ -101,7 +101,7 @@ score file ─► PianoScore package ─┬─► PlayableScore   notes, bars, b
 These are the ticket's decisions and the details that follow from them. They live in the playable score builder and in the playing copy it reads:
 
 - The hand comes from the staff a note is **printed** on, also when it crosses over from the other staff.
-- A tied note counts once, at its start. A tie from a grace note or a hidden note starts nothing the player is judged on, so the note it lands on is judged, unless the same hand already has a shown note that started that key with the hidden one. A hidden note tied into another voice is not followed. When the tie lands in the same bar, only a shown note of an earlier voice counts.
+- A tied note counts once, at its start. A tie from a grace note or a hidden note starts nothing the player is judged on, so the note it lands on is judged, unless the same hand already has a shown note that started that key with the hidden one. A hidden note tied into another voice is not followed.
 - The same key starting twice at the same moment is one note, whether it comes from two voices or from both hands. It belongs to every hand it is printed for.
 - Repeats are played out with first and second endings, at the tempo written in that bar. Jumps are ignored.
 - An ending with a closing hook leaves out only the bars under it, also when its repeat sign comes later, as MuseScore plays it.
@@ -131,7 +131,7 @@ Repeats, endings and tempo belong to the whole score, so they are kept when the 
 
 - The app passes one ink colour as a plain value, and the package knows nothing about Toybox. Unlike the drum sheet, which has a second, lighter colour for staff lines, the piano mockup draws staff lines in ink too. Notes are not coloured by drum, level or hand. The card behind the sheet belongs to the app. Ink is `#17131F` in Light and `#F7F3FF` in Dark, and coloured marks in a file are drawn in ink too.
 - One canvas per system in a lazy stack, so only visible rows are drawn. If the trial shows this is not smooth on the long score, try one cached image per system before giving up on the library.
-- **One dimmed hand** is part of the view, because HPA-869 needs it and a single-colour drawing cannot add it later. The view draws a system in two passes, split halfway between the two staves, and gives the dimmed pass a lower opacity. The part name at the left of a row is not dimmed. Nothing is laid over the sheet, so a bar highlight behind it is not affected. A stem or beam that crosses between the staves changes strength at the split, which is acceptable.
+- **One dimmed hand** is part of the view, because HPA-869 needs it and a single-colour drawing cannot add it later. The view draws a system in two passes, split halfway between the lowest notehead on the upper staff (or the staff itself) and the highest on the lower one, and gives the dimmed pass a lower opacity. The part name at the left of a row is not dimmed. Nothing is laid over the sheet, so a bar highlight behind it is not affected. A stem or beam that crosses between the staves changes strength at the split, which is acceptable.
 - The title block is left out, regular bars are numbered, and the file's own line breaks are ignored so that rows fill the window. A very short last row keeps its natural width. Both staves of a two-staff part are always drawn, also where one hand has nothing to play.
 
 ### Developer preview
