@@ -39,6 +39,9 @@ public struct PianoScoreDocument: Sendable {
         }
         do {
             return try parser(data)
+        } catch let SheetMusicError.malformedScore(fault) where fault.code.hasPrefix("mscx.version") {
+            // MuseScore 1, or a newer one the library cannot read: saving it again in MuseScore 3 or 4 works.
+            throw .unsupportedFormat
         } catch {
             throw .unreadable
         }

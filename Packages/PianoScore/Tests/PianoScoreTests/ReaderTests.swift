@@ -39,11 +39,11 @@ struct ReaderTests {
         #expect(error(Data("<score-partwise/>".utf8), name) == .unsupportedFormat)
     }
 
-    @Test("A MuseScore 2 file is refused, because it would play wrong")
-    func museScore2() throws {
+    @Test("A MuseScore 1 or 2 file is refused as a format to save again", arguments: ["1.14", "2.06"])
+    func oldMuseScore(version: String) throws {
         let data = mscx([TestPart(staves: [[bar(chord(60, duration: "whole"))]])])
         let old = try #require(String(data: data, encoding: .utf8))
-            .replacingOccurrences(of: #"<museScore version="4.40">"#, with: #"<museScore version="2.06">"#)
+            .replacingOccurrences(of: #"<museScore version="4.40">"#, with: "<museScore version=\"\(version)\">")
         #expect(error(Data(old.utf8), "old.mscx") == .unsupportedFormat)
     }
 
@@ -69,6 +69,9 @@ struct ReaderTests {
         [TestPart(staves: [[], []])],
         // A part without staves above the piano.
         [TestPart(name: "Violin", instrument: "violin", staves: []), TestPart(staves: [[bar(chord(60))]])],
+        // A time signature of nothing on a part that is left out.
+        [TestPart(name: "Flute", instrument: "flute", staves: [[bar(time(4, 0) + chord(72))]]),
+         TestPart(staves: [[bar(chord(60))]])],
         // Numbers no real file has.
         [TestPart(staves: [[bar(time(4, 0) + chord(60)), bar(time(0, 4) + chord(62))]])],
         [TestPart(staves: [[bar(chord(60)), "<Measure><measureRepeatCount>-5</measureRepeatCount>"

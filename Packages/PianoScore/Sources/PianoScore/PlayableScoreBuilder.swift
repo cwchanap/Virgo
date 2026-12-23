@@ -16,6 +16,8 @@ struct PlayableScoreBuilder {
     private var bars: [PlayedBar] = []
     private var tempos: [PianoTempoChange] = []
     private var judged: [Moment: Int] = [:]
+    /// Keys held into the next note by a tie from a hidden one.
+    private var heldUnseen: Set<Int> = []
 
     static func build(_ score: Score) -> PlayableScore {
         var builder = PlayableScoreBuilder(score)
@@ -23,7 +25,7 @@ struct PlayableScoreBuilder {
     }
 
     private init(_ written: Score) {
-        score = Self.withoutJumpsAndHolds(written)
+        score = PlaybackCopy.of(written)
         tempoMap = score.resolvedTempoMap()
         clock = score.notatedClock(tempoMap: tempoMap)
         staves = Array(score.parts[0].staves)
@@ -149,13 +151,12 @@ struct PlayableScoreBuilder {
                 let length = Self.inBarTime(chord.duration.resolved(in: durations[staffIndex][source]).asFraction,
                                             staffMeters[staffIndex][source])
                 defer { offset += length }
-                guard chord.visible else { continue }
 
                 let printedStaff = staffIndex + chord.staffMove
                 let hands: Set<PianoHand> = staves.count < 2 ? [] : [printedStaff <= 0 ? .right : .left]
                 let shift = ottavaShift(staffIndex: staffIndex, at: Position(measure: source, offset: offset))
                 func add(_ note: Note, at moment: Fraction, judged: Bool, printed: PrintedNoteID.Source) {
-                    guard note.visible else { return }
+                    guard chord.visible, note.visible else { return }
                     addNote(PendingNote(
                         pitch: UInt8(clamping: note.pitch + shift),
                         start: seconds(moment.ticks(division: score.division)),
@@ -176,8 +177,14 @@ struct PlayableScoreBuilder {
                         }
                     }
                 }
-                // A tied note counts once, at its start.
-                for (noteIndex, note) in chord.notes.enumerated() where note.tieBack == nil {
+                // A tied note counts once, at its start. A tie from a grace note or a hidden note starts nothing
+                // the player is judged on, so there the note it lands on is the start.
+                let heldGraces = chord.graceNotesBefore.flatMap(\.notes).filter { $0.tieForward != nil }
+                let fromGrace = Set(heldGraces.map(\.pitch))
+                for (noteIndex, note) in chord.notes.enumerated() {
+                    let fromHidden = note.tieBack != nil && heldUnseen.remove(note.pitch) != nil
+                    guard note.tieBack == nil || fromHidden || fromGrace.contains(note.pitch) else { continue }
+                    if note.tieForward != nil, !(chord.visible && note.visible) { heldUnseen.insert(note.pitch) }
                     add(note, at: offset, judged: true, printed: .note(NoteID(
                         staff: address, measureIndex: source, voiceIndex: voiceIndex,
                         elementIndex: elementIndex, noteIndexInChord: noteIndex)))
@@ -257,72 +264,6 @@ struct PlayableScoreBuilder {
             }
         }
         return ranges
-    }
-
-    // MARK: - Playing straight through
-
-    /// The score without D.C. and D.S. jumps, and with fermatas and breaths that take no time.
-    private static func withoutJumpsAndHolds(_ score: Score) -> Score {
-        var copy = score
-        for partIndex in copy.parts.indices {
-            copy.parts.updateValue(at: partIndex) { part in
-                for staffIndex in part.staves.indices {
-                    part.staves.updateValue(at: staffIndex) { staff in
-                        closeEndings(&staff)
-                        for measure in staff.measures.indices {
-                            staff.measures[measure].jumps = []
-                            staff.measures[measure].markers = []
-                            for voice in staff.measures[measure].voices.indices {
-                                for element in staff.measures[measure].voices[voice].elements.indices {
-                                    staff.measures[measure].voices[voice].elements.updateValue(at: element) {
-                                        takeNoTime(&$0)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return copy
-    }
-
-    /// MuseScore leaves out exactly the bars under a closed ending, one with a hook at its end. The library also
-    /// leaves out the bar after it, losing that bar or the repeat sign on it. An ending that every pass takes,
-    /// put on that bar, ends the one before it in time. It exists only in this playing copy.
-    private static func closeEndings(_ staff: inout Staff) {
-        let bars = Array(staff.measures)
-        func endings(_ bar: Measure) -> [Spanner] {
-            bar.voices.flatMap(\.elements).compactMap { element in
-                guard case let .spanner(spanner) = element, spanner.kind == .volta,
-                      !spanner.voltaEndings.isEmpty else { return nil }
-                return spanner
-            }
-        }
-        let everyPass = Spanner(kind: .volta, rawType: "Volta", nextMeasuresOffset: 1, voltaEndings: Array(1 ... 64))
-        for (index, bar) in bars.enumerated() {
-            for ending in endings(bar) where (ending.lineProperties?.endHook ?? Spanner.LineHookType.none) != .none {
-                let next = index + max(1, ending.nextMeasuresOffset)
-                guard bars.indices.contains(next), endings(bars[next]).isEmpty, !bars[next].voices.isEmpty
-                else { continue }
-                // Added at the end, because a note is found again by its place in the voice.
-                let elements = staff.measures[next].voices[0].elements
-                staff.measures[next].voices[0].elements = IdentifiedArray(Array(elements) + [.spanner(everyPass)])
-            }
-        }
-    }
-
-    private static func takeNoTime(_ element: inout VoiceElement) {
-        switch element {
-        case var .fermata(fermata):
-            fermata.timeStretch = 1
-            element = .fermata(fermata)
-        case var .breath(breath):
-            breath.pause = 0
-            element = .breath(breath)
-        default:
-            break
-        }
     }
 }
 

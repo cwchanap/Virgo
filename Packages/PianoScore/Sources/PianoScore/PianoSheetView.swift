@@ -42,13 +42,13 @@ public struct PianoSheetView: View {
         let row = span(ofRow: index)
         var context = context
         context.translateBy(x: 0, y: -row.lowerBound)
-        guard let dimmedHand, system.staffOrigins.count >= 2 else {
+        let staves = sheet.systems[index].staffFrames
+        guard let dimmedHand, staves.count >= 2 else {
             return paint(system, into: context)
         }
-        let space = sheet.document.metrics.sp
-        let split = system.origin.y + (system.staffOrigins[0].y + 4 * space + system.staffOrigins[1].y) / 2
+        let split = (staves[0].maxY + staves[1].minY) / 2
         // The part name, left of the staves, is not dimmed.
-        let left = system.origin.x + system.staffOrigins[0].x
+        let left = staves[0].minX
         let top = dimmedHand == .right ? row.lowerBound : split
         let bottom = dimmedHand == .right ? split : row.upperBound
         let dimmed = Path(CGRect(x: left, y: top, width: sheet.size.width - left, height: bottom - top))
@@ -63,11 +63,14 @@ public struct PianoSheetView: View {
     }
 
     private func paint(_ system: LayoutSystem, into context: GraphicsContext) {
+        var context = context
+        context.translateBy(x: 0, y: sheet.margin)
         context.drawLayer { layer in
             ScoreCanvasDrawing.drawSystem(system, metrics: sheet.document.metrics, into: &layer)
             // Everything drawn becomes ink, the file's own colours too.
             layer.blendMode = .sourceIn
-            layer.fill(Path(CGRect(origin: .zero, size: sheet.size)), with: .color(ink))
+            let all = CGRect(x: 0, y: -sheet.margin, width: sheet.size.width, height: sheet.size.height)
+            layer.fill(Path(all), with: .color(ink))
         }
     }
 }

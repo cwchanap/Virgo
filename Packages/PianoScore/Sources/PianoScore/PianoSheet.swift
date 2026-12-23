@@ -19,6 +19,8 @@ public struct PianoSheet: Sendable {
     public let noteFrames: [PrintedNoteID: CGRect]
     public let barFrames: [PrintedBarID: CGRect]
     let document: LayoutDocument
+    /// How far the library's layout sits below the top of the sheet.
+    let margin: CGFloat
 }
 
 extension PianoScoreDocument {
@@ -44,19 +46,22 @@ extension PianoSheet {
                                            availableWidth: width)
 
         let space = document.metrics.sp
+        // The library's height leaves out the stems that reach past the first and last rows.
+        let margin = 4 * space
         var systems: [System] = []
         var noteFrames: [PrintedNoteID: CGRect] = [:]
         var barFrames: [PrintedBarID: CGRect] = [:]
         for system in document.systems {
+            let corner = CGPoint(x: system.origin.x, y: system.origin.y + margin)
             let staffFrames = system.staffOrigins.map { origin in
-                CGRect(x: system.origin.x + origin.x, y: system.origin.y + origin.y,
+                CGRect(x: corner.x + origin.x, y: corner.y + origin.y,
                        width: system.size.width - origin.x, height: 4 * space)
             }
-            systems.append(System(frame: CGRect(origin: system.origin, size: system.size),
+            systems.append(System(frame: CGRect(origin: corner, size: system.size),
                                   staffFrames: staffFrames))
             guard let top = staffFrames.first, let bottom = staffFrames.last else { continue }
             for measure in system.measures {
-                let base = CGPoint(x: system.origin.x + measure.origin.x, y: system.origin.y + measure.origin.y)
+                let base = CGPoint(x: corner.x + measure.origin.x, y: corner.y + measure.origin.y)
                 barFrames[PrintedBarID(index: measure.measureIndex)] = CGRect(
                     x: base.x, y: top.minY, width: measure.width, height: bottom.maxY - top.minY)
                 for element in measure.elements {
@@ -64,8 +69,8 @@ extension PianoSheet {
                 }
             }
         }
-        self.init(size: document.size, systems: systems, noteFrames: noteFrames, barFrames: barFrames,
-                  document: document)
+        self.init(size: CGSize(width: document.size.width, height: document.size.height + 2 * margin),
+                  systems: systems, noteFrames: noteFrames, barFrames: barFrames, document: document, margin: margin)
     }
 
     private static func addNoteheads(

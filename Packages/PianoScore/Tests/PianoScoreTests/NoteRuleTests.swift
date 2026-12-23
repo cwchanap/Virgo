@@ -23,6 +23,24 @@ struct NoteRuleTests {
         #expect(document.playable.notes[0].start == 0)
     }
 
+    @Test("A tie from a grace note or a hidden note leaves the note it lands on to be judged")
+    func tieFromUnjudged() throws {
+        let start = #"<Spanner type="Tie"><Tie/><next><location></location></next></Spanner>"#
+        let end = #"<Spanner type="Tie"><prev><location></location></prev></Spanner>"#
+        let later = #"<Spanner type="Tie"><Tie/><next><location><fractions>1/4</fractions></location></next></Spanner>"#
+        let earlier = #"<Spanner type="Tie"><prev><location><fractions>-1/4</fractions></location></prev></Spanner>"#
+        let grace = "<Chord><durationType>eighth</durationType><acciaccatura/>\(notehead(60, extra: start))</Chord>"
+        let rolled = "<Chord><durationType>half</durationType>\(notehead(60, extra: end))\(notehead(64))</Chord>"
+        let hidden = notehead(67, extra: "<visible>0</visible>" + later)
+        let document = try piano([bar(
+            grace + rolled + "<Chord><durationType>quarter</durationType>\(hidden)</Chord>"
+                + "<Chord><durationType>quarter</durationType>\(notehead(67, extra: earlier))</Chord>"
+        )])
+        let judged = document.playable.judgedNotes()
+        #expect(judged.map(\.pitch) == [60, 64, 67])
+        #expect(judged.map(\.start) == [0, 0, 1.5])
+    }
+
     @Test("A key shared by two voices is one note")
     func sharedByVoices() throws {
         let document = try piano(

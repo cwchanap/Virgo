@@ -25,6 +25,62 @@ struct RepeatRuleTests {
         #expect(pitches(document) == [60, 62, 60, 64, 65])
     }
 
+    @Test("After an ending closed by a repeat sign the tempo is the one from before it")
+    func tempoAfterEnding() throws {
+        let document = try piano([
+            bar(mark(2) + chord(60, duration: "whole"), start: true),
+            bar(volta("1") + mark(1) + chord(62, duration: "whole"), end: true),
+            bar(voltaEnd() + volta("2", closed: false) + chord(64, duration: "whole")),
+            bar(voltaEnd() + chord(65, duration: "whole"))
+        ])
+        #expect(document.playable.bars.map(\.start) == [0, 2, 6, 8, 10])
+        #expect(document.playable.tempoChanges.map(\.beatsPerMinute) == [120, 60, 120, 120])
+    }
+
+    @Test("Each later ending also goes back, whether or not it marks a tempo of its own", arguments: [true, false])
+    func tempoAfterLaterEnding(secondMarked: Bool) throws {
+        let second = secondMarked ? mark(1.5) : ""
+        let document = try piano([
+            bar(mark(2) + chord(60, duration: "whole"), start: true),
+            bar(volta("1") + mark(1) + chord(62, duration: "whole"), end: true),
+            bar(voltaEnd() + volta("2") + second + chord(63, duration: "whole"), end: true),
+            bar(voltaEnd() + volta("3", closed: false) + chord(64, duration: "whole")),
+            bar(voltaEnd() + chord(65, duration: "whole"))
+        ])
+        // The third ending and the bar after it are at the first tempo again.
+        #expect(document.playable.bars.suffix(2).allSatisfy { abs($0.length - 2) < 0.001 })
+    }
+
+    @Test("An ending without a repeat sign keeps its tempo")
+    func tempoAfterOpenEnding() throws {
+        let document = try piano([
+            bar(mark(2) + chord(60, duration: "whole"), start: true),
+            bar(volta("1") + mark(1) + chord(62, duration: "whole")),
+            bar(voltaEnd() + chord(63, duration: "whole"), end: true),
+            bar(volta("2", closed: false) + chord(64, duration: "whole")),
+            bar(voltaEnd() + chord(65, duration: "whole"))
+        ])
+        #expect(document.playable.bars.map(\.start) == [0, 2, 6, 10, 12, 16, 20])
+    }
+
+    @Test("A gradual slowing in an ending lasts after it, as MuseScore plays it")
+    func ritardandoInEnding() throws {
+        let slowing = #"<Spanner type="GradualTempoChange"><GradualTempoChange>"#
+            + "<tempoChangeType>rallentando</tempoChangeType><tempoChangeFactor>0.5</tempoChangeFactor>"
+            + "</GradualTempoChange><next><location><measures>1</measures></location></next></Spanner>"
+        let slowed = #"<Spanner type="GradualTempoChange">"#
+            + "<prev><location><measures>-1</measures></location></prev></Spanner>"
+        let quarters = String(repeating: chord(60), count: 4)
+        let document = try piano([
+            bar(mark(2) + quarters, start: true),
+            bar(volta("1") + slowing + quarters, end: true),
+            bar(voltaEnd() + slowed + volta("2", closed: false) + quarters),
+            bar(voltaEnd() + quarters)
+        ])
+        let bars = document.playable.bars
+        #expect(abs(bars[3].length - 4) < 0.001)
+    }
+
     @Test("A first ending that stops short of its repeat sign leaves out only its own bars")
     func shortEnding() throws {
         // The bar with the repeat sign is after the bracket, so the second pass plays it, as MuseScore does.
@@ -110,6 +166,10 @@ struct RepeatRuleTests {
 
 private func pitches(_ document: PianoScoreDocument) -> [UInt8] {
     document.playable.judgedNotes().map(\.pitch)
+}
+
+private func mark(_ quartersPerSecond: Double) -> String {
+    tempo(quartersPerSecond, text: "<sym>metNoteQuarterUp</sym> = \(Int(quartersPerSecond * 60))")
 }
 
 /// MuseScore's first ending is closed (a hook at its end) and its last is open.
