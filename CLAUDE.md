@@ -212,13 +212,14 @@ sees the package's own types: `PianoScoreDocument` → `PlayableScore` (played n
 and `PianoSheet` (frames for systems, staves, bars and notes) drawn by `PianoSheetView`, in one ink colour.
 
 Note rules, in `PlayableScoreBuilder` and in `PlaybackCopy` (the copy of the score the times come from): the
-hand is the staff a note is printed on; a tied note counts once (a tie from a grace or hidden note leaves the
-note it lands on judged, unless a shown note of that hand started with the hidden one); the same key at the same moment is one note for every hand printing it; repeats and
-endings are played out (a closed ending leaves out only its own bars, and a tempo mark inside a repeat-closed
-ending lasts only to its end) and D.C./D.S. jumps ignored; grace notes are listed but not judged; fermatas and
-breaths add no time; 8va is applied; a note or chord hidden in the file is left out; a repeat-the-bar sign plays
-that bar again; a staff with a local time signature fills the same bar as the other staff (MuseScore's
-`stretchN`/`stretchD`), though the library still draws such bars out of line.
+hand is the staff a note is printed on; a tied note counts once, though it is struck again when a jump or a
+repeated bar reaches it with the key up (a tie from a grace or hidden note leaves the note it lands on judged,
+unless a shown note of that hand started with the hidden one); the same key at the same moment is one note for
+every hand printing it; repeats and endings are played out (a closed ending leaves out only its own bars, and a
+tempo mark inside a repeat-closed ending lasts only to its end) and D.C./D.S. jumps ignored; grace notes are
+listed but not judged; fermatas and breaths add no time; 8va is applied; a note or chord hidden in the file is
+left out; a repeat-the-bar sign plays that bar again; a staff with a local time signature fills the same bar as
+the other staff (MuseScore's `stretchN`/`stretchD`), though the library still draws such bars out of line.
 
 Run its tests with `swift test --package-path Packages/PianoScore`; timings of the long score run only with
 `PIANO_SCORE_TIMINGS=1 swift test -c release --package-path Packages/PianoScore --filter PerformanceTests`.
