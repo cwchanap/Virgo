@@ -60,6 +60,14 @@ struct ReaderTests {
         #expect(error(data.prefix(data.count / 2), "a.mscz") == .unreadable)
     }
 
+    @Test("A file without a positive time division cannot be read", arguments: [0, -480])
+    func division(value: Int) throws {
+        let data = mscx([TestPart(staves: [[bar(chord(60, duration: "whole"))]])])
+        let broken = try #require(String(data: data, encoding: .utf8))
+            .replacingOccurrences(of: "<Division>480</Division>", with: "<Division>\(value)</Division>")
+        #expect(error(Data(broken.utf8), "a.mscx") == .unreadable)
+    }
+
     @Test("A damaged score is refused or read, and never crashes", arguments: [
         // Staves with different numbers of bars.
         [TestPart(staves: [[bar(chord(60)), bar(chord(62))], [bar(chord(48))]])],

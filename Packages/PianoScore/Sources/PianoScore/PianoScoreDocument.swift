@@ -23,6 +23,8 @@ public struct PianoScoreDocument: Sendable {
         let parsed = try Self.parse(data, fileName: fileName)
         // The library reads MuseScore 2 only in part: voices start early, and endings and 8va lines are lost.
         guard parsed.source != .museScore(.v2) else { throw .unsupportedFormat }
+        // Without it every bar has no length.
+        guard parsed.division > 0 else { throw .unreadable }
         score = try PartChoice.pianoOnly(parsed)
         playable = PlayableScoreBuilder.build(score)
         guard playable.notes.contains(where: \.isJudged) else { throw .noNotes }

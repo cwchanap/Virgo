@@ -158,7 +158,10 @@ jobs:
           PACKAGE_LCOV="$COVERAGE_DIR/package.lcov"
 
           mkdir -p "$COVERAGE_DIR"
-          : > "$PACKAGE_LCOV"
+          # Named package.lcov only once both packages are in it, so a failed export never
+          # leaves a partial report that looks complete.
+          COMBINED="$PACKAGE_LCOV.part"
+          : > "$COMBINED"
 
           for PACKAGE in DrumNotation PianoScore; do
             PKG_BUILD_DIR="$GITHUB_WORKSPACE/Packages/$PACKAGE/.build"
@@ -206,13 +209,14 @@ jobs:
 
             if ! grep -q '^SF:' "$REPORT"; then
               echo "error: $PACKAGE coverage export has no source records"
-              rm -f "$PACKAGE_LCOV"
               exit 1
             fi
 
-            cat "$REPORT" >> "$PACKAGE_LCOV"
+            cat "$REPORT" >> "$COMBINED"
             rm "$REPORT"
           done
+
+          mv "$COMBINED" "$PACKAGE_LCOV"
 
           echo "Package coverage report created at $PACKAGE_LCOV"
           head -5 "$PACKAGE_LCOV"
