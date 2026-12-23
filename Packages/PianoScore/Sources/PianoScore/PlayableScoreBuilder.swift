@@ -38,8 +38,9 @@ struct PlayableScoreBuilder {
         for (played, span) in MidiRenderer.playbackUnroll(score: score).spans.enumerated() {
             let measure = span.measureIndex
             // The bar's own length. The library sums the first voice instead, which tuplets can round short.
-            let length = inBarTime(durations[0][measure], staffIndex: 0, measure: measure)
-                .ticks(division: score.division)
+            // A written bar length (`len`) is already in the bar's time.
+            let length = (staves[0].measures[measure].actualLength
+                ?? Self.inBarTime(durations[0][measure], staffMeters[0][measure])).ticks(division: score.division)
             let origin = clock.seconds(measureIndex: measure, tickInMeasure: 0)
             let seconds = { [clock, elapsed] (tick: Int) in
                 elapsed + (clock.seconds(measureIndex: measure, tickInMeasure: tick) - origin)
@@ -117,11 +118,11 @@ struct PlayableScoreBuilder {
         return (meters.first { $0.squeeze == StaffMeter.whole } ?? meters[0]).signature
     }
 
-    /// A written time on a staff as a time in the bar. They differ only on a staff with a local time signature.
-    private func inBarTime(_ written: Fraction, staffIndex: Int, measure: Int) -> Fraction {
-        let squeeze = staffMeters[staffIndex][measure].squeeze
-        return Fraction(numerator: written.numerator * squeeze.numerator,
-                        denominator: written.denominator * squeeze.denominator)
+    /// A note value as a time in the bar. They differ only on a staff with a local time signature. Gaps, `len` and
+    /// the ends of lines are stored in the bar's time already.
+    private static func inBarTime(_ value: Fraction, _ meter: StaffMeter) -> Fraction {
+        Fraction(numerator: value.numerator * meter.squeeze.numerator,
+                 denominator: value.denominator * meter.squeeze.denominator)
     }
 
     private static func meters(_ staff: Staff) -> [StaffMeter] {
@@ -145,16 +146,16 @@ struct PlayableScoreBuilder {
             for (elementIndex, element) in voice.elements.enumerated() {
                 if case let .locationShift(delta) = element { offset += delta }
                 guard case let .chord(chord) = element else { continue }
-                let length = chord.duration.resolved(in: durations[staffIndex][source]).asFraction
+                let length = Self.inBarTime(chord.duration.resolved(in: durations[staffIndex][source]).asFraction,
+                                            staffMeters[staffIndex][source])
                 defer { offset += length }
                 guard chord.visible else { continue }
 
                 let printedStaff = staffIndex + chord.staffMove
                 let hands: Set<PianoHand> = staves.count < 2 ? [] : [printedStaff <= 0 ? .right : .left]
                 let shift = ottavaShift(staffIndex: staffIndex, at: Position(measure: source, offset: offset))
-                func add(_ note: Note, at written: Fraction, judged: Bool, printed: PrintedNoteID.Source) {
+                func add(_ note: Note, at moment: Fraction, judged: Bool, printed: PrintedNoteID.Source) {
                     guard note.visible else { return }
-                    let moment = inBarTime(written, staffIndex: staffIndex, measure: source)
                     addNote(PendingNote(
                         pitch: UInt8(clamping: note.pitch + shift),
                         start: seconds(moment.ticks(division: score.division)),
@@ -229,6 +230,7 @@ struct PlayableScoreBuilder {
 
     private static func ottavaRanges(_ staff: Staff) -> [OttavaRange] {
         let durations = staff.measures.effectiveMeasureDurations()
+        let meters = meters(staff)
         var ranges: [OttavaRange] = []
         for (measure, bar) in staff.measures.enumerated() {
             for voice in bar.voices {
@@ -244,7 +246,8 @@ struct PlayableScoreBuilder {
                             semitones: ottava.subtype.semitones
                         ))
                     case let .chord(chord):
-                        offset += chord.duration.resolved(in: durations[measure]).asFraction
+                        let value = chord.duration.resolved(in: durations[measure]).asFraction
+                        offset += inBarTime(value, meters[measure])
                     case let .locationShift(delta):
                         offset += delta
                     default:

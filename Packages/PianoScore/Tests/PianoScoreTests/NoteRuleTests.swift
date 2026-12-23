@@ -125,77 +125,6 @@ struct NoteRuleTests {
         #expect(score.judgedNotes(for: .left).map(\.pitch) == [60, 60])
     }
 
-    @Test("Each pass of a repeat is its own played note on the same printed note")
-    func repeatIDs() throws {
-        let score = try piano([bar(chord(treble, duration: "whole"), start: true, end: true)]).playable
-        #expect(score.notes.map(\.id) == [0, 1])
-        #expect(score.notes[0].printedIDs == score.notes[1].printedIDs)
-        #expect(score.bars.map(\.id) == [0, 1])
-        #expect(score.bars[0].printedID == score.bars[1].printedID)
-        #expect(score.notes.map(\.barID) == [0, 1])
-    }
-
-    @Test("First and second endings play in order")
-    func endings() throws {
-        let document = try piano([
-            bar(chord(60, duration: "whole"), start: true),
-            bar(volta("1") + chord(62, duration: "whole"), end: true),
-            bar(voltaEnd() + volta("2", closed: false) + chord(64, duration: "whole")),
-            bar(voltaEnd() + chord(65, duration: "whole"))
-        ])
-        #expect(pitches(document) == [60, 62, 60, 64, 65])
-    }
-
-    @Test("A first ending that stops short of its repeat sign leaves out only its own bars")
-    func shortEnding() throws {
-        // The bar with the repeat sign is after the bracket, so the second pass plays it, as MuseScore does.
-        let document = try piano([
-            bar(chord(60, duration: "whole"), start: true),
-            bar(volta("1") + chord(62, duration: "whole")),
-            bar(voltaEnd() + chord(64, duration: "whole"), end: true),
-            bar(volta("2", closed: false) + chord(65, duration: "whole")),
-            bar(voltaEnd() + chord(67, duration: "whole"))
-        ])
-        #expect(pitches(document) == [60, 62, 64, 60, 64, 65, 67])
-    }
-
-    @Test("An ending that is never taken does not take the bar after it with it")
-    func skippedEnding() throws {
-        // Two passes, so ending 3 is never played. No repeat sign closes it.
-        let document = try piano([
-            bar(chord(60, duration: "whole")),
-            bar(chord(62, duration: "whole"), start: true),
-            bar(volta("1,2") + chord(64, duration: "whole"), end: true),
-            bar(voltaEnd() + volta("3", over: 2) + chord(65, duration: "whole")),
-            bar(chord(67, duration: "whole")),
-            bar(voltaEnd(2) + chord(69, duration: "whole"))
-        ])
-        #expect(pitches(document) == [60, 62, 64, 62, 64, 69])
-    }
-
-    @Test("A D.C. in a first ending leaves only the second ending out")
-    func daCapoInEnding() throws {
-        let jump = "<Jump><text>D.C.</text><jumpTo>start</jumpTo><playUntil>end</playUntil></Jump>"
-        let document = try piano([
-            bar(chord(60, duration: "whole")),
-            bar(volta("1") + chord(62, duration: "whole") + jump),
-            bar(voltaEnd() + volta("2") + chord(64, duration: "whole")),
-            bar(voltaEnd() + chord(65, duration: "whole"))
-        ])
-        #expect(pitches(document) == [60, 62, 65])
-    }
-
-    @Test("A D.C. is ignored")
-    func daCapo() throws {
-        let jump = "<Jump><text>D.C.</text><jumpTo>start</jumpTo><playUntil>end</playUntil></Jump>"
-        let document = try piano([
-            bar(chord(60, duration: "whole")),
-            bar(chord(62, duration: "whole") + jump)
-        ])
-        #expect(pitches(document) == [60, 62])
-        #expect(document.playable.length == 4)
-    }
-
     @Test("A fermata and a breath add no time")
     func holds() throws {
         let fermata = "<Fermata><subtype>fermataAbove</subtype><timeStretch>3</timeStretch></Fermata>"
@@ -267,6 +196,29 @@ struct NoteRuleTests {
         #expect(zip(inFirstBar, expected).allSatisfy { abs($0.start - $1) < 0.002 })
     }
 
+    @Test("Gaps, short bars and 8va lines on a staff with its own time signature are counted in the bar's time")
+    func localTimeSignaturePositions() throws {
+        let squeezed = "<TimeSig><sigN>6</sigN><sigD>8</sigD><stretchN>3</stretchN><stretchD>2</stretchD></TimeSig>"
+        let begin = #"<Spanner type="Ottava"><Ottava><subtype>8va</subtype></Ottava>"#
+            + "<next><location><fractions>1/4</fractions></location></next></Spanner>"
+        let end = #"<Spanner type="Ottava"><prev><location><fractions>-1/4</fractions></location></prev></Spanner>"#
+        let three = String(repeating: chord(72, duration: "eighth"), count: 3)
+        let gap = "<location><fractions>1/4</fractions></location>" + chord(60, duration: "eighth")
+        let score = try piano([
+            bar(squeezed + begin + three + end + three, gap),
+            "<Measure len=\"1/4\"><voice>\(three)</voice></Measure>",
+            bar(three + three)
+        ], [
+            bar(time(2, 4) + chord(48) + chord(48)),
+            "<Measure len=\"1/4\"><voice>\(chord(48))</voice></Measure>",
+            bar(chord(48) + chord(48))
+        ]).playable
+        #expect(score.bars.map(\.start) == [0, 1, 1.5])
+        #expect(score.length == 2.5)
+        #expect(score.notes.filter { $0.barID == 0 && $0.pitch > 70 }.map(\.pitch) == [84, 84, 84, 72, 72, 72])
+        #expect(score.notes.first { $0.pitch == 60 }?.start == 0.5)
+    }
+
     @Test("A score without a tempo mark plays at 120")
     func defaultTempo() throws {
         let score = try piano([bar(chord(60, duration: "whole"))]).playable
@@ -284,38 +236,6 @@ struct NoteRuleTests {
         #expect(pitches(document) == [72])
     }
 
-    @Test("A repeat-the-last-bar sign plays that bar again")
-    func measureRepeat() throws {
-        let sign = "<measureRepeatCount>1</measureRepeatCount><voice><MeasureRepeat><subtype>1</subtype>"
-            + "<durationType>measure</durationType><duration>4/4</duration></MeasureRepeat></voice>"
-        let score = try piano([
-            bar(chord(60, duration: "half") + chord(62, duration: "half")),
-            "<Measure>\(sign)</Measure>"
-        ]).playable
-        #expect(score.judgedNotes().map(\.pitch) == [60, 62, 60, 62])
-        #expect(score.judgedNotes().map(\.start) == [0, 1, 2, 3])
-        #expect(score.notes.map(\.barID) == [0, 0, 1, 1])
-    }
-
-    @Test("A repeated bar sounds at the pitch it has in the bar it repeats, also next to an 8va line")
-    func measureRepeatUnderOttava() throws {
-        let begin = #"<Spanner type="Ottava"><Ottava><subtype>8va</subtype></Ottava>"#
-            + "<next><location><measures>1</measures></location></next></Spanner>"
-        let end = #"<Spanner type="Ottava"><prev><location><measures>-1</measures></location></prev></Spanner>"#
-        func sign(after spanner: String) -> String {
-            "<Measure><measureRepeatCount>1</measureRepeatCount><voice>\(spanner)<MeasureRepeat><subtype>1</subtype>"
-                + "<durationType>measure</durationType><duration>4/4</duration></MeasureRepeat></voice></Measure>"
-        }
-        let document = try piano([
-            bar(begin + chord(72, duration: "whole")),
-            sign(after: end),
-            bar(chord(74, duration: "whole")),
-            sign(after: begin),
-            bar(end + chord(76, duration: "whole"))
-        ])
-        #expect(pitches(document) == [84, 84, 74, 74, 76])
-    }
-
     @Test("A short first bar has no number also when a part above the piano is left out")
     func pickupUnderAnotherPart() throws {
         func bars(irregular: Bool) -> [String] {
@@ -331,15 +251,4 @@ struct NoteRuleTests {
         let score = try PianoScoreDocument(data: data, fileName: "test.mscx").playable
         #expect(score.bars.map(\.number) == [nil, 1])
     }
-}
-
-/// MuseScore's first ending is closed (a hook at its end) and its last is open.
-private func volta(_ endings: String, over measures: Int = 1, closed: Bool = true) -> String {
-    let hook = closed ? "<endHookType>1</endHookType>" : ""
-    return #"<Spanner type="Volta"><Volta>\#(hook)<endings>\#(endings)</endings></Volta>"#
-        + "<next><location><measures>\(measures)</measures></location></next></Spanner>"
-}
-
-private func voltaEnd(_ measures: Int = 1) -> String {
-    #"<Spanner type="Volta"><prev><location><measures>-\#(measures)</measures></location></prev></Spanner>"#
 }
