@@ -198,6 +198,27 @@ struct NoteRuleTests {
         #expect(score.notes.filter { $0.barID == 0 }.map(\.start) == [0, 0, 0.5, 1, 1, 1.5])
     }
 
+    @Test("A tempo mark on a stretched top staff takes effect where it sits in the bar")
+    func stretchedTempo() throws {
+        let stretched = "<TimeSig><sigN>2</sigN><sigD>4</sigD><stretchN>1</stretchN><stretchD>2</stretchD></TimeSig>"
+        let score = try piano(
+            [bar(stretched + chord(72) + tempo(1, text: "Slower") + chord(74))],
+            [bar(time(4, 4) + String(repeating: chord(48), count: 4))]
+        ).playable
+        // The mark is before the second of the two top notes: halfway through the bar.
+        #expect(score.notes.map(\.start) == [0, 0, 0.5, 1, 1, 2])
+        #expect(score.tempoChanges.map(\.time) == [0, 1])
+        #expect(score.length == 3)
+
+        // A mark written on another part's staff is in that staff's own time.
+        let violin = TestPart(name: "Violin", instrument: "violin", staves: [[
+            bar(time(4, 4) + chord(72, duration: "half") + tempo(1, text: "Slower") + chord(72, duration: "half"))
+        ]])
+        let pianoPart = TestPart(staves: [[bar(stretched + chord(72) + chord(74))]])
+        let second = try PianoScoreDocument(data: mscx([violin, pianoPart]), fileName: "a.mscx").playable
+        #expect(second.tempoChanges.map(\.time) == [0, 1])
+    }
+
     @Test("Gaps, short bars and 8va lines on a staff with its own time signature are counted in the bar's time")
     func localTimeSignaturePositions() throws {
         let squeezed = "<TimeSig><sigN>6</sigN><sigD>8</sigD><stretchN>3</stretchN><stretchD>2</stretchD></TimeSig>"
