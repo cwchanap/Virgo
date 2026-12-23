@@ -155,8 +155,9 @@ struct ReaderTests {
         #expect(try chosenPitches([drums, part("A", "", pitch: 60), part("B", "", pitch: 62)]) == [60])
     }
 
-    @Test("A gradual change on a part that is left out still slows the piano", arguments: [false, true])
-    func ritardandoOnRemovedPart(localMeter: Bool) throws {
+    @Test("A gradual change on a part that is left out still slows the piano",
+          arguments: [false, true], [false, true])
+    func ritardandoOnRemovedPart(localMeter: Bool, emptyTopPart: Bool) throws {
         let slowing = #"<Spanner type="GradualTempoChange"><GradualTempoChange>"#
             + "<tempoChangeType>rallentando</tempoChangeType><tempoChangeFactor>0.5</tempoChangeFactor>"
             + "</GradualTempoChange><next><location><measures>1</measures></location></next></Spanner>"
@@ -173,7 +174,10 @@ struct ReaderTests {
         ]])
         let held = chord(48, duration: "whole")
         let keys = TestPart(staves: [[bar(time(4, 4) + held), bar(held), bar(held)]])
-        let lengths = try PianoScoreDocument(data: mscx([strings, keys]), fileName: "a.mscx")
+        // A damaged file can also have a part with no staff above them all.
+        let empty = TestPart(name: "Choir", instrument: "choir", staves: [])
+        let parts = (emptyTopPart ? [empty] : []) + [strings, keys]
+        let lengths = try PianoScoreDocument(data: mscx(parts), fileName: "a.mscx")
             .playable.bars.map(\.length)
         // The bar lengths of the violin's part played alone.
         #expect(zip(lengths, [2.11, 3.54, 4]).allSatisfy { abs($0 - $1) < 0.01 })
