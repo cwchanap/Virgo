@@ -12,7 +12,7 @@ enum PartChoice {
             ?? pitched.first(where: { isMarked(parts[$0], as: keyboards) })
             ?? pitched.first
         else { throw parts.isEmpty ? .noNotes : .onlyDrums }
-        guard isWellFormed(parts[chosen]) else { throw .unreadable }
+        guard isWellFormed(parts[chosen]), parts.allSatisfy(hasRealTimeSignatures) else { throw .unreadable }
 
         // The library's own edit, because it moves the repeat signs and endings of a removed top part onto the
         // part that stays. From the last part to the first, so the indices still to go do not shift.
@@ -38,14 +38,18 @@ enum PartChoice {
     }
 
     /// What no MuseScore file has but a damaged one can: staves with different numbers of bars, which are read
-    /// bar by bar together, and a time signature of nothing, which the library cannot work with.
+    /// bar by bar together.
     private static func isWellFormed(_ part: Part) -> Bool {
-        let signatures = part.staves.flatMap(\.measures).flatMap(\.voices).flatMap(\.elements)
-        return Set(part.staves.map(\.measures.count)).count == 1
-            && signatures.allSatisfy { element in
-                guard case let .timeSignature(signature) = element else { return true }
-                return signature.numerator > 0 && signature.denominator > 0
-            }
+        Set(part.staves.map(\.measures.count)).count == 1
+    }
+
+    /// A damaged file can also have a time signature of nothing. The library cannot work with one, even on a part
+    /// that is about to be left out.
+    private static func hasRealTimeSignatures(_ part: Part) -> Bool {
+        part.staves.flatMap(\.measures).flatMap(\.voices).flatMap(\.elements).allSatisfy { element in
+            guard case let .timeSignature(signature) = element else { return true }
+            return signature.numerator > 0 && signature.denominator > 0
+        }
     }
 
     /// Whether the part's instrument or one of its names says it is one of `words`.

@@ -22,7 +22,7 @@ In scope:
 Non-goals:
 
 - MusicXML (`.musicxml`, `.xml`, `.mxl`). These are refused as an unsupported format.
-- Files saved by MuseScore 2. The library reads them only in part (voices start early, and endings and 8va lines are lost), so they are refused as an unsupported format. Saving the file again in MuseScore 3 or 4 works.
+- Files saved by MuseScore 2 or 1. The library reads MuseScore 2 only in part (voices start early, and endings and 8va lines are lost) and does not read MuseScore 1, so both are refused as an unsupported format. Saving the file again in MuseScore 3 or 4 works.
 - Importing files in the app, and any change to Songs, gameplay, scoring or SwiftData models.
 - The playhead, highlighted bar and judgment label shown in the mockup. This ticket only supplies the positions they need. The sheet view can already dim one hand, but no screen uses that before HPA-869.
 - D.C., D.S. and coda jumps, fingering, pedal, fermatas and note length.
@@ -38,7 +38,8 @@ The candidate is `swift-sheet-music` 4.55.0 (MIT). It was compiled and run in th
 | It depends on exactly `swift-wirelet` 0.5.0, which needs Swift 6.3. Older releases that avoid it lack calls this design needs. | CI moves to Xcode 26.6 on `macos-26` runners. Building the app needs Xcode 26.4 or later, on macOS 26.2 or later. |
 | All drawing code is marked macOS 15 or later, although its README says macOS 14. iOS 17 is fine. | Raise Virgo's macOS minimum to 15. |
 | Its ready-made score view always draws black on white. | `PianoScore` has its own view, built on the library's public "draw one system" call, and recolours the result. |
-| Under an 8va line, the stored pitch is the written one, not the sounding one. | `PianoScore` applies the octave shift. `Reunion` has an 8va line, so its test scores cover this. |
+| Under an 8va line, the stored pitch is the written one, not the sounding one. | `PianoScore` applies the octave shift. `Reunion` has an 8va line, so its test scores cover this. The library drops the line's "do not play" setting, so such a line still shifts. |
+| It can drop a tie that skips over other notes. | The note the tie lands on is then judged. This happens for one written note in the long test score. |
 | Its repeat logic also follows D.C. and D.S. jumps, and its clock stretches time at fermatas and breath marks. | `PianoScore` neutralises these on a copy of the score before computing times. |
 | Its audio modules pull in macro tooling. | Use only the core, MuseScore reading, MIDI timing and drawing modules. No audio module is compiled. |
 | A MuseScore 3 file can write the note symbol of a tempo mark as a bare music-font character, which the text font cannot draw. | Mark that text as music text before the sheet is laid out. |
@@ -97,13 +98,14 @@ score file ─► PianoScore package ─┬─► PlayableScore   notes, bars, b
 
 ### Rules for notes
 
-These are the ticket's decisions, and they all live in the playable score builder:
+These are the ticket's decisions and the details that follow from them. They live in the playable score builder and in the playing copy it reads:
 
 - The hand comes from the staff a note is **printed** on, also when it crosses over from the other staff.
-- A tied note counts once, at its start.
+- A tied note counts once, at its start. A tie from a grace note or a hidden note starts nothing the player is judged on, so the note it lands on is judged.
 - The same key starting twice at the same moment is one note, whether it comes from two voices or from both hands. It belongs to every hand it is printed for.
 - Repeats are played out with first and second endings, at the tempo written in that bar. Jumps are ignored.
 - An ending with a closing hook leaves out only the bars under it, also when its repeat sign comes later, as MuseScore plays it.
+- A tempo mark inside an ending that closes with a repeat sign lasts only to the end of that ending. Then the tempo from before the ending returns, unless the next bar has its own mark, as in MuseScore. A rit. or accel. line is not undone.
 - A repeat-the-last-bar sign plays that bar again. Its notes keep their place in the bar where they are printed.
 - A written rit. or accel. line changes the tempo gradually, as MuseScore plays it.
 - A staff with its own time signature (18/16 beside 3/4) fills the same bar as the other staff. The library keeps MuseScore's ratio but does not act on it, so the package does.
