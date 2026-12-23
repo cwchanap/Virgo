@@ -40,9 +40,9 @@ struct ReaderTests {
     }
 
     @Test("A MuseScore 2 file is refused, because it would play wrong")
-    func museScore2() {
+    func museScore2() throws {
         let data = mscx([TestPart(staves: [[bar(chord(60, duration: "whole"))]])])
-        let old = String(decoding: data, as: UTF8.self)
+        let old = try #require(String(data: data, encoding: .utf8))
             .replacingOccurrences(of: #"<museScore version="4.40">"#, with: #"<museScore version="2.06">"#)
         #expect(error(Data(old.utf8), "old.mscx") == .unsupportedFormat)
     }
