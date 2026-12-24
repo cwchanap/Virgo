@@ -33,6 +33,15 @@ struct ToyboxDifficultyPadsTests {
 #if os(macOS)
     // MARK: - Hosted hit regions (real posted-event dispatch)
 
+    @MainActor
+    @Test("compact summary pads are 30pt square, regular ones 38pt")
+    func compactSummaryPads() {
+        let regular = NSHostingView(rootView: ToyboxDifficultyPads(available: [.expert]))
+        let compact = NSHostingView(rootView: ToyboxDifficultyPads(available: [.expert], compact: true))
+        #expect(regular.fittingSize == CGSize(width: 38, height: 38))
+        #expect(compact.fittingSize == CGSize(width: 30, height: 30))
+    }
+
     /// Mutable hit log shared with component action closures.
     private final class HitLog {
         var hits: [String] = []

@@ -61,6 +61,7 @@ struct ToyboxSongPiecesGallerySection: View {
     private var summaryPadsSection: some View {
         songPiecesCard("Summary pads — present H/EX only") {
             ToyboxDifficultyPads(available: [.hard, .expert])
+            ToyboxDifficultyPads(available: [.easy, .medium, .hard, .expert], compact: true)
         }
     }
 

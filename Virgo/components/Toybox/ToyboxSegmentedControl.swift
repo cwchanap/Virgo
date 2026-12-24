@@ -7,11 +7,19 @@ struct ToyboxSegmentOption<Value: Hashable>: Identifiable {
     let label: String
     /// Optional spoken label; defaults to the visible `label`.
     let accessibilityLabel: String?
+    /// Optional identifier set on the segment's button.
+    let accessibilityIdentifier: String?
 
-    init(value: Value, label: String, accessibilityLabel: String? = nil) {
+    init(
+        value: Value,
+        label: String,
+        accessibilityLabel: String? = nil,
+        accessibilityIdentifier: String? = nil
+    ) {
         self.value = value
         self.label = label
         self.accessibilityLabel = accessibilityLabel
+        self.accessibilityIdentifier = accessibilityIdentifier
     }
 
     var id: Value { value }
@@ -114,6 +122,7 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(option.accessibilityLabel ?? option.label)
+        .accessibilityIdentifier(option.accessibilityIdentifier ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

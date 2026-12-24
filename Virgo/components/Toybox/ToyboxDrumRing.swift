@@ -26,6 +26,9 @@ enum ToyboxPreviewState: Equatable, Sendable {
 struct ToyboxPreviewAction {
     let state: ToyboxPreviewState
     let accessibilityLabel: String
+    /// Set on the preview button itself; from outside it would land on the
+    /// wrapper around it.
+    var accessibilityIdentifier: String?
     let action: () -> Void
 }
 
@@ -122,7 +125,12 @@ struct ToyboxDrumRing: View {
     /// wraps ring + badge (no nested controls). Compact rings cannot carry a
     /// preview because only this init accepts a `ToyboxPreviewAction`.
     init(bpm: Int, tint: ToyboxCandy, preview: ToyboxPreviewAction) {
-        self.bpmText = String(bpm)
+        self.init(bpmText: String(bpm), tint: tint, preview: preview)
+    }
+
+    /// The preview ring with a caller-formatted BPM label, like the plain ring.
+    init(bpmText: String, tint: ToyboxCandy, preview: ToyboxPreviewAction) {
+        self.bpmText = bpmText
         self.tint = tint
         self.size = .regular
         self.preview = preview
@@ -173,6 +181,7 @@ struct ToyboxDrumRing: View {
                 .buttonStyle(.plain)
                 .disabled(isDisabled)
                 .accessibilityLabel(preview.accessibilityLabel)
+                .accessibilityIdentifier(preview.accessibilityIdentifier ?? "")
                 // The ring is hidden from accessibility, so the button value
                 // is the only place the BPM survives in every preview state.
                 .accessibilityValue("\(bpmText) BPM")

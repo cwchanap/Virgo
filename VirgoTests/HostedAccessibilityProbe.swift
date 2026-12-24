@@ -165,6 +165,7 @@ struct HostedAccessibilityNodeInfo {
     let isSelected: Bool?
     /// `accessibilityHelp` — the macOS readback of `.help` / AXHelp.
     let help: String?
+    let identifier: String?
 }
 
 /// Mounts the content and finds the first element labeled `targetLabel`,
@@ -230,7 +231,8 @@ private func labeledNodeInfo(
                 value: performAXValueString(object)
                     ?? performAXString(object, NSSelectorFromString("accessibilityValueDescription")),
                 isSelected: performAXBool(object, NSSelectorFromString("isAccessibilitySelected")),
-                help: performAXString(object, NSSelectorFromString("accessibilityHelp"))
+                help: performAXString(object, NSSelectorFromString("accessibilityHelp")),
+                identifier: performAXString(object, NSSelectorFromString("accessibilityIdentifier"))
             )
         }
         var children = performAXList(object, NSSelectorFromString("accessibilityChildren")) ?? []

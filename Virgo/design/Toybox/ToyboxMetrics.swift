@@ -41,6 +41,7 @@ enum ToyboxMetrics {
     static let statTileHeight: CGFloat = 60
     static let virgoStickerHeight: CGFloat = 52
     static let difficultyPadSize: CGFloat = 38
+    static let difficultyPadCompactSize: CGFloat = 30
     static let drumRingOuter: CGFloat = 84
     static let drumRingInner: CGFloat = 53
     static let drumRingCompactOuter: CGFloat = 56
