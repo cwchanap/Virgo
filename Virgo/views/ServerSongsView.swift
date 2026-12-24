@@ -12,12 +12,11 @@ import SwiftData
 struct ServerSongsView: View {
     let serverSongs: [ServerSong]
     @ObservedObject var serverSongService: ServerSongService
+    let layoutMode: SongsLayoutMode
     @Environment(\.theme) private var theme
 
     var body: some View {
-        GeometryReader { proxy in
-            layout(for: SongsLayoutMode.forWidth(proxy.size.width))
-        }
+        layout(for: layoutMode)
     }
 
     @ViewBuilder

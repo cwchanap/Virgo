@@ -309,6 +309,7 @@ struct SwiftUIRenderingSongLibraryTests {
                 songs: [],
                 serverSongService: serverSongService,
                 audioPlaybackService: audioPlaybackService,
+                layoutMode: .grid,
                 onChartSelect: { _ in },
                 onPreviewTap: { _ in }
             )
@@ -332,6 +333,7 @@ struct SwiftUIRenderingSongLibraryTests {
                 songs: [song1, song2],
                 serverSongService: serverSongService,
                 audioPlaybackService: audioPlaybackService,
+                layoutMode: .grid,
                 onChartSelect: { _ in },
                 onPreviewTap: { _ in }
             )
@@ -392,6 +394,7 @@ struct SwiftUIRenderingSongLibraryTests {
                 songs: [downloadedSong, nonDownloadedSong],
                 serverSongService: serverSongService,
                 audioPlaybackService: audioPlaybackService,
+                layoutMode: .grid,
                 onChartSelect: { _ in },
                 onPreviewTap: { _ in }
             )
@@ -425,6 +428,7 @@ struct SwiftUIRenderingSongLibraryTests {
                 songs: [deletedSong, liveSong],
                 serverSongService: serverSongService,
                 audioPlaybackService: audioPlaybackService,
+                layoutMode: .grid,
                 onChartSelect: { _ in },
                 onPreviewTap: { _ in }
             )
@@ -447,6 +451,7 @@ struct SwiftUIRenderingSongLibraryTests {
                 songs: [song],
                 serverSongService: serverSongService,
                 audioPlaybackService: audioPlaybackService,
+                layoutMode: .grid,
                 onChartSelect: { _ in },
                 onPreviewTap: { _ in }
             )
