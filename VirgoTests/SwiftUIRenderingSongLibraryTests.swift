@@ -308,10 +308,9 @@ struct SwiftUIRenderingSongLibraryTests {
             let view = DownloadedSongsView(
                 songs: [],
                 serverSongService: serverSongService,
-                currentlyPlaying: .constant(nil),
                 audioPlaybackService: audioPlaybackService,
                 onChartSelect: { _ in },
-                onPlayTap: { _ in }
+                onPreviewTap: { _ in }
             )
 
             SwiftUITestUtilities.assertViewWithEnvironment(
@@ -332,10 +331,9 @@ struct SwiftUIRenderingSongLibraryTests {
             let view = DownloadedSongsView(
                 songs: [song1, song2],
                 serverSongService: serverSongService,
-                currentlyPlaying: .constant(nil),
                 audioPlaybackService: audioPlaybackService,
                 onChartSelect: { _ in },
-                onPlayTap: { _ in }
+                onPreviewTap: { _ in }
             )
 
             // Mounting the populated view verifies the row (with its newly
@@ -393,10 +391,9 @@ struct SwiftUIRenderingSongLibraryTests {
             let view = DownloadedSongsView(
                 songs: [downloadedSong, nonDownloadedSong],
                 serverSongService: serverSongService,
-                currentlyPlaying: .constant(nil),
                 audioPlaybackService: audioPlaybackService,
                 onChartSelect: { _ in },
-                onPlayTap: { _ in }
+                onPreviewTap: { _ in }
             )
 
             // Assert real filtering behaviour: only the server-imported song passes the predicate
@@ -427,10 +424,9 @@ struct SwiftUIRenderingSongLibraryTests {
             let view = DownloadedSongsView(
                 songs: [deletedSong, liveSong],
                 serverSongService: serverSongService,
-                currentlyPlaying: .constant(nil),
                 audioPlaybackService: audioPlaybackService,
                 onChartSelect: { _ in },
-                onPlayTap: { _ in }
+                onPreviewTap: { _ in }
             )
 
             #expect(view.downloadedSongs.map(\.title) == ["Live DTX Track"])
@@ -441,16 +437,18 @@ struct SwiftUIRenderingSongLibraryTests {
     func testDownloadedSongsViewWithPlayingState() async throws {
         try await TestSetup.withTestSetup {
             let song = makeDownloadedSong(title: "Playing Song")
+            song.previewFilePath = "/tmp/playing-song.mp3"
             let serverSongService = ServerSongService()
             let audioPlaybackService = AudioPlaybackService(startPlayback: { _ in false })
+            audioPlaybackService.currentlyPlaying = song.persistentModelID
+            audioPlaybackService.isPlaying = true
 
             let view = DownloadedSongsView(
                 songs: [song],
                 serverSongService: serverSongService,
-                currentlyPlaying: .constant(song.persistentModelID),
                 audioPlaybackService: audioPlaybackService,
                 onChartSelect: { _ in },
-                onPlayTap: { _ in }
+                onPreviewTap: { _ in }
             )
 
             SwiftUITestUtilities.assertViewWithEnvironment(

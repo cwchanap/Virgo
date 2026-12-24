@@ -50,31 +50,6 @@ struct NavigationTests {
         #expect(!navigation.isShowingGameplay)
     }
 
-    @Test func testPlaybackToggle() async throws {
-        let song = Song(title: "Test Song", artist: "Test Artist", bpm: 120, duration: "3:00", genre: "Rock")
-        var currentlyPlaying: PersistentIdentifier?
-
-        let togglePlayback = { (song: Song) in
-            if currentlyPlaying == song.id {
-                currentlyPlaying = nil
-                song.isPlaying = false
-            } else {
-                currentlyPlaying = song.id
-                song.isPlaying = true
-            }
-        }
-
-        // Test starting playback
-        togglePlayback(song)
-        #expect(currentlyPlaying == song.id)
-        #expect(song.isPlaying == true)
-
-        // Test stopping playback
-        togglePlayback(song)
-        #expect(currentlyPlaying == nil)
-        #expect(song.isPlaying == false)
-    }
-
     @Test func testTabSelection() async throws {
         var selectedTab = 0
 

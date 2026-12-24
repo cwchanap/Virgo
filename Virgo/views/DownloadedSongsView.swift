@@ -23,10 +23,9 @@ struct DownloadedSongsView: View {
 
     let songs: [Song]
     @ObservedObject var serverSongService: ServerSongService
-    @Binding var currentlyPlaying: PersistentIdentifier?
     @ObservedObject var audioPlaybackService: AudioPlaybackService
     let onChartSelect: (Chart) -> Void
-    let onPlayTap: (Song) -> Void
+    let onPreviewTap: (Song) -> Void
 
     // Sheet target for the grid's difficulty picker. Identifiable wrapper keeps
     // `.sheet(item:)` independent of Song's own Identifiable conformance.
@@ -47,15 +46,18 @@ struct DownloadedSongsView: View {
         }
     }
 
-    // Helper function to determine if a song is currently playing
-    private func isPlaying(_ song: Song) -> Bool {
-        // Check if playing via preview audio (for server-imported songs with preview)
-        if song.isServerImported && song.previewFilePath != nil {
-            return audioPlaybackService.isPlaying
-                && audioPlaybackService.currentlyPlaying == song.id
-        }
-        // Check if playing via regular playback service
-        return currentlyPlaying == song.id
+    /// What a song's preview badge shows. `playing` is the song whose clip is
+    /// audible; a paused one passes `nil`.
+    static func previewState(for song: Song, playing: PersistentIdentifier?) -> ToyboxPreviewState {
+        guard ContentStartupPolicy.shouldUsePreviewPlayer(for: song) else { return .disabled }
+        return playing == song.persistentModelID ? .playing : .idle
+    }
+
+    private func previewState(of song: Song) -> ToyboxPreviewState {
+        Self.previewState(
+            for: song,
+            playing: audioPlaybackService.isPlaying ? audioPlaybackService.currentlyPlaying : nil
+        )
     }
 
     var body: some View {
@@ -85,10 +87,10 @@ struct DownloadedSongsView: View {
                 ForEach(downloadedSongs, id: \.id) { song in
                     DownloadedSongRowWithDelete(
                         song: song,
-                        isPlaying: isPlaying(song),
+                        previewState: previewState(of: song),
                         isDeleting: serverSongService.isDeleting(song),
                         onOpen: { pickerTarget = PickerTarget(song: song) },
-                        onPlayTap: { onPlayTap(song) }
+                        onPreviewTap: { onPreviewTap(song) }
                     )
                     .accessibilityIdentifier(Self.rowViewID(for: song))
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -118,10 +120,10 @@ struct DownloadedSongsView: View {
                         ForEach(downloadedSongs, id: \.id) { song in
                             SongCard(
                                 song: song,
-                                isPlaying: isPlaying(song),
+                                previewState: previewState(of: song),
                                 isDeleting: serverSongService.isDeleting(song),
                                 onOpen: { pickerTarget = PickerTarget(song: song) },
-                                onPlayTap: { onPlayTap(song) }
+                                onPreviewTap: { onPreviewTap(song) }
                             )
                         }
                     }
@@ -156,10 +158,12 @@ struct DownloadedSongsView: View {
 // MARK: - Downloaded Song Row
 struct DownloadedSongRowWithDelete: View {
     let song: Song
-    let isPlaying: Bool
+    let previewState: ToyboxPreviewState
     let isDeleting: Bool
     let onOpen: () -> Void
-    let onPlayTap: () -> Void
+    let onPreviewTap: () -> Void
+
+    private var isPlaying: Bool { previewState == .playing }
 
     @Environment(\.theme) private var theme
 
@@ -181,16 +185,16 @@ struct DownloadedSongRowWithDelete: View {
     @MainActor
     init(
         song: Song,
-        isPlaying: Bool,
+        previewState: ToyboxPreviewState,
         isDeleting: Bool,
         onOpen: @escaping () -> Void,
-        onPlayTap: @escaping () -> Void
+        onPreviewTap: @escaping () -> Void
     ) {
         self.song = song
-        self.isPlaying = isPlaying
+        self.previewState = previewState
         self.isDeleting = isDeleting
         self.onOpen = onOpen
-        self.onPlayTap = onPlayTap
+        self.onPreviewTap = onPreviewTap
 
         // Seed empty state; the .loadSongRelationships modifier populates
         // asynchronously to avoid synchronous SwiftData relationship faulting
@@ -223,12 +227,13 @@ struct DownloadedSongRowWithDelete: View {
     }
     
     private var playButton: some View {
-        Button(action: onPlayTap) {
+        Button(action: onPreviewTap) {
             Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
                 .font(.system(size: 40))
                 .foregroundColor(isPlaying ? theme.accent : theme.primary)
         }
         .buttonStyle(PlainButtonStyle())
+        .disabled(previewState == .disabled)
         .accessibilityIdentifier(Self.rowPlayButtonID(for: song))
     }
     

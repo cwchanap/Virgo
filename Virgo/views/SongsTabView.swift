@@ -14,10 +14,8 @@ struct SongsTabView: View {
     let serverSongs: [ServerSong]
     @ObservedObject var serverSongService: ServerSongService
     @Binding var searchText: String
-    @Binding var currentlyPlaying: PersistentIdentifier?
     @ObservedObject var audioPlaybackService: AudioPlaybackService
     let onChartSelect: (Chart) -> Void
-    let onPlayTap: (Song) -> Void
 
     @State private var selectedSubTab = 0
     @Environment(\.theme) private var theme
@@ -134,10 +132,9 @@ struct SongsTabView: View {
                     DownloadedSongsView(
                         songs: songs,
                         serverSongService: serverSongService,
-                        currentlyPlaying: $currentlyPlaying,
                         audioPlaybackService: audioPlaybackService,
                         onChartSelect: onChartSelect,
-                        onPlayTap: onPlayTap
+                        onPreviewTap: { audioPlaybackService.togglePlayback(for: $0) }
                     )
                 } else {
                     ServerSongsView(

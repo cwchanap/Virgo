@@ -296,10 +296,8 @@ struct SwiftUIRenderingLibraryAndResultsTests {
                 serverSongs: [remoteSong],
                 serverSongService: ServerSongService(),
                 searchText: .constant("Downloaded"),
-                currentlyPlaying: .constant(nil),
                 audioPlaybackService: audioPlaybackService,
-                onChartSelect: { _ in },
-                onPlayTap: { _ in }
+                onChartSelect: { _ in }
             )
 
             SwiftUITestUtilities.assertViewWithEnvironment(
@@ -456,10 +454,8 @@ struct SongsTabViewFilteringAndRenderTests {
             serverSongs: serverSongs,
             serverSongService: ServerSongService(),
             searchText: binding,
-            currentlyPlaying: .constant(nil),
             audioPlaybackService: AudioPlaybackService(startPlayback: { _ in false }),
-            onChartSelect: onChartSelect,
-            onPlayTap: { _ in }
+            onChartSelect: onChartSelect
         )
     }
 
