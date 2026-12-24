@@ -219,6 +219,23 @@ struct NoteRuleTests {
         #expect(second.tempoChanges.map(\.time) == [0, 1])
     }
 
+    @Test("An off-beat tempo mark on a stretched staff keeps its place in the bar", arguments: ["a.mscx", "a.mscz"])
+    func offbeatStretchedTempo(fileName: String) throws {
+        let stretched = "<TimeSig><sigN>2</sigN><sigD>4</sigD><stretchN>1</stretchN><stretchD>2</stretchD></TimeSig>"
+        // As MuseScore saves a mark between two notes: a jog back and forth around it, in bar time.
+        func jog(_ fraction: String) -> String { "<location><fractions>\(fraction)</fractions></location>" }
+        let violin = TestPart(name: "Violin", instrument: "violin", staves: [[
+            bar(stretched + chord(84) + jog("-1/4") + tempo(1, text: "Slower") + jog("1/4") + chord(84))
+        ]])
+        let keys = TestPart(staves: [[bar(time(4, 4) + String(repeating: chord(48), count: 4))]])
+        let xml = mscx([violin, keys])
+        let data = fileName.hasSuffix("z") ? try mscz(xml) : xml
+        let score = try PianoScoreDocument(data: data, fileName: fileName).playable
+        // The mark is at the second of the four piano quarters.
+        #expect(score.notes.map(\.start) == [0, 0.5, 1.5, 2.5])
+        #expect(score.length == 3.5)
+    }
+
     @Test("The bar keeps the score's time signature when the piano's only staff has its own")
     func localMeterAlone() throws {
         let local = "<TimeSig><sigN>6</sigN><sigD>8</sigD><stretchN>3</stretchN><stretchD>2</stretchD></TimeSig>"

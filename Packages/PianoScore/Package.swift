@@ -16,12 +16,12 @@ let package = Package(
             name: "PianoScore",
             dependencies: [
                 "SheetMusicCore", "SheetMusicMSCX", "SheetMusicMIDI",
-                "SheetMusicLayout", "SheetMusicLayoutApple", "SheetMusicUI"
+                "SheetMusicLayout", "SheetMusicLayoutApple", "SheetMusicUI", "SheetMusicZip"
             ].map { .product(name: $0, package: library) }
         ),
         .testTarget(
             name: "PianoScoreTests",
-            dependencies: ["PianoScore"],
+            dependencies: ["PianoScore", .product(name: "SheetMusicZip", package: library)],
             resources: [.copy("Scores")]
         )
     ]

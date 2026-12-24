@@ -41,7 +41,10 @@ struct PlayableScoreBuilder {
                         let written = mark.originalStaff ?? StaffAddress(partIndex: 0, staffIndexInPart: 0)
                         let staff = meters[written.partIndex][written.staffIndexInPart]
                         guard staff.indices.contains(index) else { return }
-                        mark.position = MeasurePosition(offset: inBarTime(mark.position.offset, staff[index]))
+                        // Only the written values before the mark are squeezed; its jog is in bar time already.
+                        let jog = TempoJogs.jog(of: mark.element)
+                        let value = mark.position.offset - jog
+                        mark.position = MeasurePosition(offset: inBarTime(value, staff[index]) + jog)
                     }
                 }
             }
@@ -366,6 +369,13 @@ struct PlayableScoreBuilder {
             }
         }
         return ranges
+    }
+}
+
+extension PlayableScoreBuilder {
+    /// Whether any staff has its own time signature.
+    static func hasLocalMeter(_ score: Score) -> Bool {
+        score.parts.flatMap(\.staves).contains { meters($0).contains { $0.squeeze != StaffMeter.whole } }
     }
 }
 
