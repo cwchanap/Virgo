@@ -821,9 +821,11 @@ extension XCTestCase {
         // One query for all of them: checking them one at a time costs 0.5s each
         // and runs out of time before reaching the last placeholder.
         let predicate = NSPredicate(
-            format: "identifier IN %@ OR label == %@",
-            ["serverSongsLoadingState", "serverSongsRefreshErrorState", "serverSongsEmptyState"],
-            "Download"
+            format: "identifier BEGINSWITH %@ OR label == %@ OR identifier IN %@",
+            "serverSongCard-",
+            // Narrow rows have no identifier of their own.
+            "Download",
+            ["serverSongsLoadingState", "serverSongsRefreshErrorState", "serverSongsEmptyState"]
         )
         return app.descendants(matching: .any).matching(predicate).firstMatch.waitForExistence(timeout: timeout)
     }
