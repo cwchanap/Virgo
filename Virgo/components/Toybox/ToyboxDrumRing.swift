@@ -181,7 +181,7 @@ struct ToyboxDrumRing: View {
                 .buttonStyle(.plain)
                 .disabled(isDisabled)
                 .accessibilityLabel(preview.accessibilityLabel)
-                .accessibilityIdentifier(preview.accessibilityIdentifier ?? "")
+                .toyboxAccessibilityIdentifier(preview.accessibilityIdentifier)
                 // The ring is hidden from accessibility, so the button value
                 // is the only place the BPM survives in every preview state.
                 .accessibilityValue("\(bpmText) BPM")

@@ -50,6 +50,14 @@ struct SongsHeaderTests {
         }
     }
 
+    @Test("on two lines the search field takes its full width before the gap does")
+    func twoLineSearchFieldIsFullWidth() async throws {
+        try await TestSetup.withTestSetup {
+            let search = try #require(frames(width: 1000).first { $0.identifier == "searchField" })
+            #expect(search.frame.width >= 319, "got \(search.frame.width)")
+        }
+    }
+
     /// The pill is 52pt tall and its text line about 20pt: all of it must take the click.
     @Test("a click on the search pill outside its text focuses the field")
     func wholeSearchPillFocuses() async throws {

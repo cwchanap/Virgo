@@ -26,6 +26,7 @@ struct ServerSongRow: View {
                 )
             }
         }
+        .accessibilityIdentifier("serverSongRow-\(serverSong.songId)")
     }
 }
 
