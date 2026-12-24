@@ -74,9 +74,9 @@ struct SongsHeaderTests {
                         .first { $0.identifier == "searchField" }
                 ).frame
                 #expect(pill.height == 52)
-                // The first is the control: the text line always took the click.
+                // Never click the text line itself: a synthetic mouse-down in a text
+                // view hangs headless CI forever (see `dispatchClick`).
                 let targets = [
-                    ("on the text", CGPoint(x: pill.midX, y: pill.midY)),
                     ("above the text", CGPoint(x: pill.midX, y: pill.maxY - 6)),
                     ("on the magnifier", CGPoint(x: pill.minX + 26, y: pill.midY))
                 ]
