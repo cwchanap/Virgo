@@ -563,24 +563,6 @@ extension XCTestCase {
         throw UITestFailure.elementNotFound(difficulty)
     }
 
-    @discardableResult
-    func requireLoadedChartExpansionButton(
-        in app: XCUIApplication,
-        timeout: TimeInterval = 10,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws -> XCUIElement {
-        let nonEmptyChartCount = NSPredicate(format: "label MATCHES[c] %@", ".*[1-9][0-9]* charts.*")
-        let chartButton = app.buttons.matching(nonEmptyChartCount).firstMatch
-
-        if let element = waitForFirstExisting([chartButton], timeout: timeout) {
-            return element
-        }
-
-        XCTFail("Expected a loaded song row with one or more charts to exist", file: file, line: line)
-        throw UITestFailure.elementNotFound("loaded chart expansion")
-    }
-
     func openSongsView(
         in app: XCUIApplication,
         timeout: TimeInterval = 10,
@@ -808,58 +790,74 @@ extension XCTestCase {
         return songsViewIsLoaded(in: app, timeout: timeout)
     }
     
-    /// Switch to Downloaded sub-tab in Songs tab
+    /// Switch to the Downloaded list: its segment is selected and something
+    /// only that list shows is there.
     func switchToDownloadedTab(app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
-        guard let downloadedTab = waitForFirstExisting([
-            app.buttons["Downloaded"],
-            app.radioButtons["Downloaded"]
-        ], timeout: timeout) else { return false }
+        guard selectSongsSource("songsSource.downloaded", in: app, timeout: timeout) else { return false }
 
-        if !controlIsSelected(downloadedTab) {
-            downloadedTab.click()
-        }
-
-        return waitForStaticText(containing: "songs available", in: app, timeout: timeout) ||
-            waitForStaticText(containing: "No Downloaded Songs", in: app, timeout: timeout)
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "downloaded-song-row-"))
+            .firstMatch
+        // Seeded cards surface well after the header on loaded macOS CI runners.
+        return waitForFirstExisting(
+            [firstDownloadedSongCardOpenButton(in: app), row]
+                + textElementCandidates(containing: "No songs yet", in: app)
+                + textElementCandidates(containing: "No songs match", in: app),
+            timeout: 30
+        ) != nil
     }
-    
-    /// Switch to Server sub-tab in Songs tab
+
+    /// Switch to the Server list: its segment is selected, the refresh button is
+    /// there, and so is a server card or one of its placeholders.
     func switchToServerTab(app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
-        guard let serverTab = waitForFirstExisting([
-            app.buttons["Server"],
-            app.radioButtons["Server"]
-        ], timeout: timeout) else { return false }
+        guard selectSongsSource("songsSource.server", in: app, timeout: timeout) else { return false }
 
-        if !controlIsSelected(serverTab) {
-            serverTab.click()
-        }
-
-        return app.buttons["refreshServerSongsButton"].waitForExistence(timeout: timeout) ||
-            app.buttons["Refresh server songs"].waitForExistence(timeout: timeout)
+        return app.buttons["refreshServerSongsButton"].waitForExistence(timeout: timeout)
+            && waitForServerContent(in: app, timeout: timeout)
     }
-    
+
+    /// A server card, or the loading, error or empty placeholder.
+    func waitForServerContent(in app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
+        // One query for all of them: checking them one at a time costs 0.5s each
+        // and runs out of time before reaching the last placeholder.
+        let predicate = NSPredicate(
+            format: "identifier IN %@ OR label == %@",
+            ["serverSongsLoadingState", "serverSongsRefreshErrorState", "serverSongsEmptyState"],
+            "Download"
+        )
+        return app.descendants(matching: .any).matching(predicate).firstMatch.waitForExistence(timeout: timeout)
+    }
+
+    private func selectSongsSource(
+        _ identifier: String,
+        in app: XCUIApplication,
+        timeout: TimeInterval
+    ) -> Bool {
+        let segment = app.buttons[identifier]
+        guard segment.waitForExistence(timeout: timeout) else { return false }
+        if !controlIsSelected(segment) {
+            segment.click()
+        }
+        let deadline = Date().addingTimeInterval(timeout)
+        while !controlIsSelected(segment), Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return controlIsSelected(segment)
+    }
+
     /// Check if there are any downloaded songs available
     func hasDownloadedSongs(app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
-        let songCount = app.staticTexts.matching(textContainsPredicate("songs available")).firstMatch
-        guard songCount.waitForExistence(timeout: timeout) else { return false }
-        
-        let countText = elementText(songCount)
-        return !countText.hasPrefix("0 ")
+        let segment = app.buttons["songsSource.downloaded"]
+        guard segment.waitForExistence(timeout: timeout) else { return false }
+        return !segment.label.hasSuffix(" 0")
     }
-    
-    /// Verify Songs tab empty state for Downloaded tab
-    func verifyDownloadedSongsEmptyState(app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
-        let emptyIcon = app.images["arrow.down.circle"]
 
-        return emptyIcon.waitForExistence(timeout: timeout) &&
-            waitForStaticText(containing: "No Downloaded Songs", in: app, timeout: timeout) &&
-            waitForStaticText(
-                containing: "Download songs from the Server tab to see them here",
-                in: app,
-                timeout: timeout
-            )
+    /// Verify the first-run state of the Downloaded list
+    func verifyDownloadedSongsEmptyState(app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
+        waitForStaticText(containing: "No songs yet", in: app, timeout: timeout) &&
+            app.buttons["Browse server"].waitForExistence(timeout: timeout)
     }
-    
+
     /// Verify Songs tab empty state for Server tab
     func verifyServerSongsEmptyState(app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
         let emptyIcon = app.images["cloud"]

@@ -95,25 +95,18 @@ final class VirgoUITests: XCTestCase {
 
         // Verify sample track details are displayed
         try requireStaticText(containing: "Rock Masters", in: app, timeout: 5)
-        // Layout-aware BPM check: row layout shows "N BPM" as a staticText,
-        // card-grid layout wraps tempo info inside the card button (TempoMark
-        // exposes "Tempo N beats per minute" via accessibilityLabel).
+        // The BPM is the preview button's value.
+        let preview = app.buttons["No preview for Thunder Beat"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertEqual(preview.value as? String, "140 BPM")
+        // The card's pads are one element that names the levels.
         XCTAssertTrue(
-            waitForStaticText(containing: "BPM", in: app, timeout: 5) ||
-            waitForStaticText(containing: "Tempo", in: app, timeout: 5),
-            "BPM or tempo info should be visible"
-        )
-        // Layout-aware difficulty check: row layout shows difficulty as a
-        // staticText, card-grid layout wraps it in the card button (DifficultyPips
-        // exposes "medium difficulty" via accessibilityLabel).
-        XCTAssertTrue(
-            waitForStaticText(containing: "Medium", in: app, timeout: 5) ||
-            waitForStaticText(containing: "difficulty", in: app, timeout: 5),
+            waitForStaticText(containing: "Medium", in: app, timeout: 5),
             "Difficulty info should be visible"
         )
 
-        // Verify at least one play button exists
-        try requireControl(named: "Play", in: app, timeout: 5)
+        // Play's label names the song.
+        try requireControl(named: "Play Thunder Beat", in: app, timeout: 5)
     }
 
     @MainActor
@@ -141,24 +134,17 @@ final class VirgoUITests: XCTestCase {
         // testDrumTracksListDisplay).
         XCTAssertTrue(waitForStaticText(containing: "Thunder Beat", in: app, timeout: 30))
 
-        // Clear search - try different approaches
-        if app.buttons["Clear text"].exists {
-            app.buttons["Clear text"].click()
-        } else {
-            // Use the clear button with accessibility identifier
-            let clearButton = app.buttons["clearSearchButton"]
-            if clearButton.waitForExistence(timeout: 2) {
-                clearButton.click()
-            } else {
-                searchField.clearAndEnterText("")
-            }
-        }
+        // Only the match is on screen. Play's label names each card's song.
+        let otherSongs = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@ AND label != %@", "Play ", "Play Thunder Beat")
+        ).firstMatch
+        XCTAssertTrue(otherSongs.waitForNonExistence(timeout: 5))
 
-        // Wait for all tracks to return after clearing search (header count;
-        // lazy grid rows below the fold are not in the AX tree).
+        app.buttons["clearSearchButton"].click()
+
         XCTAssertTrue(
-            waitForStaticText(containing: "8 songs available", in: app, timeout: 5),
-            "All tracks should be visible after clearing search"
+            otherSongs.waitForExistence(timeout: 5),
+            "The other songs should be back after clearing the search"
         )
 
         // Test search by artist - search for "Smooth" which exists in Jazz Groove

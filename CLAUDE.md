@@ -244,7 +244,6 @@ view, not the view model.
 
 ### Services Layer
 All services are `@MainActor` and live in `services/`:
-- `PlaybackService`: Simple song playback state for the library list
 - `PracticeSettingsService`: Speed control (0.25x–1.5x), per-chart persistence via `UserDefaults`
 - `ScorePersistenceService`: SwiftData-backed per-chart scores (`ScoreRecord`). Keeps the 10 most
   recent attempts and tracks an all-time best from **full-speed runs only**
@@ -312,6 +311,11 @@ resolve in the XCTest host.
 `Virgo/design/Toybox/` and `Virgo/components/Toybox/` coexist temporarily with the Engraved world
 while screens migrate one by one; HPA-1070 removes the Engraved tokens/fonts/components after
 migration completes. All Engraved and fixed-world Ink guidance above stays in force until then.
+
+**Migrated screens:** Songs (`SongsTabView` with its header, song card, narrow row and empty states;
+the server list it hosts is still Engraved) and gameplay. The floating-dock shell (`ToyboxAppShell`)
+paints the ground around the dock for the selected destination: Toybox for Songs, Engraved for the
+rest (`ShellGround`).
 
 **Theme & appearance:** `ToyboxTheme.light` / `.dark` / `.resolve(_ colorScheme: ColorScheme)`;
 components read `@Environment(\.colorScheme)` directly — there is no second theme
@@ -425,7 +429,7 @@ Virgo/
 │   │   └── subviews/            # View decompositions
 │   ├── viewmodels/              # GameplayViewModel + its 5 extension files
 │   ├── models/                  # SwiftData models + rhythm value types
-│   ├── services/                # Business logic services (PlaybackService, ScorePersistenceService, etc.)
+│   ├── services/                # Business logic services (ScorePersistenceService, PracticeSettingsService, etc.)
 │   ├── utilities/               # Audio engines, DTX/rhythm parsing, timeline, input, MIDI, server, logging
 │   ├── design/                  # Theme, Palette, Typography, Spacing, font registration
 │   ├── layout/                  # Rhythm analysis, snapshot, projection & preparation into the package
