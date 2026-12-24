@@ -107,7 +107,6 @@ extension Song {
             duration: template.duration,
             genre: genre ?? template.genre,
             timeSignature: template.timeSignature,
-            isPlaying: template.isPlaying,
             playCount: template.playCount,
             isServerImported: isServerImported ?? template.isServerImported,
             serverSongId: template.serverSongId,

@@ -255,7 +255,6 @@ struct SongModelTests {
         #expect(song.duration == "3:45")
         #expect(song.genre == "Rock")
         #expect(song.timeSignature == .fourFour)
-        #expect(song.isPlaying == false)
         #expect(song.playCount == 0)
         #expect(song.charts.isEmpty)
         #expect(song.bgmFilePath == nil)
@@ -273,14 +272,12 @@ struct SongModelTests {
             genre: "Electronic",
             timeSignature: .threeFour,
             charts: charts,
-            isPlaying: true,
             playCount: 10,
             bgmFilePath: "/path/to/bgm.wav",
             previewFilePath: "/path/to/preview.wav"
         )
         
         #expect(song.timeSignature == .threeFour)
-        #expect(song.isPlaying == true)
         #expect(song.playCount == 10)
         #expect(song.charts.count == 2)
         #expect(song.bgmFilePath == "/path/to/bgm.wav")

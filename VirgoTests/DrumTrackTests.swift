@@ -50,7 +50,6 @@ struct DrumTrackTests {
         #expect(track.duration == "3:45")
         #expect(track.genre == "Rock")
         #expect(track.difficulty == .medium)
-        #expect(track.isPlaying == false)
         #expect(track.playCount == 0)
         #expect(track.dateAdded <= Date())
     }
@@ -65,7 +64,6 @@ struct DrumTrackTests {
             duration: "4:20",
             genre: "Electronic",
             timeSignature: .sixEight,
-            isPlaying: true,
             playCount: 5
         )
 
@@ -75,7 +73,6 @@ struct DrumTrackTests {
         context.insert(chart)
         let track = DrumTrack(chart: chart)
 
-        #expect(track.isPlaying == true)
         #expect(track.playCount == 5)
     }
 

@@ -10,12 +10,24 @@ import AVFoundation
 import SwiftUI
 import SwiftData
 
+/// The preview's elapsed time on its own, so only the label showing it redraws
+/// on each tick: `ContentView` observes the service, and with it the whole shell.
+@MainActor
+final class PlaybackClock: ObservableObject {
+    @Published var currentTime: TimeInterval = 0
+}
+
 @MainActor
 class AudioPlaybackService: NSObject, ObservableObject {
     @Published var isPlaying = false
     @Published var currentlyPlaying: PersistentIdentifier?
-    @Published var currentTime: TimeInterval = 0
     @Published var duration: TimeInterval = 0
+
+    let clock = PlaybackClock()
+    var currentTime: TimeInterval {
+        get { clock.currentTime }
+        set { clock.currentTime = newValue }
+    }
 
     private var audioPlayer: AVAudioPlayer?
     private var progressTimer: Timer?

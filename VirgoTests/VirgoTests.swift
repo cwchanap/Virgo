@@ -67,7 +67,6 @@ struct VirgoTests {
             #expect(track.difficulty == .medium)
 
             // Verify default values
-            #expect(track.isPlaying == false)
             #expect(track.playCount == 0)
             #expect(track.dateAdded <= Date())
         }

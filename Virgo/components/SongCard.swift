@@ -11,10 +11,12 @@ import SwiftData
 
 struct SongCard: View {
     let song: Song
-    let isPlaying: Bool
+    let previewState: ToyboxPreviewState
     let isDeleting: Bool
     let onOpen: () -> Void
-    let onPlayTap: () -> Void
+    let onPreviewTap: () -> Void
+
+    private var isPlaying: Bool { previewState == .playing }
 
     @Environment(\.theme) private var theme
 
@@ -107,13 +109,13 @@ struct SongCard: View {
 
     private var footer: some View {
         HStack(spacing: Spacing.md) {
-            Button(action: onPlayTap) {
+            Button(action: onPreviewTap) {
                 Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
                     .font(.system(size: 28))
                     .foregroundColor(isPlaying ? theme.accent : theme.primary)
             }
             .buttonStyle(PlainButtonStyle())
-            .disabled(isDeleting)
+            .disabled(isDeleting || previewState == .disabled)
             .accessibilityLabel(isPlaying ? "Pause" : "Play")
             .accessibilityIdentifier(Self.cardPlayButtonID(for: song))
 

@@ -219,7 +219,6 @@ final class Song {
     var duration: String
     var genre: String
     private var _timeSignature: TimeSignature?
-    var isPlaying: Bool
     var dateAdded: Date
     var playCount: Int
     var isServerImported: Bool = false // True for songs downloaded from the server
@@ -281,7 +280,6 @@ final class Song {
         genre: String,
         timeSignature: TimeSignature = .fourFour,
         charts: [Chart] = [],
-        isPlaying: Bool = false,
         playCount: Int = 0,
         isServerImported: Bool = false,
         serverSongId: String? = nil,
@@ -296,7 +294,6 @@ final class Song {
         self.genre = genre
         self._timeSignature = timeSignature
         self.charts = charts
-        self.isPlaying = isPlaying
         self.dateAdded = Date()
         self.playCount = playCount
         self.isServerImported = isServerImported
@@ -413,7 +410,6 @@ struct DrumTrack: Equatable {
     var notes: [Note] { chart.safeNotes }
     var difficultyColor: Color { chart.difficultyColor }
     // Legacy properties (these would need to be tracked elsewhere or computed)
-    var isPlaying: Bool { chart.song?.isPlaying ?? false }
     var dateAdded: Date { chart.song?.dateAdded ?? Date() }
     var playCount: Int { chart.song?.playCount ?? 0 }
     init(chart: Chart) {
