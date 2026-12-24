@@ -24,6 +24,7 @@ struct DownloadedSongsView: View {
     let songs: [Song]
     @ObservedObject var serverSongService: ServerSongService
     @ObservedObject var audioPlaybackService: AudioPlaybackService
+    let layoutMode: SongsLayoutMode
     let onChartSelect: (Chart) -> Void
     let onPreviewTap: (Song) -> Void
 
@@ -61,8 +62,9 @@ struct DownloadedSongsView: View {
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            layout(for: SongsLayoutMode.forWidth(proxy.size.width))
+        // A stable container, so switching layouts does not dismiss the sheet.
+        ZStack {
+            layout(for: layoutMode)
         }
         .sheet(item: $pickerTarget) { target in
             DifficultyPickerSheet(
@@ -116,7 +118,7 @@ struct DownloadedSongsView: View {
                     .id(Self.emptyStateViewID)
             } else {
                 ScrollView {
-                    LazyVGrid(columns: SongsGrid.columns, spacing: Spacing.md) {
+                    LazyVGrid(columns: SongsGrid.downloadedColumns, spacing: SongsGrid.downloadedGap) {
                         ForEach(downloadedSongs, id: \.id) { song in
                             SongCard(
                                 song: song,
@@ -127,7 +129,8 @@ struct DownloadedSongsView: View {
                             )
                         }
                     }
-                    .padding(Spacing.md)
+                    .padding(.horizontal, SongsGrid.sidePadding)
+                    .padding(.bottom, SongsGrid.downloadedGap)
                 }
             }
         }

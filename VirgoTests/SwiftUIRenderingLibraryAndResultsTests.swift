@@ -267,18 +267,19 @@ struct SwiftUIRenderingLibraryAndResultsTests {
         try await TestSetup.withTestSetup {
             let idleService = ServerSongService()
             SwiftUITestUtilities.assertViewWithEnvironment(
-                ServerSongsView(serverSongs: [], serverSongService: idleService)
+                ServerSongsView(serverSongs: [], serverSongService: idleService, layoutMode: .grid)
             )
 
             let loadingService = ServerSongService()
             loadingService.isRefreshing = true
             SwiftUITestUtilities.assertViewWithEnvironment(
-                ServerSongsView(serverSongs: [], serverSongService: loadingService)
+                ServerSongsView(serverSongs: [], serverSongService: loadingService, layoutMode: .rows)
             )
 
             let populatedView = ServerSongsView(
                 serverSongs: [makeServerSong(title: "Server Song", isDownloaded: true)],
-                serverSongService: ServerSongService()
+                serverSongService: ServerSongService(),
+                layoutMode: .grid
             )
             SwiftUITestUtilities.assertViewWithEnvironment(populatedView)
         }
@@ -566,7 +567,7 @@ struct SongsTabViewFilteringAndRenderTests {
 
     // MARK: - Render tests
 
-    @Test("SongsTabView renders default downloaded-tab body with populated songs")
+    @Test("SongsTabView opens on Downloaded, with that segment selected")
     func testSongsTabViewRendersDownloadedTab() async throws {
         try await TestSetup.withTestSetup {
             let song1 = SwiftUICoverageFixtures.makeSong(
@@ -580,33 +581,17 @@ struct SongsTabViewFilteringAndRenderTests {
             )
             let serverSong = SwiftUICoverageFixtures.makeServerSong(title: "Remote Track")
 
-            let view = makeSUT(
-                allSongs: [song1, song2],
-                serverSongs: [serverSong],
-                searchText: ""
-            )
-
-            let mountedView = SwiftUITestUtilities.assertViewWithEnvironment(
-                view,
-                size: CGSize(width: 1280, height: 900)
-            )
-            let texts = SwiftUITestUtilities.renderedTexts(from: mountedView.root)
-
-            // Prove the default branch is the downloaded tab (selectedSubTab == 0):
-            // With 2 downloaded songs and 1 server song, the count label is
-            // "2 songs available" only when selectedSubTab == 0 is active.
-            // Were selectedSubTab == 1 the default, the label would read "1 songs available".
-            #expect(
-                texts.contains("2 songs available"),
-                """
-                Expected '2 songs available' proving the downloaded-tab \
-                (selectedSubTab == 0) is the default; got \(texts)
-                """
-            )
+            #if os(macOS)
+            let view = makeSUT(allSongs: [song1, song2], serverSongs: [serverSong])
+            try expectSelectedSegment("Downloaded 2", in: view)
+            let labels = songsScreenLabels(view)
+            #expect(labels.contains { $0.contains("Downloaded Hit") }, "got \(labels)")
+            #expect(!labels.contains { $0.contains("Remote Track") }, "got \(labels)")
+            #endif
         }
     }
 
-    @Test("SongsTabView renders downloaded-tab body with active search filter")
+    @Test("SongsTabView search filters the songs and leaves the count alone")
     func testSongsTabViewRendersWithSearchFilter() async throws {
         try await TestSetup.withTestSetup {
             let matchingSong = SwiftUICoverageFixtures.makeSong(title: "Searchable Song", artist: "Test Artist")
@@ -614,41 +599,51 @@ struct SongsTabViewFilteringAndRenderTests {
 
             let view = makeSUT(
                 allSongs: [matchingSong, nonMatchingSong],
-                serverSongs: [],
                 searchText: "Searchable"
             )
 
-            let mountedView = SwiftUITestUtilities.assertViewWithEnvironment(
-                view,
-                size: CGSize(width: 1280, height: 900)
-            )
-            let texts = SwiftUITestUtilities.renderedTexts(from: mountedView.root)
-
-            #expect(
-                texts.contains("1 songs available"),
-                "Expected the filtered header count to reflect a single result; got \(texts)"
-            )
-            #expect(view.songs.count == 1)
-            #expect(view.songs.first?.title == "Searchable Song")
+            #expect(view.songs.map(\.title) == ["Searchable Song"])
+            #if os(macOS)
+            try expectSelectedSegment("Downloaded 2", in: view)
+            let labels = songsScreenLabels(view)
+            #expect(labels.contains { $0.contains("Searchable Song") }, "got \(labels)")
+            #expect(!labels.contains { $0.contains("Other Song") }, "got \(labels)")
+            #endif
         }
     }
 
     @Test("SongsTabView renders empty downloaded-tab body")
     func testSongsTabViewRendersEmptyState() async throws {
         try await TestSetup.withTestSetup {
-            let view = makeSUT(allSongs: [], serverSongs: [], searchText: "")
+            let view = makeSUT()
 
-            let mountedView = SwiftUITestUtilities.assertViewWithEnvironment(
-                view,
-                size: CGSize(width: 1280, height: 900)
-            )
-            let texts = SwiftUITestUtilities.renderedTexts(from: mountedView.root)
-
-            #expect(
-                texts.contains("0 songs available"),
-                "Expected the header count to reflect an empty downloaded tab; got \(texts)"
-            )
             #expect(view.songs.isEmpty, "Expected filtered songs to be empty when no songs provided")
+            #if os(macOS)
+            try expectSelectedSegment("Downloaded 0", in: view)
+            #endif
         }
     }
+
+    #if os(macOS)
+    private static let viewport = CGSize(width: 1280, height: 900)
+
+    private func songsScreenLabels(_ view: SongsTabView) -> [String] {
+        hostedAccessibilityLabels(
+            of: view.frame(width: Self.viewport.width, height: Self.viewport.height),
+            viewport: Self.viewport
+        ).labels
+    }
+
+    private func expectSelectedSegment(_ label: String, in view: SongsTabView) throws {
+        let node = try #require(
+            hostedAccessibilityNode(
+                of: view.frame(width: Self.viewport.width, height: Self.viewport.height),
+                viewport: Self.viewport,
+                targetLabel: label
+            ),
+            "no segment labelled \(label)"
+        )
+        #expect(node.isSelected == true, "\(label) should be the selected segment")
+    }
+    #endif
 }

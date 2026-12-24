@@ -17,8 +17,7 @@ struct SongsTabView: View {
     @ObservedObject var audioPlaybackService: AudioPlaybackService
     let onChartSelect: (Chart) -> Void
 
-    @State private var selectedSubTab = 0
-    @Environment(\.theme) private var theme
+    @State private var source = SongsSource.downloaded
 
     // Computed property for filtered songs
     var songs: [Song] {
@@ -45,106 +44,42 @@ struct SongsTabView: View {
     }
 
     var body: some View {
-        ZStack {
+        GeometryReader { proxy in
+            let mode = SongsLayoutMode.forWidth(proxy.size.width)
             VStack(spacing: 0) {
-                // Header
-                VStack(spacing: 10) {
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text("Songs")
-                                .font(AppType.display)
-                                .foregroundColor(theme.primary)
-                            Text("\(selectedSubTab == 0 ? songs.count : filteredServerSongs.count) songs available")
-                                .font(.plexMono(13))
-                                .foregroundColor(theme.secondary)
-                        }
-                        Spacer()
+                SongsHeader(
+                    layout: SongsHeaderLayout.forWidth(proxy.size.width),
+                    source: $source,
+                    searchText: $searchText,
+                    downloadedCount: DownloadedSongsView.downloadedSongs(from: allSongs).count,
+                    serverCount: serverSongs.count,
+                    isRefreshing: serverSongService.isRefreshing,
+                    onRefresh: { Task { await serverSongService.refreshCatalog() } }
+                )
+                .padding(.horizontal, mode == .grid ? SongsGrid.sidePadding : 16)
+                .padding(.top, mode == .grid ? 30 : 12)
+                .padding(.bottom, mode == .grid ? 23 : 12)
 
-                        if selectedSubTab == 1 {
-                            Button {
-                                Task {
-                                    await serverSongService.refreshCatalog()
-                                }
-                            } label: {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.title2)
-                                    .foregroundColor(theme.primary)
-                                    .rotationEffect(.degrees(serverSongService.isRefreshing ? 360 : 0))
-                                    .animation(
-                                        serverSongService.isRefreshing ?
-                                            Animation.linear(duration: 1).repeatForever(autoreverses: false) :
-                                            .default,
-                                        value: serverSongService.isRefreshing
-                                    )
-                            }
-                            .disabled(serverSongService.isRefreshing)
-                            .accessibilityIdentifier("refreshServerSongsButton")
-                            .accessibilityLabel("Refresh server songs")
-                        }
-                    }
-                    .padding(.horizontal)
-                    .padding(.top)
-
-                    // Search Bar — underlined input, no rounded border
-                    VStack(spacing: 0) {
-                        HStack {
-                            Image(systemName: "magnifyingglass")
-                                .foregroundColor(theme.secondary)
-                                .font(.system(size: 16))
-
-                            TextField("Search songs or artists...", text: $searchText)
-                                .font(.system(size: 16))
-                                .foregroundColor(theme.primary)
-                                .accessibilityIdentifier("searchField")
-
-                            if !searchText.isEmpty {
-                                Button {
-                                    searchText = ""
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundColor(theme.secondary)
-                                        .font(.system(size: 16))
-                                }
-                                .accessibilityIdentifier("clearSearchButton")
-                            }
-                        }
-                        .padding(.vertical, 10)
-
-                        RuleDivider()
-                    }
-                    .padding(.horizontal)
-                }
-                .padding(.top, 20)
-                .padding(.bottom, 16)
-
-                // Sub-tab Picker
-                Picker("Song Source", selection: $selectedSubTab) {
-                    Label("Downloaded", systemImage: "arrow.down.circle").tag(0)
-                    Label("Server", systemImage: "cloud").tag(1)
-                }
-                .pickerStyle(SegmentedPickerStyle())
-                .tint(theme.accent)
-                .padding(.horizontal)
-                .padding(.bottom, 16)
-
-                // Content based on selected sub-tab
-                if selectedSubTab == 0 {
+                switch source {
+                case .downloaded:
                     DownloadedSongsView(
                         songs: songs,
                         serverSongService: serverSongService,
                         audioPlaybackService: audioPlaybackService,
+                        layoutMode: mode,
                         onChartSelect: onChartSelect,
                         onPreviewTap: { audioPlaybackService.togglePlayback(for: $0) }
                     )
-                } else {
+                case .server:
                     ServerSongsView(
                         serverSongs: filteredServerSongs,
-                        serverSongService: serverSongService
+                        serverSongService: serverSongService,
+                        layoutMode: mode
                     )
                 }
             }
         }
-        .appSurface()
+        .toyboxSurface()
         .alert(item: $serverSongService.errorMessage) { message in
             Alert(
                 title: Text("Error"),

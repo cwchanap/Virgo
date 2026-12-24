@@ -25,3 +25,17 @@ struct SongsLayoutModeTests {
         #expect(SongsLayoutMode.forWidth(0) == .rows)
     }
 }
+
+@Suite("SongsHeaderLayout")
+struct SongsHeaderLayoutTests {
+    @Test(
+        "one line from 1040, two lines down to 700, stacked below that",
+        arguments: zip(
+            [1366, 1040, 1039, 700, 699, 0] as [CGFloat],
+            [SongsHeaderLayout.oneLine, .oneLine, .twoLines, .twoLines, .stacked, .stacked]
+        )
+    )
+    func breakpoints(width: CGFloat, layout: SongsHeaderLayout) {
+        #expect(SongsHeaderLayout.forWidth(width) == layout)
+    }
+}
