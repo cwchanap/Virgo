@@ -109,7 +109,6 @@ extension Song {
             timeSignature: template.timeSignature,
             isPlaying: template.isPlaying,
             playCount: template.playCount,
-            isSaved: template.isSaved,
             isServerImported: isServerImported ?? template.isServerImported,
             serverSongId: template.serverSongId,
             bgmFilePath: template.bgmFilePath,
