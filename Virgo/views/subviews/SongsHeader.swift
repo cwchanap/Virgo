@@ -121,10 +121,10 @@ struct SongsHeader: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
+                .accessibilityLabel("Clear search text")
                 .accessibilityIdentifier("clearSearchButton")
                 #if os(macOS)
-                .help("Clear search")
+                .help("Clear search text")
                 #endif
             }
         }

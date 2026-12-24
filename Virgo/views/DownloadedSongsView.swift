@@ -10,9 +10,6 @@ import SwiftData
 
 // MARK: - Downloaded Songs View
 struct DownloadedSongsView: View {
-    @Environment(\.theme) private var theme
-    static let emptyStateViewID = "downloaded-empty-state"
-
     static func rowViewID(for song: Song) -> String {
         let stableSongID = PersistentIdentifierPersistenceKey.canonicalKey(
             for: song.persistentModelID,
@@ -85,22 +82,16 @@ struct DownloadedSongsView: View {
 
     private var downloadedList: some View {
         List {
-            if !downloadedSongs.isEmpty {
-                ForEach(downloadedSongs, id: \.id) { song in
-                    SongRow(
-                        song: song,
-                        isDeleting: serverSongService.isDeleting(song),
-                        onOpen: { pickerTarget = PickerTarget(song: song) }
-                    )
-                    .accessibilityIdentifier(Self.rowViewID(for: song))
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                }
-            } else {
-                emptyState
-                    .listRowBackground(Color.clear)
-                    .id(Self.emptyStateViewID)
+            ForEach(downloadedSongs, id: \.id) { song in
+                SongRow(
+                    song: song,
+                    isDeleting: serverSongService.isDeleting(song),
+                    onOpen: { pickerTarget = PickerTarget(song: song) }
+                )
+                .accessibilityIdentifier(Self.rowViewID(for: song))
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             }
         }
         .listStyle(PlainListStyle())
@@ -109,51 +100,22 @@ struct DownloadedSongsView: View {
     }
 
     private var downloadedGrid: some View {
-        Group {
-            if downloadedSongs.isEmpty {
-                emptyState
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .id(Self.emptyStateViewID)
-            } else {
-                ScrollView {
-                    LazyVGrid(columns: SongsGrid.downloadedColumns, spacing: SongsGrid.downloadedGap) {
-                        ForEach(downloadedSongs, id: \.id) { song in
-                            SongCard(
-                                song: song,
-                                previewState: previewState(of: song),
-                                clock: audioPlaybackService.clock,
-                                clipDuration: audioPlaybackService.duration,
-                                isDeleting: serverSongService.isDeleting(song),
-                                onOpen: { pickerTarget = PickerTarget(song: song) },
-                                onPreviewTap: { onPreviewTap(song) }
-                            )
-                        }
-                    }
-                    .padding(.horizontal, SongsGrid.sidePadding)
-                    .padding(.bottom, SongsGrid.downloadedGap)
+        ScrollView {
+            LazyVGrid(columns: SongsGrid.downloadedColumns, spacing: SongsGrid.downloadedGap) {
+                ForEach(downloadedSongs, id: \.id) { song in
+                    SongCard(
+                        song: song,
+                        previewState: previewState(of: song),
+                        clock: audioPlaybackService.clock,
+                        clipDuration: audioPlaybackService.duration,
+                        isDeleting: serverSongService.isDeleting(song),
+                        onOpen: { pickerTarget = PickerTarget(song: song) },
+                        onPreviewTap: { onPreviewTap(song) }
+                    )
                 }
             }
+            .padding(.horizontal, SongsGrid.sidePadding)
+            .padding(.bottom, SongsGrid.downloadedGap)
         }
     }
-
-    @ViewBuilder
-    private var emptyState: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "arrow.down.circle")
-                .font(.system(size: 50))
-                .foregroundColor(theme.secondary)
-
-            Text("No Downloaded Songs")
-                .font(.title2)
-                .foregroundColor(theme.primary)
-
-            Text("Download songs from the Server tab to see them here")
-                .font(.body)
-                .foregroundColor(theme.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
-    }
-
 }

@@ -56,6 +56,45 @@ struct SongsTabView: View {
                 .contains { $0.persistentModelID == previewedSongID }
     }
 
+    /// First run, no matches, or the downloaded songs.
+    @ViewBuilder
+    private func downloadedContent(layoutMode: SongsLayoutMode) -> some View {
+        if DownloadedSongsView.downloadedSongs(from: allSongs).isEmpty {
+            SongsFirstRunView(showsConfetti: layoutMode == .grid) { source = .server }
+        } else if DownloadedSongsView.downloadedSongs(from: songs).isEmpty {
+            noMatches(layoutMode: layoutMode)
+        } else {
+            DownloadedSongsView(
+                songs: songs,
+                serverSongService: serverSongService,
+                audioPlaybackService: audioPlaybackService,
+                layoutMode: layoutMode,
+                onChartSelect: onChartSelect,
+                onPreviewTap: { song in
+                    previewedSongID = song.persistentModelID
+                    audioPlaybackService.togglePlayback(for: song)
+                }
+            )
+        }
+    }
+
+    private func noMatches(layoutMode: SongsLayoutMode) -> some View {
+        ScrollView {
+            ToyboxEmptyStateCard(
+                title: "No songs match “\(searchText)”",
+                message: "Check the spelling, or look on the server.",
+                systemImage: "magnifyingglass",
+                actionLabel: "Clear search",
+                actionStyle: .outline,
+                actionAccessibilityIdentifier: "noMatchesClearSearchButton",
+                onAction: { searchText = "" }
+            )
+            .frame(maxWidth: 620)
+            .padding(.horizontal, layoutMode == .grid ? SongsGrid.sidePadding : 16)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let mode = SongsLayoutMode.forWidth(proxy.size.width)
@@ -75,17 +114,7 @@ struct SongsTabView: View {
 
                 switch source {
                 case .downloaded:
-                    DownloadedSongsView(
-                        songs: songs,
-                        serverSongService: serverSongService,
-                        audioPlaybackService: audioPlaybackService,
-                        layoutMode: mode,
-                        onChartSelect: onChartSelect,
-                        onPreviewTap: { song in
-                            previewedSongID = song.persistentModelID
-                            audioPlaybackService.togglePlayback(for: song)
-                        }
-                    )
+                    downloadedContent(layoutMode: mode)
                 case .server:
                     ServerSongsView(
                         serverSongs: filteredServerSongs,
