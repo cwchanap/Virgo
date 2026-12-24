@@ -87,15 +87,13 @@ struct DownloadedSongsView: View {
         List {
             if !downloadedSongs.isEmpty {
                 ForEach(downloadedSongs, id: \.id) { song in
-                    DownloadedSongRowWithDelete(
+                    SongRow(
                         song: song,
-                        previewState: previewState(of: song),
                         isDeleting: serverSongService.isDeleting(song),
-                        onOpen: { pickerTarget = PickerTarget(song: song) },
-                        onPreviewTap: { onPreviewTap(song) }
+                        onOpen: { pickerTarget = PickerTarget(song: song) }
                     )
                     .accessibilityIdentifier(Self.rowViewID(for: song))
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                 }
@@ -123,6 +121,8 @@ struct DownloadedSongsView: View {
                             SongCard(
                                 song: song,
                                 previewState: previewState(of: song),
+                                clock: audioPlaybackService.clock,
+                                clipDuration: audioPlaybackService.duration,
                                 isDeleting: serverSongService.isDeleting(song),
                                 onOpen: { pickerTarget = PickerTarget(song: song) },
                                 onPreviewTap: { onPreviewTap(song) }
@@ -156,145 +156,4 @@ struct DownloadedSongsView: View {
         .padding(.vertical, 40)
     }
 
-}
-
-// MARK: - Downloaded Song Row
-struct DownloadedSongRowWithDelete: View {
-    let song: Song
-    let previewState: ToyboxPreviewState
-    let isDeleting: Bool
-    let onOpen: () -> Void
-    let onPreviewTap: () -> Void
-
-    private var isPlaying: Bool { previewState == .playing }
-
-    @Environment(\.theme) private var theme
-
-    /// Unique per-song identifier for the row's play/pause button so UI tests
-    /// can follow the same control across its label change.
-    static func rowPlayButtonID(for song: Song) -> String {
-        let stableSongID = PersistentIdentifierPersistenceKey.canonicalKey(
-            for: song.persistentModelID,
-            logPrefix: "DownloadedSongRowPlay"
-        )
-        return "downloadedSongPlayButton-\(stableSongID)"
-    }
-
-    // Cache relationship data to prevent SwiftData concurrency issues
-    @State private var chartCount: Int
-    @State private var measureCount: Int
-    @State private var availableDifficulties: [Difficulty]
-
-    @MainActor
-    init(
-        song: Song,
-        previewState: ToyboxPreviewState,
-        isDeleting: Bool,
-        onOpen: @escaping () -> Void,
-        onPreviewTap: @escaping () -> Void
-    ) {
-        self.song = song
-        self.previewState = previewState
-        self.isDeleting = isDeleting
-        self.onOpen = onOpen
-        self.onPreviewTap = onPreviewTap
-
-        // Seed empty state; the .loadSongRelationships modifier populates
-        // asynchronously to avoid synchronous SwiftData relationship faulting
-        // during view construction.
-        self._chartCount = State(initialValue: 0)
-        self._measureCount = State(initialValue: 1)
-        self._availableDifficulties = State(initialValue: [])
-    }
-
-    var body: some View {
-        mainSongRow
-        .loadSongRelationships(for: song) { data in
-            chartCount = data.chartCount
-            measureCount = data.measureCount
-            availableDifficulties = data.availableDifficulties
-        }
-    }
-    
-    private var mainSongRow: some View {
-        HStack(spacing: 12) {
-            playButton
-            songInfoSection
-            Spacer()
-            actionsSection
-        }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 12)
-        .background(isPlaying ? theme.accent.opacity(0.12) : theme.raised)
-        .cornerRadius(12)
-    }
-    
-    private var playButton: some View {
-        Button(action: onPreviewTap) {
-            Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                .font(.system(size: 40))
-                .foregroundColor(isPlaying ? theme.accent : theme.primary)
-        }
-        .buttonStyle(PlainButtonStyle())
-        .disabled(previewState == .disabled)
-        .accessibilityIdentifier(Self.rowPlayButtonID(for: song))
-    }
-    
-    private var songInfoSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(song.title)
-                .font(.headline)
-                .lineLimit(1)
-                .foregroundColor(theme.primary)
-
-            Text(song.artist)
-                .font(.subheadline)
-                .foregroundColor(theme.secondary)
-                .lineLimit(1)
-
-            songMetadataLabels
-        }
-    }
-    
-    private var songMetadataLabels: some View {
-        HStack(spacing: 12) {
-            let bpmText = song.bpm.truncatingRemainder(dividingBy: 1) == 0 
-                ? String(format: "%.0f", song.bpm) 
-                : String(format: "%.2f", song.bpm)
-            Label("\(bpmText) BPM", systemImage: "metronome")
-            Label(song.duration, systemImage: "clock")
-            Label(song.genre, systemImage: "music.quarternote.3")
-            Label(song.timeSignature.displayName, systemImage: "music.note")
-            Label("\(measureCount) measures", systemImage: "music.note.list")
-        }
-        .font(.caption)
-        .foregroundColor(theme.secondary)
-    }
-
-    private var actionsSection: some View {
-        VStack(spacing: 4) {
-            difficultyBadges
-            openPickerButton
-        }
-    }
-    
-    private var difficultyBadges: some View {
-        HStack(spacing: 2) {
-            ForEach(availableDifficulties, id: \.self) { difficulty in
-                DifficultyPips(difficulty: difficulty, showLabel: false)
-            }
-        }
-    }
-    
-    private var openPickerButton: some View {
-        Button(action: onOpen) {
-            Text("\(chartCount) charts")
-                .font(.caption2)
-                .foregroundColor(theme.secondary)
-        }
-        .buttonStyle(PlainButtonStyle())
-        .disabled(isDeleting)
-        .accessibilityIdentifier("downloadedSongExpandButton")
-        .accessibilityLabel("\(chartCount) charts")
-    }
 }

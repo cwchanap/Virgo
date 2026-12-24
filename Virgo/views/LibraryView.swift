@@ -178,7 +178,7 @@ struct SavedSongRow: View {
 
     // Cache relationship-derived display values to avoid faulting SwiftData
     // relationships (song.availableDifficulties) during view rendering. Matches
-    // the pattern used by SongCard and DownloadedSongRowWithDelete.
+    // the pattern used by SongCard and SongRow.
     @State private var availableDifficulties: [Difficulty] = []
 
     var showsDeleteButton: Bool {

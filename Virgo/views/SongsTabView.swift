@@ -18,6 +18,10 @@ struct SongsTabView: View {
     let onChartSelect: (Chart) -> Void
 
     @State private var source = SongsSource.downloaded
+    /// The song whose preview badge was tapped last. The service names a song
+    /// only once it plays, which is too late for a clip that is still loading.
+    @State private var previewedSongID: PersistentIdentifier?
+    @Environment(\.isDestinationActive) private var isDestinationActive
 
     // Computed property for filtered songs
     var songs: [Song] {
@@ -41,6 +45,15 @@ struct SongsTabView: View {
                     song.artist.localizedCaseInsensitiveContains(searchText)
             }
         }
+    }
+
+    /// True once the last tapped preview badge has left the screen. A clip must
+    /// not start or keep playing without it.
+    private func previewBadgeIsGone(layoutMode: SongsLayoutMode) -> Bool {
+        guard let previewedSongID else { return false }
+        return layoutMode == .rows || source == .server || !isDestinationActive
+            || !DownloadedSongsView.downloadedSongs(from: songs)
+                .contains { $0.persistentModelID == previewedSongID }
     }
 
     var body: some View {
@@ -68,7 +81,10 @@ struct SongsTabView: View {
                         audioPlaybackService: audioPlaybackService,
                         layoutMode: mode,
                         onChartSelect: onChartSelect,
-                        onPreviewTap: { audioPlaybackService.togglePlayback(for: $0) }
+                        onPreviewTap: { song in
+                            previewedSongID = song.persistentModelID
+                            audioPlaybackService.togglePlayback(for: song)
+                        }
                     )
                 case .server:
                     ServerSongsView(
@@ -77,6 +93,11 @@ struct SongsTabView: View {
                         layoutMode: mode
                     )
                 }
+            }
+            .onChange(of: previewBadgeIsGone(layoutMode: mode)) { _, isGone in
+                guard isGone else { return }
+                audioPlaybackService.stop()
+                previewedSongID = nil
             }
         }
         .toyboxSurface()
