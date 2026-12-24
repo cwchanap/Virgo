@@ -50,6 +50,7 @@ struct SongsHeader: View {
                     sourceSwitch
                         .layoutPriority(1)
                     Spacer(minLength: 0)
+                        .layoutPriority(-1)
                     searchPill(prompt: "Search songs")
                         .frame(maxWidth: 320)
                 }

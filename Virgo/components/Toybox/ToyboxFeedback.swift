@@ -268,7 +268,8 @@ struct ToyboxEmptyStateCard: View {
     }
 }
 
-private extension View {
+extension View {
+    /// Sets the identifier only when there is one: an empty one would override the caller's.
     @ViewBuilder
     func toyboxAccessibilityIdentifier(_ identifier: String?) -> some View {
         if let identifier {

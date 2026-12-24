@@ -73,7 +73,7 @@ final class ServerSongsUITests: XCTestCase {
         // Wait for loading to complete and verify empty state (assuming no server connection)
         // Wait for either empty state or songs to appear after network request
         let emptyStateAppeared = waitForStaticText(containing: "No Server Songs", in: app, timeout: 8)
-        let songsAppeared = app.buttons["Download"].firstMatch.waitForExistence(timeout: 8)
+        let songsAppeared = firstServerSong(in: app).waitForExistence(timeout: 8)
         
         XCTAssertTrue(
             emptyStateAppeared || songsAppeared,

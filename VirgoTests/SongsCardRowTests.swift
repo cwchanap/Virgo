@@ -123,7 +123,10 @@ struct SongsCardRowTests {
                 #expect(window.attachedSheet == nil)
                 // The first row sits at the top; window points count up from the bottom.
                 dispatchClick(at: NSPoint(x: 60, y: viewport.height - 40), in: window)
-                RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+                let deadline = Date().addingTimeInterval(3)
+                while window.attachedSheet == nil, Date() < deadline {
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                }
                 #expect(window.attachedSheet != nil, "the row did not bring up the picker")
                 if let sheet = window.attachedSheet { window.endSheet(sheet) }
             }

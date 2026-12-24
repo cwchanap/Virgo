@@ -816,15 +816,23 @@ extension XCTestCase {
             && waitForServerContent(in: app, timeout: timeout)
     }
 
-    /// A server card, or the loading, error or empty placeholder.
+    /// A server card or narrow row, downloaded or not.
+    func firstServerSong(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
+            "serverSongCard-",
+            "serverSongRow-"
+        )).firstMatch
+    }
+
+    /// A server song, or the loading, error or empty placeholder.
     func waitForServerContent(in app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
         // One query for all of them: checking them one at a time costs 0.5s each
         // and runs out of time before reaching the last placeholder.
         let predicate = NSPredicate(
-            format: "identifier BEGINSWITH %@ OR label == %@ OR identifier IN %@",
+            format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@ OR identifier IN %@",
             "serverSongCard-",
-            // Narrow rows have no identifier of their own.
-            "Download",
+            "serverSongRow-",
             ["serverSongsLoadingState", "serverSongsRefreshErrorState", "serverSongsEmptyState"]
         )
         return app.descendants(matching: .any).matching(predicate).firstMatch.waitForExistence(timeout: timeout)

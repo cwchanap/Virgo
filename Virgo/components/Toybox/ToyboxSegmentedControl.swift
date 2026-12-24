@@ -122,7 +122,7 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(option.accessibilityLabel ?? option.label)
-        .accessibilityIdentifier(option.accessibilityIdentifier ?? "")
+        .toyboxAccessibilityIdentifier(option.accessibilityIdentifier)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

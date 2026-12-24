@@ -143,7 +143,9 @@ final class SongsTabUITests: XCTestCase {
         app.swipeUp(velocity: .fast)
 
         let lastCardBottom = cards.allElementsBoundByIndex.map(\.frame.maxY).max() ?? .infinity
-        XCTAssertLessThanOrEqual(lastCardBottom, app.buttons["dock.songs"].frame.minY)
+        let dockCard = app.descendants(matching: .any)["dockCard"]
+        XCTAssertTrue(dockCard.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(lastCardBottom, dockCard.frame.minY)
     }
     #endif
 
