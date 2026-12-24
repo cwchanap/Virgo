@@ -180,6 +180,7 @@ struct ReaderTests {
         let lengths = try PianoScoreDocument(data: mscx(parts), fileName: "a.mscx")
             .playable.bars.map(\.length)
         // The bar lengths of the violin's part played alone.
+        #expect(lengths.count == 3)
         #expect(zip(lengths, [2.11, 3.54, 4]).allSatisfy { abs($0 - $1) < 0.01 })
     }
 
