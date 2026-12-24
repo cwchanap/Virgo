@@ -48,9 +48,10 @@ Non-goals:
 
 - The selected source becomes a small enum (`downloaded`, `server`) in place of the integer tag.
 - Songs-only pieces stay with the screen. No new shared component is needed.
-- Shared Toybox pieces get four small changes:
+- Shared Toybox pieces get five small changes:
   - `ToyboxSegmentOption` takes an optional accessibility identifier.
   - `ToyboxPreviewAction` takes an optional accessibility identifier, set on the preview button itself. Set from outside, it would land on the wrapper around the button.
+  - `ToyboxDrumRing` with a preview can take ready-made BPM text, as the plain ring already can.
   - `ToyboxDifficultyPads` takes a 30pt compact size for the narrow row.
   - `ToyboxConfetti` keeps the centres of all six shapes in the outer eighth of the width on each side, so centred content stays clear. Today two of them sit in the middle.
 
@@ -77,12 +78,13 @@ In all three:
 |---|---|
 | Card | `ToyboxCard(tint:)`, 16pt padding, 26pt radius, 6pt shadow |
 | Tint | `ToyboxSongTint.candy(for: song.serverSongId)`, the rule gameplay already uses |
-| Ring | regular `ToyboxDrumRing` with its preview badge |
+| Ring | regular `ToyboxDrumRing` with its preview badge, BPM text from `PracticeSettingsService.roundedBPMText` |
 | Text | title 21 extra bold, artist 15, duration 13, one line each |
 | Pads | non-interactive summary, only the charts the song has |
 | Play | 52pt round ink button |
 
 - The card has three separate controls: preview, title and Play. Title and Play both open the picker. The card is an accessibility container, so its identifier does not leak onto its children.
+- The BPM text is the one gameplay uses, on the card and the row. A song's BPM can be fractional or very large, so converting it to `Int` would show a different number than gameplay, or crash.
 - Chart data keeps loading through `loadSongRelationships`. No relationship is read while rendering.
 - While a song is being deleted from Library, its card or row is disabled.
 
@@ -102,12 +104,14 @@ The narrow board has **no preview control**, and this follows it. Preview at nar
 - **Playback time moves to its own small observable object.** The service publishes `currentTime` ten times a second, and `ContentView` observes the service, so the whole tab shell redraws on every tick. Only the elapsed label will observe the new object. This follows the repository rule on frequently changing published values.
 - **Songs without a preview file** show the muted, disabled badge. Today their button only flips an icon and plays nothing. That leaves `PlaybackService` with no caller, so it is deleted with its tests. It was the only code that set `Song.isPlaying`, and no screen reads that, so the property and its `DrumTrack` forward go too. This is one step past the roadmap's "no data model changes apart from `isSaved`", as asked for in the PR 77 review.
 
-**A preview never plays without its badge.** `SongsTabView` stops it, through one pure rule, when any of these becomes true:
+**A preview never starts or keeps playing without its badge.** `SongsTabView` applies one pure rule from the moment the badge is tapped, so it also covers a clip that is still loading. It calls the service's `stop()`, which already cancels a pending load, when any of these becomes true:
 
 - the layout is the list
 - the Server source is selected
 - Songs is no longer the active destination (the shell already provides `isDestinationActive`)
-- the search filter hides the playing song
+- the search results no longer contain the song whose preview was tapped last
+
+For the last one the screen remembers the tapped song itself. The service only names a song once it plays, which is too late for a clip that is loading.
 
 Opening gameplay already stops it in `ContentView`, and that stays.
 
