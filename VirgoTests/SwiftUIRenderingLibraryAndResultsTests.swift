@@ -567,6 +567,7 @@ struct SongsTabViewFilteringAndRenderTests {
 
     // MARK: - Render tests
 
+    #if os(macOS)
     @Test("SongsTabView opens on Downloaded, with that segment selected")
     func testSongsTabViewRendersDownloadedTab() async throws {
         try await TestSetup.withTestSetup {
@@ -581,15 +582,14 @@ struct SongsTabViewFilteringAndRenderTests {
             )
             let serverSong = SwiftUICoverageFixtures.makeServerSong(title: "Remote Track")
 
-            #if os(macOS)
             let view = makeSUT(allSongs: [song1, song2], serverSongs: [serverSong])
             try expectSelectedSegment("Downloaded 2", in: view)
             let labels = songsScreenLabels(view)
             #expect(labels.contains { $0.contains("Downloaded Hit") }, "got \(labels)")
             #expect(!labels.contains { $0.contains("Remote Track") }, "got \(labels)")
-            #endif
         }
     }
+    #endif
 
     @Test("SongsTabView search filters the songs and leaves the count alone")
     func testSongsTabViewRendersWithSearchFilter() async throws {

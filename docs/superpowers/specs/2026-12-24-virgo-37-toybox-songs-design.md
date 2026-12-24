@@ -113,6 +113,8 @@ The narrow board has **no preview control**, and this follows it. Preview at nar
 
 For the last one the screen remembers the tapped song itself. The service only names a song once it plays, which is too late for a clip that is loading.
 
+Scrolling the card out of view does not stop it: the badge is still in the list, one scroll away.
+
 Opening gameplay already stops it in `ContentView`, and that stays.
 
 ### Empty states
