@@ -58,6 +58,28 @@ struct SongsHeaderTests {
         }
     }
 
+    @Test("the refresh button refreshes once per press")
+    func refreshButtonRefreshes() async throws {
+        try await TestSetup.withTestSetup {
+            var refreshes = 0
+            let viewport = CGSize(width: 1210, height: 120)
+            let header = SongsHeader(
+                layout: .oneLine,
+                source: .constant(.server),
+                searchText: .constant(""),
+                downloadedCount: 12,
+                serverCount: 120,
+                isRefreshing: false,
+                onRefresh: { refreshes += 1 }
+            )
+            let session = HostedAccessibilitySession(of: header, viewport: viewport)
+            defer { session.close() }
+
+            #expect(session.press(targetLabel: "Refresh server songs").accepted)
+            #expect(refreshes == 1)
+        }
+    }
+
     /// The pill is 52pt tall and its text line about 20pt: all of it must take the click.
     @Test("a click on the search pill outside its text focuses the field")
     func wholeSearchPillFocuses() async throws {
