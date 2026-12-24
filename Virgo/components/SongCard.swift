@@ -2,8 +2,8 @@
 //  SongCard.swift
 //  Virgo
 //
-//  Downloaded-song card for the wide-width grid layout. Tapping the info area
-//  opens the difficulty picker; the footer button plays the preview.
+//  Downloaded-song card for the wide-width grid. Preview, title and Play are
+//  separate controls; title and Play both open the difficulty picker.
 //
 
 import SwiftUI
@@ -12,118 +12,150 @@ import SwiftData
 struct SongCard: View {
     let song: Song
     let previewState: ToyboxPreviewState
+    let clock: PlaybackClock
+    /// Length of the clip being previewed, not of the song.
+    let clipDuration: TimeInterval
     let isDeleting: Bool
     let onOpen: () -> Void
     let onPreviewTap: () -> Void
 
-    private var isPlaying: Bool { previewState == .playing }
+    @Environment(\.colorScheme) private var colorScheme
 
-    @Environment(\.theme) private var theme
-
-    @State private var chartCount: Int = 0
     @State private var availableDifficulties: [Difficulty] = []
 
     static func cardViewID(for song: Song) -> String {
+        viewID("downloadedSongCard", for: song)
+    }
+
+    static func cardOpenButtonID(for song: Song) -> String {
+        viewID("downloadedSongCardOpenButton", for: song)
+    }
+
+    static func cardPreviewButtonID(for song: Song) -> String {
+        viewID("downloadedSongPreviewButton", for: song)
+    }
+
+    static func cardPlayButtonID(for song: Song) -> String {
+        viewID("downloadedSongPlayButton", for: song)
+    }
+
+    /// Unique per-song identifier, so UI tests can follow one song's control.
+    private static func viewID(_ prefix: String, for song: Song) -> String {
         let stableSongID = PersistentIdentifierPersistenceKey.canonicalKey(
             for: song.persistentModelID,
             logPrefix: "SongCard"
         )
-        return "downloadedSongCard-\(stableSongID)"
+        return "\(prefix)-\(stableSongID)"
     }
 
-    /// Unique per-song identifier for the card's open button so UI tests can
-    /// target a specific card without every card sharing the same id.
-    static func cardOpenButtonID(for song: Song) -> String {
-        let stableSongID = PersistentIdentifierPersistenceKey.canonicalKey(
-            for: song.persistentModelID,
-            logPrefix: "SongCardOpen"
-        )
-        return "downloadedSongCardOpenButton-\(stableSongID)"
-    }
-
-    /// Unique per-song identifier for the card's play/pause button so UI tests
-    /// can follow the same control across its label change.
-    static func cardPlayButtonID(for song: Song) -> String {
-        let stableSongID = PersistentIdentifierPersistenceKey.canonicalKey(
-            for: song.persistentModelID,
-            logPrefix: "SongCardPlay"
-        )
-        return "downloadedSongPlayButton-\(stableSongID)"
+    private var previewLabel: String {
+        switch previewState {
+        case .idle: "Preview \(song.title)"
+        case .playing: "Pause preview of \(song.title)"
+        case .disabled: "No preview for \(song.title)"
+        }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            infoButton
-            RuleDivider()
-            footer
+        let theme = ToyboxTheme.resolve(colorScheme)
+        let tint = ToyboxSongTint.candy(for: song.serverSongId)
+        ToyboxCard(padding: 16, tint: tint) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    ToyboxDrumRing(
+                        bpmText: PracticeSettingsService.roundedBPMText(song.bpm),
+                        tint: tint,
+                        preview: ToyboxPreviewAction(
+                            state: previewState,
+                            accessibilityLabel: previewLabel,
+                            accessibilityIdentifier: Self.cardPreviewButtonID(for: song),
+                            action: onPreviewTap
+                        )
+                    )
+                    VStack(alignment: .leading, spacing: 2) {
+                        titleButton(theme: theme)
+                        durationLine(theme: theme)
+                    }
+                }
+                HStack(spacing: 8) {
+                    ToyboxDifficultyPads(available: Set(availableDifficulties))
+                    Spacer(minLength: 0)
+                    ToyboxRoundIconButton(
+                        systemImage: "play.fill",
+                        accessibilityLabel: "Play \(song.title)",
+                        diameter: 52,
+                        prominent: true,
+                        action: onOpen
+                    )
+                    .accessibilityIdentifier(Self.cardPlayButtonID(for: song))
+                }
+            }
         }
-        .padding(Spacing.md)
-        .background(isPlaying ? theme.accent.opacity(0.12) : theme.raised)
-        .cornerRadius(Radius.md)
-        .overlay(
-            RoundedRectangle(cornerRadius: Radius.md)
-                .stroke(theme.rule, lineWidth: RuleWeight.hairline)
-        )
+        .disabled(isDeleting)
         .loadSongRelationships(for: song) { data in
-            chartCount = data.chartCount
             availableDifficulties = data.availableDifficulties
         }
+        // A container, so the card's identifier does not leak onto its controls.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(Self.cardViewID(for: song))
     }
 
-    private var infoButton: some View {
+    private func titleButton(theme: ToyboxTheme) -> some View {
         Button(action: onOpen) {
-            VStack(alignment: .leading, spacing: Spacing.xs) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(song.title)
-                    .font(AppType.headline)
-                    .foregroundColor(theme.primary)
-                    .lineLimit(1)
+                    .font(ToyboxType.cardTitle)
+                    .foregroundStyle(theme.ink)
                 Text(song.artist)
-                    .font(.subheadline)
-                    .foregroundColor(theme.secondary)
-                    .lineLimit(1)
-                HStack(spacing: Spacing.sm) {
-                    TempoMark(bpm: song.bpm)
-                    Text(song.genre)
-                        .font(.plexMono(11))
-                        .foregroundColor(theme.secondary)
-                        .lineLimit(1)
-                }
-                difficultyPipsRow
+                    .font(ToyboxType.rubik(15, weight: .medium))
+                    .foregroundStyle(theme.mutedText)
             }
+            .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PlainButtonStyle())
-        .disabled(isDeleting)
+        .buttonStyle(.plain)
         .accessibilityIdentifier(Self.cardOpenButtonID(for: song))
     }
 
-    private var difficultyPipsRow: some View {
-        HStack(spacing: Spacing.sm) {
-            ForEach(availableDifficulties, id: \.self) { difficulty in
-                DifficultyPips(difficulty: difficulty, showLabel: false)
-            }
+    @ViewBuilder
+    private func durationLine(theme: ToyboxTheme) -> some View {
+        if previewState == .playing {
+            PreviewElapsedLabel(clock: clock, clipDuration: clipDuration)
+        } else {
+            Text(song.duration)
+                .font(ToyboxType.rubik(13, weight: .medium))
+                .foregroundStyle(theme.mutedText)
+                .lineLimit(1)
         }
     }
+}
 
-    private var footer: some View {
-        HStack(spacing: Spacing.md) {
-            Button(action: onPreviewTap) {
-                Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 28))
-                    .foregroundColor(isPlaying ? theme.accent : theme.primary)
-            }
-            .buttonStyle(PlainButtonStyle())
-            .disabled(isDeleting || previewState == .disabled)
-            .accessibilityLabel(isPlaying ? "Pause" : "Play")
-            .accessibilityIdentifier(Self.cardPlayButtonID(for: song))
+/// The only view that follows the playback clock, so a tick redraws this line alone.
+private struct PreviewElapsedLabel: View {
+    @ObservedObject var clock: PlaybackClock
+    let clipDuration: TimeInterval
 
-            Text("\(chartCount) charts")
-                .font(.caption2)
-                .foregroundColor(theme.secondary)
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-            Spacer()
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "waveform")
+                .symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
+                .accessibilityHidden(true)
+            Text("\(Self.time(clock.currentTime)) / \(Self.time(clipDuration))")
+                .monospacedDigit()
+                .lineLimit(1)
         }
+        .font(ToyboxType.rubik(13, weight: .extraBold))
+        .foregroundStyle(ToyboxTheme.resolve(colorScheme).ink)
+    }
+
+    private static func time(_ seconds: TimeInterval) -> String {
+        Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond(
+            padMinuteToLength: 1,
+            roundFractionalSeconds: .down
+        )))
     }
 }

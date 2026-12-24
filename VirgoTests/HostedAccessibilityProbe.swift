@@ -20,6 +20,8 @@ import ApplicationServices
 /// *what* the tree exposed instead of a bare `[]`.
 struct HostedAccessibilityDump {
     let labels: [String]
+    /// Accessibility values; a plain SwiftUI `Text` carries its string here.
+    let values: [String]
     let nodeKinds: [String]
 }
 
@@ -316,6 +318,7 @@ func setEnhancedUserInterface() -> () -> Void {
 /// advances by index (not `popLast`), so parents dump before their children.
 func walkAccessibilityTree(roots: [Any]) -> HostedAccessibilityDump {
     var labels: [String] = []
+    var values: [String] = []
     var nodeKinds: [String] = []
     var queue = roots
     var visited = Set<ObjectIdentifier>()
@@ -330,6 +333,9 @@ func walkAccessibilityTree(roots: [Any]) -> HostedAccessibilityDump {
         if let label, !label.isEmpty {
             labels.append(label)
         }
+        if let value = performAXValueString(object), !value.isEmpty {
+            values.append(value)
+        }
         var children = performAXList(object, NSSelectorFromString("accessibilityChildren")) ?? []
         children += performAXList(
             object, NSSelectorFromString("accessibilityChildrenInNavigationOrder")
@@ -340,7 +346,7 @@ func walkAccessibilityTree(roots: [Any]) -> HostedAccessibilityDump {
         nodeKinds.append("\(type(of: object))\(label.map { ":\($0)" } ?? "")")
         queue.append(contentsOf: children)
     }
-    return HostedAccessibilityDump(labels: labels, nodeKinds: nodeKinds)
+    return HostedAccessibilityDump(labels: labels, values: values, nodeKinds: nodeKinds)
 }
 
 /// Presses `object` through the informal `accessibilityPerformPress` member

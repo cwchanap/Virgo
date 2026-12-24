@@ -5,13 +5,15 @@
 //  The Songs screen's preview rules: what each badge shows and what redraws.
 //
 
+import AVFoundation
 import Combine
 import Foundation
 import SwiftData
+import SwiftUI
 import Testing
 @testable import Virgo
 
-@Suite("Songs preview", .serialized)
+@Suite("Songs preview", .serialized, .timeLimit(.minutes(1)))
 @MainActor
 struct SongsPreviewTests {
     @Test("a playback-time change notifies the clock, not the service's observers")
@@ -49,4 +51,147 @@ struct SongsPreviewTests {
             #expect(DownloadedSongsView.previewState(for: local, playing: local.persistentModelID) == .disabled)
         }
     }
+
+    #if os(macOS)
+    @Test(
+        "a playing or loading preview stops when its badge leaves the screen",
+        arguments: PreviewStopReason.allCases, [false, true]
+    )
+    func previewStopsWithItsBadge(reason: PreviewStopReason, loaded: Bool) async throws {
+        try await TestSetup.withTestSetup {
+            let screen = try PreviewScreen()
+            defer { screen.close() }
+            try await screen.tapPreview()
+            if loaded {
+                await screen.loadClip()
+                #expect(screen.service.isPlaying)
+            }
+
+            screen.trigger(reason)
+            if !loaded {
+                await screen.loadClip()
+            }
+
+            #expect(!screen.service.isPlaying)
+            #expect(screen.service.currentlyPlaying == nil)
+            // A clip stopped while loading must never start at all.
+            #expect(screen.starts == (loaded ? 1 : 0))
+        }
+    }
+
+    @Test("a search that still matches the song lets its clip start")
+    func matchingSearchLetsTheClipStart() async throws {
+        try await TestSetup.withTestSetup {
+            let screen = try PreviewScreen()
+            defer { screen.close() }
+            try await screen.tapPreview()
+
+            screen.search("clip")
+            await screen.loadClip()
+
+            #expect(screen.service.isPlaying)
+            #expect(screen.starts == 1)
+        }
+    }
+    #endif
 }
+
+#if os(macOS)
+enum PreviewStopReason: CaseIterable {
+    case listLayout, serverSource, inactiveDestination, searchedAway
+}
+
+@MainActor
+private final class PreviewScreenModel: ObservableObject {
+    @Published var searchText = ""
+    @Published var isActive = true
+    let serverSongService = ServerSongService()
+}
+
+private struct PreviewScreenHost: View {
+    @ObservedObject var model: PreviewScreenModel
+    let song: Song
+    let service: AudioPlaybackService
+
+    var body: some View {
+        SongsTabView(
+            allSongs: [song],
+            serverSongs: [],
+            serverSongService: model.serverSongService,
+            searchText: $model.searchText,
+            audioPlaybackService: service,
+            onChartSelect: { _ in }
+        )
+        .environment(\.isDestinationActive, model.isActive)
+    }
+}
+
+/// A mounted Songs screen with one song whose clip the test releases by hand.
+@MainActor
+private final class PreviewScreen {
+    private(set) var starts = 0
+    private(set) var service: AudioPlaybackService!
+    private let loader = ControlledPlayerLoader()
+    private let model = PreviewScreenModel()
+    private let clipPath: String
+    private var session: HostedAccessibilitySession!
+
+    init() throws {
+        clipPath = try AudioPlaybackServiceTests().makeTemporaryWAVPath(durationSeconds: 1.0)
+        let song = SwiftUICoverageFixtures.makeSong(title: "Clip Song", previewFilePath: clipPath)
+        TestContainer.shared.context.insert(song)
+        service = AudioPlaybackService(
+            loadPlayer: { [loader] in try await loader.load($0) },
+            startPlayback: { [weak self] _ in
+                self?.starts += 1
+                return true
+            }
+        )
+        session = HostedAccessibilitySession(
+            of: PreviewScreenHost(model: model, song: song, service: service),
+            viewport: CGSize(width: 1000, height: 700)
+        )
+    }
+
+    func tapPreview() async throws {
+        let press = session.press(targetLabel: "Preview Clip Song")
+        try #require(press.found && press.accepted, "no preview badge to press: \(session.labels().labels)")
+        await loader.waitForRequest(path: clipPath)
+    }
+
+    func loadClip() async {
+        do {
+            let player = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: clipPath))
+            await loader.succeed(path: clipPath, player: player)
+        } catch {
+            Issue.record("could not read the test clip: \(error)")
+        }
+    }
+
+    func search(_ text: String) {
+        model.searchText = text
+        settle()
+    }
+
+    func trigger(_ reason: PreviewStopReason) {
+        switch reason {
+        case .listLayout: session.resize(to: CGSize(width: 600, height: 700))
+        case .serverSource: #expect(session.press(targetLabel: "Server 0").accepted)
+        case .inactiveDestination: model.isActive = false
+        case .searchedAway: model.searchText = "polka"
+        }
+        settle()
+    }
+
+    /// Pumps the run loop until the screen has re-rendered.
+    private func settle() {
+        _ = session.labels()
+    }
+
+    func close() {
+        service.stop()
+        session.close()
+        try? FileManager.default.removeItem(atPath: clipPath)
+    }
+}
+#endif
