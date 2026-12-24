@@ -41,32 +41,13 @@ struct NavigationTests {
         let selectedTab = 0
         let currentlyPlaying: PersistentIdentifier? = nil
         let searchText = ""
-        let expandedSongId: PersistentIdentifier? = nil
         let navigation = GameplayNavigationState()
 
         #expect(selectedTab == 0)
         #expect(currentlyPlaying == nil)
         #expect(searchText.isEmpty)
-        #expect(expandedSongId == nil)
         #expect(navigation.selectedChart == nil)
         #expect(!navigation.isShowingGameplay)
-    }
-
-    @Test func testSongExpansionToggle() async throws {
-        let song = Song(title: "Test Song", artist: "Test Artist", bpm: 120, duration: "3:00", genre: "Rock")
-        var expandedSongId: PersistentIdentifier?
-
-        let handleSongTap = {
-            expandedSongId = expandedSongId == song.persistentModelID ? nil : song.persistentModelID
-        }
-
-        // Test expanding
-        handleSongTap()
-        #expect(expandedSongId == song.persistentModelID)
-
-        // Test collapsing
-        handleSongTap()
-        #expect(expandedSongId == nil)
     }
 
     @Test func testPlaybackToggle() async throws {

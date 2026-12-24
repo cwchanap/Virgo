@@ -17,7 +17,6 @@ struct ContentView: View {
     @StateObject private var playbackService = PlaybackService()
     @StateObject private var audioPlaybackService = AudioPlaybackService()
     @State private var searchText = ""
-    @State private var expandedSongId: PersistentIdentifier?
     @State private var gameplayNavigation = GameplayNavigationState()
     @State private var isPreparingStartupData =
         ContentStartupPolicy.shouldPrepareBeforeFirstRender(arguments: ProcessInfo.processInfo.arguments)
@@ -142,7 +141,7 @@ struct ContentView: View {
     // The retained Toybox shell (HPA-1014): ToyboxAppShell owns selection,
     // the monotonic visited set and the floating dock; this switch only
     // supplies each destination's real content with its spec stack
-    // ownership. Songs bindings, preview policy, save and chart callbacks
+    // ownership. Songs bindings, preview policy and chart callbacks
     // are unchanged from the old TabView wiring.
     private var tabShell: some View {
         ToyboxAppShell { destination in
@@ -155,7 +154,6 @@ struct ContentView: View {
                         serverSongService: serverSongService,
                         searchText: $searchText,
                         currentlyPlaying: $playbackService.currentlyPlaying,
-                        expandedSongId: $expandedSongId,
                         audioPlaybackService: audioPlaybackService,
                         onChartSelect: openGameplay,
                         onPlayTap: { song in
@@ -164,8 +162,7 @@ struct ContentView: View {
                             } else {
                                 playbackService.togglePlayback(for: song)
                             }
-                        },
-                        onSaveTap: toggleSave
+                        }
                     )
                 }
             case .metronome:
@@ -183,11 +180,6 @@ struct ContentView: View {
                 }
             }
         }
-    }
-
-    private func toggleSave(for song: Song) {
-        song.isSaved.toggle()
-        Logger.database("Song \(song.title) \(song.isSaved ? "saved" : "unsaved")")
     }
 
     private func dismissGameplay() {

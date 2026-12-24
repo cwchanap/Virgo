@@ -3,7 +3,7 @@
 //  Virgo
 //
 //  Downloaded-song card for the wide-width grid layout. Tapping the info area
-//  opens the difficulty picker; footer buttons handle play/save/delete inline.
+//  opens the difficulty picker; the footer button plays the preview.
 //
 
 import SwiftUI
@@ -15,8 +15,6 @@ struct SongCard: View {
     let isDeleting: Bool
     let onOpen: () -> Void
     let onPlayTap: () -> Void
-    let onSaveTap: () -> Void
-    let onDelete: () -> Void
 
     @Environment(\.theme) private var theme
 
@@ -49,27 +47,6 @@ struct SongCard: View {
             logPrefix: "SongCardPlay"
         )
         return "downloadedSongPlayButton-\(stableSongID)"
-    }
-
-    /// Unique per-song identifier for the card's bookmark button so UI tests
-    /// can target a specific card's bookmark without sharing one id across all
-    /// cards. Prefixes the shared `downloadedSongBookmarkButton` stem so
-    /// prefix-based predicates still match.
-    static func cardBookmarkButtonID(for song: Song) -> String {
-        let stableSongID = PersistentIdentifierPersistenceKey.canonicalKey(
-            for: song.persistentModelID,
-            logPrefix: "SongCardBookmark"
-        )
-        return "downloadedSongBookmarkButton-\(stableSongID)"
-    }
-
-    /// Unique per-song identifier for the card's delete button.
-    static func cardDeleteButtonID(for song: Song) -> String {
-        let stableSongID = PersistentIdentifierPersistenceKey.canonicalKey(
-            for: song.persistentModelID,
-            logPrefix: "SongCardDelete"
-        )
-        return "downloadedSongDeleteButton-\(stableSongID)"
     }
 
     var body: some View {
@@ -140,40 +117,11 @@ struct SongCard: View {
             .accessibilityLabel(isPlaying ? "Pause" : "Play")
             .accessibilityIdentifier(Self.cardPlayButtonID(for: song))
 
-            Button(action: onSaveTap) {
-                Image(systemName: song.isSaved ? "bookmark.fill" : "bookmark")
-                    .font(.system(size: 18))
-                    .foregroundColor(song.isSaved ? theme.accent : theme.secondary)
-            }
-            .buttonStyle(PlainButtonStyle())
-            .disabled(isDeleting)
-            .accessibilityLabel(song.isSaved ? "Remove bookmark" : "Save song")
-            .accessibilityIdentifier(Self.cardBookmarkButtonID(for: song))
-            .accessibilityValue(song.isSaved ? "Saved" : "Not saved")
-
             Text("\(chartCount) charts")
                 .font(.caption2)
                 .foregroundColor(theme.secondary)
 
             Spacer()
-
-            deleteControl
-        }
-    }
-
-    @ViewBuilder
-    private var deleteControl: some View {
-        if isDeleting {
-            HStack(spacing: Spacing.sm) {
-                ProgressView().scaleEffect(0.8)
-                Text("Deleting...")
-                    .font(.caption)
-                    .foregroundColor(theme.secondary)
-            }
-        } else {
-            Button("Delete", action: onDelete)
-                .buttonStyle(DestructiveCompactButtonStyle())
-                .accessibilityIdentifier(Self.cardDeleteButtonID(for: song))
         }
     }
 }

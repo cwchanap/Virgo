@@ -297,11 +297,9 @@ struct SwiftUIRenderingLibraryAndResultsTests {
                 serverSongService: ServerSongService(),
                 searchText: .constant("Downloaded"),
                 currentlyPlaying: .constant(nil),
-                expandedSongId: .constant(nil),
                 audioPlaybackService: audioPlaybackService,
                 onChartSelect: { _ in },
-                onPlayTap: { _ in },
-                onSaveTap: { _ in }
+                onPlayTap: { _ in }
             )
 
             SwiftUITestUtilities.assertViewWithEnvironment(
@@ -367,8 +365,7 @@ struct SwiftUIRenderingLibraryAndResultsTests {
             bpm: 128.0,
             duration: "2:15",
             genre: "DTX Import",
-            charts: [chart],
-            isSaved: true
+            charts: [chart]
         )
 
         chart.song = song
@@ -460,11 +457,9 @@ struct SongsTabViewFilteringAndRenderTests {
             serverSongService: ServerSongService(),
             searchText: binding,
             currentlyPlaying: .constant(nil),
-            expandedSongId: .constant(nil),
             audioPlaybackService: AudioPlaybackService(startPlayback: { _ in false }),
             onChartSelect: onChartSelect,
-            onPlayTap: { _ in },
-            onSaveTap: { _ in }
+            onPlayTap: { _ in }
         )
     }
 

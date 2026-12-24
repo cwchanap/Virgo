@@ -24,11 +24,9 @@ struct DownloadedSongsView: View {
     let songs: [Song]
     @ObservedObject var serverSongService: ServerSongService
     @Binding var currentlyPlaying: PersistentIdentifier?
-    @Binding var expandedSongId: PersistentIdentifier?
     @ObservedObject var audioPlaybackService: AudioPlaybackService
     let onChartSelect: (Chart) -> Void
     let onPlayTap: (Song) -> Void
-    let onSaveTap: (Song) -> Void
 
     // Sheet target for the grid's difficulty picker. Identifiable wrapper keeps
     // `.sheet(item:)` independent of Song's own Identifiable conformance.
@@ -37,10 +35,6 @@ struct DownloadedSongsView: View {
         var id: PersistentIdentifier { song.persistentModelID }
     }
     @State private var pickerTarget: PickerTarget?
-
-    // Surfaced to the user when a delete fails (the row is kept visible either
-    // way, but a silent failure is bad UX). `nil` hides the alert.
-    @State private var deleteErrorMessage: String?
 
     // Filter to show only downloaded songs (server-imported)
     var downloadedSongs: [Song] {
@@ -75,15 +69,6 @@ struct DownloadedSongsView: View {
                 onDismiss: { pickerTarget = nil }
             )
         }
-        .alert(
-            "Delete Failed",
-            isPresented: Binding(
-                get: { deleteErrorMessage != nil },
-                set: { if !$0 { deleteErrorMessage = nil } }
-            ),
-            actions: { Button("OK") { deleteErrorMessage = nil } },
-            message: { Text(deleteErrorMessage ?? "") }
-        )
     }
 
     @ViewBuilder
@@ -101,13 +86,9 @@ struct DownloadedSongsView: View {
                     DownloadedSongRowWithDelete(
                         song: song,
                         isPlaying: isPlaying(song),
-                        isExpanded: expandedSongId == song.persistentModelID,
                         isDeleting: serverSongService.isDeleting(song),
-                        expandedSongId: $expandedSongId,
-                        onChartSelect: onChartSelect,
-                        onPlayTap: { onPlayTap(song) },
-                        onSaveTap: { onSaveTap(song) },
-                        onDelete: { deleteSong(song) }
+                        onOpen: { pickerTarget = PickerTarget(song: song) },
+                        onPlayTap: { onPlayTap(song) }
                     )
                     .accessibilityIdentifier(Self.rowViewID(for: song))
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -140,9 +121,7 @@ struct DownloadedSongsView: View {
                                 isPlaying: isPlaying(song),
                                 isDeleting: serverSongService.isDeleting(song),
                                 onOpen: { pickerTarget = PickerTarget(song: song) },
-                                onPlayTap: { onPlayTap(song) },
-                                onSaveTap: { onSaveTap(song) },
-                                onDelete: { deleteSong(song) }
+                                onPlayTap: { onPlayTap(song) }
                             )
                         }
                     }
@@ -172,30 +151,15 @@ struct DownloadedSongsView: View {
         .padding(.vertical, 40)
     }
 
-    private func deleteSong(_ song: Song) {
-        Task {
-            let success = await serverSongService.deleteLocalSong(song)
-            Logger.debug("Delete downloaded song result: \(success)")
-            if !success {
-                // Row is intentionally kept visible (no optimistic removal);
-                // surface the failure so the user knows the delete didn't happen.
-                deleteErrorMessage = "Could not delete \"\(song.title)\". Please try again."
-            }
-        }
-    }
 }
 
-// MARK: - Downloaded Song Row with Delete Button
+// MARK: - Downloaded Song Row
 struct DownloadedSongRowWithDelete: View {
     let song: Song
     let isPlaying: Bool
-    let isExpanded: Bool
     let isDeleting: Bool
-    @Binding var expandedSongId: PersistentIdentifier?
-    let onChartSelect: (Chart) -> Void
+    let onOpen: () -> Void
     let onPlayTap: () -> Void
-    let onSaveTap: () -> Void
-    let onDelete: () -> Void
 
     @Environment(\.theme) private var theme
 
@@ -209,59 +173,36 @@ struct DownloadedSongRowWithDelete: View {
         return "downloadedSongPlayButton-\(stableSongID)"
     }
 
-    /// Unique per-song identifier for the row's delete button.
-    static func rowDeleteButtonID(for song: Song) -> String {
-        let stableSongID = PersistentIdentifierPersistenceKey.canonicalKey(
-            for: song.persistentModelID,
-            logPrefix: "DownloadedSongRowDelete"
-        )
-        return "downloadedSongDeleteButton-\(stableSongID)"
-    }
-
     // Cache relationship data to prevent SwiftData concurrency issues
     @State private var chartCount: Int
     @State private var measureCount: Int
-    @State private var charts: [Chart]
     @State private var availableDifficulties: [Difficulty]
 
     @MainActor
     init(
         song: Song,
         isPlaying: Bool,
-        isExpanded: Bool,
         isDeleting: Bool,
-        expandedSongId: Binding<PersistentIdentifier?>,
-        onChartSelect: @escaping (Chart) -> Void,
-        onPlayTap: @escaping () -> Void,
-        onSaveTap: @escaping () -> Void,
-        onDelete: @escaping () -> Void
+        onOpen: @escaping () -> Void,
+        onPlayTap: @escaping () -> Void
     ) {
         self.song = song
         self.isPlaying = isPlaying
-        self.isExpanded = isExpanded
         self.isDeleting = isDeleting
-        self._expandedSongId = expandedSongId
-        self.onChartSelect = onChartSelect
+        self.onOpen = onOpen
         self.onPlayTap = onPlayTap
-        self.onSaveTap = onSaveTap
-        self.onDelete = onDelete
 
         // Seed empty state; the .loadSongRelationships modifier populates
         // asynchronously to avoid synchronous SwiftData relationship faulting
         // during view construction.
         self._chartCount = State(initialValue: 0)
         self._measureCount = State(initialValue: 1)
-        self._charts = State(initialValue: [])
         self._availableDifficulties = State(initialValue: [])
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            mainSongRow
-            expandedContent
-        }
+        mainSongRow
         .loadSongRelationships(for: song) { data in
-            charts = data.charts.filter { SongRelationshipLoader.isModelAvailable($0) }
             chartCount = data.chartCount
             measureCount = data.measureCount
             availableDifficulties = data.availableDifficulties
@@ -324,25 +265,9 @@ struct DownloadedSongRowWithDelete: View {
 
     private var actionsSection: some View {
         VStack(spacing: 4) {
-            HStack(spacing: 8) {
-                saveButton
-                difficultyBadges
-                deleteSection
-            }
-            expandIndicator
+            difficultyBadges
+            openPickerButton
         }
-    }
-    
-    private var saveButton: some View {
-        Button(action: onSaveTap) {
-            Image(systemName: song.isSaved ? "bookmark.fill" : "bookmark")
-                .font(.system(size: 18))
-                .foregroundColor(song.isSaved ? theme.accent : theme.secondary)
-        }
-        .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(song.isSaved ? "Remove bookmark" : "Save song")
-        .accessibilityIdentifier("downloadedSongBookmarkButton")
-        .accessibilityValue(song.isSaved ? "Saved" : "Not saved")
     }
     
     private var difficultyBadges: some View {
@@ -353,70 +278,15 @@ struct DownloadedSongRowWithDelete: View {
         }
     }
     
-    private var deleteSection: some View {
-        Group {
-            if isDeleting {
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .scaleEffect(0.8)
-                    Text("Deleting...")
-                        .font(.caption)
-                        .foregroundColor(theme.secondary)
-                }
-            } else {
-                Button(action: onDelete) {
-                    Text("Delete")
-                }
-                .accessibilityIdentifier(Self.rowDeleteButtonID(for: song))
-                .buttonStyle(DestructiveCompactButtonStyle())
-                .disabled(isDeleting)
-            }
-        }
-    }
-    
-    private var expandIndicator: some View {
-        Button(action: handleSongTap) {
-            HStack(spacing: 4) {
-                Image(systemName: "chevron.down")
-                    .font(.caption)
-                    .foregroundColor(theme.secondary)
-                    .rotationEffect(.degrees(isExpanded ? 180 : 0))
-                    .animation(.easeInOut(duration: 0.3), value: isExpanded)
-
-                Text("\(chartCount) charts")
-                    .font(.caption2)
-                    .foregroundColor(theme.secondary)
-            }
+    private var openPickerButton: some View {
+        Button(action: onOpen) {
+            Text("\(chartCount) charts")
+                .font(.caption2)
+                .foregroundColor(theme.secondary)
         }
         .buttonStyle(PlainButtonStyle())
+        .disabled(isDeleting)
         .accessibilityIdentifier("downloadedSongExpandButton")
         .accessibilityLabel("\(chartCount) charts")
-    }
-    
-    private var expandedContent: some View {
-        let displayCharts = charts.filter { SongRelationshipLoader.isModelAvailable($0) }
-
-        return Group {
-            if isExpanded {
-                DifficultyExpansionView(
-                    charts: displayCharts,
-                    onChartSelect: handleChartSelect
-                )
-                .padding(.top, 8)
-                .transition(.asymmetric(
-                    insertion: .opacity.combined(with: .move(edge: .top)),
-                    removal: .opacity.combined(with: .move(edge: .top))
-                ))
-                .animation(.easeInOut(duration: 0.3), value: isExpanded)
-            }
-        }
-    }
-
-    private func handleSongTap() {
-        expandedSongId = expandedSongId == song.persistentModelID ? nil : song.persistentModelID
-    }
-
-    private func handleChartSelect(_ chart: Chart) {
-        onChartSelect(chart)
     }
 }

@@ -222,7 +222,6 @@ final class Song {
     var isPlaying: Bool
     var dateAdded: Date
     var playCount: Int
-    var isSaved: Bool = false
     var isServerImported: Bool = false // True for songs downloaded from the server
     var serverSongId: String? // Stable ID from the server catalog (folder name). Used for download status, deletion, and duplicate checks.
     var bgmFilePath: String? // Path to downloaded BGM audio file
@@ -284,7 +283,6 @@ final class Song {
         charts: [Chart] = [],
         isPlaying: Bool = false,
         playCount: Int = 0,
-        isSaved: Bool = false,
         isServerImported: Bool = false,
         serverSongId: String? = nil,
         bgmFilePath: String? = nil,
@@ -301,7 +299,6 @@ final class Song {
         self.isPlaying = isPlaying
         self.dateAdded = Date()
         self.playCount = playCount
-        self.isSaved = isSaved
         self.isServerImported = isServerImported
         self.serverSongId = serverSongId
         self.bgmFilePath = bgmFilePath
@@ -419,7 +416,6 @@ struct DrumTrack: Equatable {
     var isPlaying: Bool { chart.song?.isPlaying ?? false }
     var dateAdded: Date { chart.song?.dateAdded ?? Date() }
     var playCount: Int { chart.song?.playCount ?? 0 }
-    var isSaved: Bool { chart.song?.isSaved ?? false }
     init(chart: Chart) {
         self.chart = chart
     }

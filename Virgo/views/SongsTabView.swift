@@ -15,11 +15,9 @@ struct SongsTabView: View {
     @ObservedObject var serverSongService: ServerSongService
     @Binding var searchText: String
     @Binding var currentlyPlaying: PersistentIdentifier?
-    @Binding var expandedSongId: PersistentIdentifier?
     @ObservedObject var audioPlaybackService: AudioPlaybackService
     let onChartSelect: (Chart) -> Void
     let onPlayTap: (Song) -> Void
-    let onSaveTap: (Song) -> Void
 
     @State private var selectedSubTab = 0
     @Environment(\.theme) private var theme
@@ -137,11 +135,9 @@ struct SongsTabView: View {
                         songs: songs,
                         serverSongService: serverSongService,
                         currentlyPlaying: $currentlyPlaying,
-                        expandedSongId: $expandedSongId,
                         audioPlaybackService: audioPlaybackService,
                         onChartSelect: onChartSelect,
-                        onPlayTap: onPlayTap,
-                        onSaveTap: onSaveTap
+                        onPlayTap: onPlayTap
                     )
                 } else {
                     ServerSongsView(
