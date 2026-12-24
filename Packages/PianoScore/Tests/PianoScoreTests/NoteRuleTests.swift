@@ -219,8 +219,9 @@ struct NoteRuleTests {
         #expect(second.tempoChanges.map(\.time) == [0, 1])
     }
 
-    @Test("An off-beat tempo mark on a stretched staff keeps its place in the bar", arguments: ["a.mscx", "a.mscz"])
-    func offbeatStretchedTempo(fileName: String) throws {
+    @Test("An off-beat tempo mark on a stretched staff keeps its place in the bar",
+          arguments: ["a.mscx", "a.mscz"], ["<Tempo>", "<Tempo >"])
+    func offbeatStretchedTempo(fileName: String, openingTag: String) throws {
         let stretched = "<TimeSig><sigN>2</sigN><sigD>4</sigD><stretchN>1</stretchN><stretchD>2</stretchD></TimeSig>"
         // As MuseScore saves a mark between two notes: a jog back and forth around it, in bar time.
         func jog(_ fraction: String) -> String { "<location><fractions>\(fraction)</fractions></location>" }
@@ -228,7 +229,9 @@ struct NoteRuleTests {
             bar(stretched + chord(84) + jog("-1/4") + tempo(1, text: "Slower") + jog("1/4") + chord(84))
         ]])
         let keys = TestPart(staves: [[bar(time(4, 4) + String(repeating: chord(48), count: 4))]])
-        let xml = mscx([violin, keys])
+        // A hand-edited file can space the tag, which XML allows.
+        let written = String(bytes: mscx([violin, keys]), encoding: .utf8) ?? ""
+        let xml = Data(written.replacingOccurrences(of: "<Tempo>", with: openingTag).utf8)
         let data = fileName.hasSuffix("z") ? try mscz(xml) : xml
         let score = try PianoScoreDocument(data: data, fileName: fileName).playable
         // The mark is at the second of the four piano quarters.

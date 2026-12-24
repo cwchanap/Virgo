@@ -16,11 +16,15 @@ enum TempoJogs {
         let parser = XMLParser(data: mscx)
         parser.delegate = reader
         parser.parse()
-        let pieces = String(bytes: mscx, encoding: .utf8)?.components(separatedBy: "<Tempo>") ?? []
-        guard reader.jogs.contains(where: { $0.numerator != 0 }), pieces.count == reader.jogs.count + 1
+        let xml = String(bytes: mscx, encoding: .utf8) ?? ""
+        // The tag as written: XML allows a space or attributes in it.
+        let opening = /<Tempo(\s[^>]*)?>/
+        guard reader.jogs.contains(where: { $0.numerator != 0 }), xml.ranges(of: opening).count == reader.jogs.count
         else { return nil }
-        let marked = zip(reader.jogs, pieces.dropFirst()).reduce(into: pieces[0]) { text, mark in
-            text += "<Tempo><\(tag)>\(mark.0.numerator)/\(mark.0.denominator)</\(tag)>" + mark.1
+        var jogs = reader.jogs.makeIterator()
+        let marked = xml.replacing(opening) { match in
+            let jog = jogs.next() ?? Fraction(numerator: 0, denominator: 1)
+            return "\(match.0)<\(tag)>\(jog.numerator)/\(jog.denominator)</\(tag)>"
         }
         return try MSCXParser.parse(Data(marked.utf8))
     }
