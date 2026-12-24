@@ -22,6 +22,7 @@ One PR for the whole ticket. The spec owns the design values and decisions. This
 
 - [ ] `ToyboxSegmentOption`: optional accessibility identifier.
 - [ ] `ToyboxPreviewAction`: optional accessibility identifier, on the inner button.
+- [ ] `ToyboxDrumRing`: the preview version can take BPM text, like the plain ring. Test the button's BPM value for 140.6 and 1e20, as `GameplayHeaderViewTests` does.
 - [ ] `ToyboxDifficultyPads`: compact 30pt size, shown in the gallery.
 - [ ] `ToyboxConfetti`: move the shapes to the outer edges, per the spec.
 - [ ] `ToyboxAppShell`: Toybox ground while Songs is selected, the old theme still provided, and an initial destination. Extend the existing dock-inset raster test to cover Songs and Metronome.
@@ -38,7 +39,7 @@ One PR for the whole ticket. The spec owns the design values and decisions. This
 
 - [ ] Rebuild `SongCard` and add `SongRow`, per the spec.
 - [ ] Keep the per-song identifier prefixes for the card, its open button and the row. Preview and Play get separate identifiers and labels.
-- [ ] Stop a running preview from one place in `SongsTabView`, per the spec's four conditions. Unit-test each one.
+- [ ] Stop a playing or loading preview from one place in `SongsTabView`, per the spec's four conditions. Unit-test each one while playing and while loading. The loading tests hold the clip back as `AudioPlaybackServiceTests+StaleRequests` does, trigger the condition, release the clip and expect no start at all. A search that still matches the song must let it start.
 
 ### 6. Empty states
 
@@ -47,7 +48,10 @@ One PR for the whole ticket. The spec owns the design values and decisions. This
 
 ### 7. UI tests and guidance
 
-- [ ] Point the source-switch helpers at the new identifiers, and read counts from the switch instead of the old "songs available" text. Every helper and suite that used that text changes here.
+- [ ] Point the source-switch helpers at the new identifiers. Every helper and suite that used the old "songs available" text changes here. Both counts are now always visible and never change with a search, so a count only proves a total:
+  - **Which source is active:** the selected state of its segment, plus content only that source shows. For Server that is a server card or its loading, error or empty placeholder.
+  - **Whether a search or Clear worked:** which songs are on screen.
+  - The two `SongsTabView` tests in `SwiftUIRenderingLibraryAndResultsTests` that use the old count to prove the default source and the filter follow the same rule.
 - [ ] Update the rest of the UI tests that rely on the old screen:
   - `VirgoUITests.testDrumTracksListDisplay`: the BPM is now the preview button's value, and Play's label names the song.
   - `SongsTabUITests.testDownloadedSongsEmpty` and `UITestHelpers.verifyDownloadedSongsEmptyState`: the new first-run text.
@@ -78,7 +82,7 @@ Live checks run on one platform, an iPad simulator in landscape, through XcodeBu
 2. **Widths 834, 520 and 375, Light and Dark.** At 834 the header is on two lines and nothing is clipped. At 520 the list matches the narrow board with the new tints. At 375 the pads sit under the artist and all text stays inside the row.
 3. **First run and no matches, Light and Dark.** The kit sits on a light tile. At 1280, 834 and 700 no confetti shape touches the picture, the text or the button. At 520 there is no confetti.
 4. **Accessibility:** Preview and Play expose different labels, and each tooltip equals its label. The title button names the song.
-5. **State rules:** first run wins when there are no downloaded songs, even with search text. Counts do not change while searching.
+5. **State rules:** first run wins when there are no downloaded songs, even with search text. With two downloaded songs and a search that matches one, the count stays 2 and the other song is gone. Clearing the search brings it back.
 6. **Redraws:** a playback-time change does not notify observers of `AudioPlaybackService`.
 7. **Narrow row press:** a real click on a mounted `SongRow` opens the picker for that song, using the method in `ToyboxDifficultyPadsTests`. The live checks run wide and never reach the row.
 8. **Server list on the Toybox ground, Light and Dark,** mounted in the shell without an outer theme: its text is readable in both.
@@ -89,14 +93,14 @@ Live checks run on one platform, an iPad simulator in landscape, through XcodeBu
 2. `screenshot`: header, cards and dock match the update board, with the same ground behind the dock as behind the grid. The seven sample songs are yellow and Soukyuu is pink, as the spec explains.
 3. Search "Thunder". One card remains and the count stays 8. Tap its title: the picker opens. Close it, tap Play: the same picker opens.
 4. The Thunder Beat preview button is disabled. Clear the search and find the bundled Soukyuu song, the only seeded song with a clip. Tap its preview: the badge turns to pause and the time advances between two snapshots. Tap again: the speaker badge and the song duration come back. Tap it once more, switch to Server and back: it is no longer playing. Repeat with Metronome in the dock.
-5. Search "polka": the no-matches card appears. Tap Clear search: all songs return.
-6. Select Server. The refresh button and the current Server content are there and readable. Switch to Metronome and back: the source and search text are kept.
+5. Search "polka": the no-matches card appears. Tap Clear search: the search field is empty and songs other than Thunder Beat are back.
+6. Select Server. Its segment is selected, and the refresh button and a server card or placeholder are there and readable. Type "Thunder" in the search field, switch to Metronome and back: Server is still selected and the field still says "Thunder".
 
 ### D. First run, live (Light and Dark)
 
 1. Launch with `-UITesting -ResetState -SkipSeed`. The kit picture, "No songs yet" and Browse server are shown, and the Downloaded count is 0.
 2. `screenshot` matches the first-run board, with the ticket's light tile in Light as well.
-3. Tap Browse server: the Server source is selected.
+3. Tap Browse server: the Server segment is selected, and a server card or placeholder replaces the kit picture.
 
 ## Handoff
 
