@@ -18,6 +18,8 @@ import AppKit
 struct HostedAccessibilityElementFrameInfo {
     let identifier: String
     let label: String
+    /// Plain SwiftUI text surfaces here, with an empty label.
+    let value: String
     let frame: CGRect
     /// `isAccessibilityEnabled` — the macOS readback of the `.disabled` state.
     let isEnabled: Bool?
@@ -55,12 +57,14 @@ func walkElementFrames(roots: [Any]) -> [HostedAccessibilityElementFrameInfo] {
         if shouldSkipAccessibilitySubtree(object) { continue }
         let label = performAXString(object, NSSelectorFromString("accessibilityLabel")) ?? ""
         let identifier = performAXString(object, NSSelectorFromString("accessibilityIdentifier")) ?? ""
-        if !label.isEmpty || !identifier.isEmpty,
+        let value = performAXString(object, NSSelectorFromString("accessibilityValue")) ?? ""
+        if !label.isEmpty || !identifier.isEmpty || !value.isEmpty,
            let frame = performAXFrame(object), frame != .zero {
             frames.append(
                 HostedAccessibilityElementFrameInfo(
                     identifier: identifier,
                     label: label,
+                    value: value,
                     frame: frame,
                     isEnabled: performAXBool(object, NSSelectorFromString("isAccessibilityEnabled")),
                     help: performAXString(object, NSSelectorFromString("accessibilityHelp")),

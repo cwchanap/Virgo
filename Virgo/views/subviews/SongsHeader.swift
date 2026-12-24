@@ -23,24 +23,32 @@ struct SongsHeader: View {
     let onRefresh: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var isSearchFocused: Bool
 
     private var theme: ToyboxTheme { ToyboxTheme.resolve(colorScheme) }
 
     var body: some View {
         switch layout {
+        // The title and switch take their width first: an equal share would wrap the
+        // switch once Server adds the refresh button, so the search field gives way.
         case .oneLine:
             HStack(spacing: 16) {
                 title
+                    .layoutPriority(1)
+                // Last in line, so the search field keeps its 250pt while there is room.
                 Spacer(minLength: 0)
+                    .layoutPriority(-1)
                 sourceSwitch
+                    .layoutPriority(1)
                 searchPill(prompt: "Search songs")
-                    .frame(width: 250)
+                    .frame(maxWidth: 250)
             }
         case .twoLines:
             VStack(alignment: .leading, spacing: 16) {
                 title
                 HStack(spacing: 16) {
                     sourceSwitch
+                        .layoutPriority(1)
                     Spacer(minLength: 0)
                     searchPill(prompt: "Search songs")
                         .frame(maxWidth: 320)
@@ -106,6 +114,7 @@ struct SongsHeader: View {
 
             TextField(prompt, text: $searchText)
                 .textFieldStyle(.plain)
+                .focused($isSearchFocused)
                 .font(ToyboxType.rubik(16, weight: .medium))
                 .foregroundStyle(theme.ink)
                 .accessibilityLabel("Search songs")
@@ -131,6 +140,9 @@ struct SongsHeader: View {
         .padding(.leading, 18)
         .padding(.trailing, searchText.isEmpty ? 18 : 4)
         .frame(minHeight: 52)
+        // The text line alone is under 44pt, so the whole pill focuses it.
+        .contentShape(Rectangle())
+        .onTapGesture { isSearchFocused = true }
         .toyboxSlab(
             fill: theme.card,
             outlineColor: theme.outline,
