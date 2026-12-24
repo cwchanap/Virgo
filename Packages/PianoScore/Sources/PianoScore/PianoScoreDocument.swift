@@ -27,7 +27,7 @@ public struct PianoScoreDocument: Sendable {
         guard parsed.division > 0 else { throw .unreadable }
         score = try PartChoice.pianoOnly(parsed)
         // Timed from copies of their own, with the tempo marks in bar time.
-        let timed = PlayableScoreBuilder.temposInBarTime(parsed)
+        let timed = PlayableScoreBuilder.temposInBarTime(try Self.forTiming(parsed, data, fileName))
         playable = PlayableScoreBuilder.build(try PartChoice.pianoOnly(timed), of: timed)
         guard playable.notes.contains(where: \.isJudged) else { throw .noNotes }
         title = Self.text(parsed, metaTag: "workTitle", frameStyle: .title)
@@ -46,6 +46,17 @@ public struct PianoScoreDocument: Sendable {
         } catch let SheetMusicError.malformedScore(fault) where fault.code.hasPrefix("mscx.version") {
             // MuseScore 1, or a newer one the library cannot read: saving it again in MuseScore 3 or 4 works.
             throw .unsupportedFormat
+        } catch {
+            throw .unreadable
+        }
+    }
+
+    /// The score to take times from. With a local time signature the tempo marks' jogs are read from the file too.
+    private static func forTiming(_ parsed: Score, _ data: Data,
+                                  _ fileName: String) throws(PianoScoreError) -> Score {
+        guard PlayableScoreBuilder.hasLocalMeter(parsed) else { return parsed }
+        do {
+            return try TempoJogs.read(data, fileName: fileName) ?? parsed
         } catch {
             throw .unreadable
         }

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import PianoScore
+import SheetMusicZip
 
 /// Loads one of the committed scores in `Scores/`.
 func committedScore(_ name: String) throws -> PianoScoreDocument {
@@ -43,6 +44,13 @@ func mscx(_ parts: [TestPart]) -> Data {
     }
     xml += "</Score></museScore>"
     return Data(xml.utf8)
+}
+
+/// The score as a compressed MuseScore file.
+func mscz(_ mscx: Data) throws -> Data {
+    var zip = ZipWriter()
+    try zip.add(path: "score.mscx", data: mscx)
+    return zip.finish()
 }
 
 /// A score with one piano part.

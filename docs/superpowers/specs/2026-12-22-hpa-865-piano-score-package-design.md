@@ -108,7 +108,7 @@ These are the ticket's decisions and the details that follow from them. They liv
 - A tempo mark inside an ending that closes with a repeat sign lasts only to the end of that ending. Then the tempo from before the ending returns, unless the next bar has its own mark, as in MuseScore. A rit. or accel. line is not undone. MuseScore 4.4 skips this return altogether in a score that has such a line anywhere; the package still returns, on purpose.
 - A repeat-the-last-bar sign plays that bar again. Its notes keep their place in the bar where they are printed.
 - A written rit. or accel. line changes the tempo gradually, as MuseScore plays it.
-- A staff with its own time signature (18/16 beside 3/4) fills the same bar as the other staff. The library keeps MuseScore's ratio but does not act on it, so the package does.
+- A staff with its own time signature (18/16 beside 3/4) fills the same bar as the other staff. The library keeps MuseScore's ratio but does not act on it, so the package does. The library also loses the jog MuseScore writes around an off-beat tempo mark, which is in the bar's time, so for such a score the file is read once more for those jogs.
 - A note the file hides is left out, because the player cannot see it.
 - Grace notes are listed but not judged. They take no time of their own, so a grace note before a note gets that note's start, and one after it gets that note's end. Ornaments and rolled chords count as their written notes at the written time.
 - Beats follow the time signature's lower number, so 3/8 has three beats and 2/2 has two. Any grouping for the metronome is up to HPA-869.
