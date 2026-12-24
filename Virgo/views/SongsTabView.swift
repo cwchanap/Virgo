@@ -47,8 +47,8 @@ struct SongsTabView: View {
         }
     }
 
-    /// True once the last tapped preview badge has left the screen. A clip must
-    /// not start or keep playing without it.
+    /// True once the screen no longer offers the last tapped preview badge. A clip
+    /// must not start or keep playing without it. Scrolling past it does not count.
     private func previewBadgeIsGone(layoutMode: SongsLayoutMode) -> Bool {
         guard let previewedSongID else { return false }
         return layoutMode == .rows || source == .server || !isDestinationActive
