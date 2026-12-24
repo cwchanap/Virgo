@@ -401,6 +401,37 @@ struct ToyboxEmptyStateCardTests {
         #expect(defaultAction != nil)
         #expect(defaultAction?.identifier.isEmpty == true)
     }
+
+    @Test("empty-state card puts its action under the text when there is no room beside it")
+    func emptyStateActionStacksWhenNarrow() throws {
+        let message = "Check the spelling, or look on the server."
+        func frames(width: CGFloat) throws -> (message: CGRect, action: CGRect) {
+            let view = ToyboxEmptyStateCard(
+                title: "No songs match “polka”",
+                message: message,
+                systemImage: "magnifyingglass",
+                actionLabel: "Clear search",
+                actionStyle: .outline,
+                onAction: {}
+            )
+            .frame(width: width, height: 400, alignment: .top)
+            .toyboxSurface()
+            let found = hostedAccessibilityFramesAndWindow(
+                of: view,
+                viewport: CGSize(width: width, height: 400)
+            ).frames
+            return (
+                try #require(found.first { $0.label == message }).frame,
+                try #require(found.first { $0.label == "Clear search" }).frame
+            )
+        }
+
+        // AX frames have a bottom-left origin: a smaller maxY is lower.
+        let wide = try frames(width: 620)
+        #expect(wide.action.minX >= wide.message.maxX)
+        let narrow = try frames(width: 343)
+        #expect(narrow.action.maxY <= narrow.message.minY)
+    }
 }
 
 /// `.card` chip coverage lives in its own suite so the feedback suite stays

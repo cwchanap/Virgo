@@ -203,41 +203,66 @@ struct ToyboxEmptyStateCard: View {
             shadowOffset: ToyboxMetrics.noShadow,
             padding: 20
         ) {
-            HStack(alignment: .center, spacing: 16) {
-                if let systemImage {
-                    RoundedRectangle(cornerRadius: 22)
-                        .fill(theme.neutralChip)
-                        .frame(width: 64, height: 64)
-                        .overlay {
-                            Image(systemName: systemImage)
-                                .font(.system(size: 26, weight: .bold))
-                                .foregroundStyle(theme.ink)
-                        }
-                        .accessibilityHidden(true)
+            // The action sits beside the text while the text keeps at least 200pt, under it otherwise.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 16) {
+                    badge(theme)
+                    copy(theme)
+                        .frame(idealWidth: 200, maxWidth: .infinity, alignment: .leading)
+                    actionButton
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(ToyboxType.rubik(19, weight: .extraBold))
-                        .foregroundStyle(theme.ink)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(title)
-                    Text(message)
-                        .font(ToyboxType.rubik(14, weight: .medium))
-                        .foregroundStyle(theme.mutedText)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(message)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if let actionLabel, let onAction {
-                    switch actionStyle {
-                    case .primary:
-                        ToyboxInkPillButton(actionLabel, action: onAction)
-                            .toyboxAccessibilityIdentifier(actionAccessibilityIdentifier)
-                    case .outline:
-                        ToyboxOutlineButton(actionLabel, action: onAction)
-                            .toyboxAccessibilityIdentifier(actionAccessibilityIdentifier)
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(alignment: .center, spacing: 16) {
+                        badge(theme)
+                        copy(theme)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    actionButton
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func badge(_ theme: ToyboxTheme) -> some View {
+        if let systemImage {
+            RoundedRectangle(cornerRadius: 22)
+                .fill(theme.neutralChip)
+                .frame(width: 64, height: 64)
+                .overlay {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundStyle(theme.ink)
+                }
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func copy(_ theme: ToyboxTheme) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(ToyboxType.rubik(19, weight: .extraBold))
+                .foregroundStyle(theme.ink)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+            Text(message)
+                .font(ToyboxType.rubik(14, weight: .medium))
+                .foregroundStyle(theme.mutedText)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(message)
+        }
+    }
+
+    @ViewBuilder
+    private var actionButton: some View {
+        if let actionLabel, let onAction {
+            switch actionStyle {
+            case .primary:
+                ToyboxInkPillButton(actionLabel, action: onAction)
+                    .toyboxAccessibilityIdentifier(actionAccessibilityIdentifier)
+            case .outline:
+                ToyboxOutlineButton(actionLabel, action: onAction)
+                    .toyboxAccessibilityIdentifier(actionAccessibilityIdentifier)
             }
         }
     }
