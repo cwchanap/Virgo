@@ -49,8 +49,8 @@ enum AppDestination: String, CaseIterable, Identifiable, Sendable {
 /// scroll position and pushed stacks survive every switch and resize.
 /// `isDestinationActive` is provided around each slot INCLUDING its stack
 /// (Task 2's Input contract). Reselecting the current destination is a
-/// no-op. The dock lives in the bottom safe-area inset (not a window
-/// overlay), so destination scroll content reserves space above it.
+/// no-op. The dock has its own row under the slots (not a window
+/// overlay), so destination scroll content ends above it.
 /// Every retained slot is bounded to the GeometryReader proposal in both
 /// dimensions (explicit zero minimums + clipped): a maximum-only flexible
 /// frame lets a child whose minimum layout exceeds the proposal (e.g.
@@ -78,37 +78,39 @@ struct ToyboxAppShell<Content: View>: View {
     }
 
     var body: some View {
-        ZStack {
-            ForEach(AppDestination.allCases) { destination in
-                if visited.contains(destination) {
-                    // Bound the slot to the proposal the GeometryReader
-                    // receives (the area above the dock inset) in BOTH
-                    // dimensions. Without the explicit zero minimums and
-                    // the proxy maxima, a child taller than the proposal
-                    // dictates the ZStack size even while hidden.
-                    GeometryReader { proxy in
-                        content(destination)
-                            .frame(
-                                minWidth: 0,
-                                maxWidth: proxy.size.width,
-                                minHeight: 0,
-                                maxHeight: proxy.size.height
-                            )
-                            .clipped()
-                            .environment(\.isDestinationActive, destination == selection)
-                            .toyboxKeptMounted(isHidden: destination != selection)
+        // The dock takes its own row, not a safe-area inset: on iPad a
+        // NavigationStack ignores an inset added outside it and runs under the dock.
+        VStack(spacing: 0) {
+            ZStack {
+                ForEach(AppDestination.allCases) { destination in
+                    if visited.contains(destination) {
+                        // Bound the slot to the proposal the GeometryReader
+                        // receives (the area above the dock row) in BOTH
+                        // dimensions. Without the explicit zero minimums and
+                        // the proxy maxima, a child taller than the proposal
+                        // dictates the ZStack size even while hidden.
+                        GeometryReader { proxy in
+                            content(destination)
+                                .frame(
+                                    minWidth: 0,
+                                    maxWidth: proxy.size.width,
+                                    minHeight: 0,
+                                    maxHeight: proxy.size.height
+                                )
+                                .clipped()
+                                .environment(\.isDestinationActive, destination == selection)
+                                .toyboxKeptMounted(isHidden: destination != selection)
+                        }
                     }
                 }
             }
-        }
-        // Slots are clipped to the area above the dock; paint the destination's
-        // ground here so the dock and status-bar bands match it.
-        .modifier(ShellGround(isToybox: selection == .songs))
-        .safeAreaInset(edge: .bottom, spacing: 0) {
             ToyboxDock(selection: selection, onSelect: select)
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, ToyboxMetrics.dockBottomOffset)
         }
+        // Slots are clipped to the area above the dock; paint the destination's
+        // ground here so the dock and status-bar bands match it.
+        .modifier(ShellGround(isToybox: selection == .songs))
         .tint(Palette.vermillion)
         // `.contain` keeps the container named without swallowing its
         // children: slot content and the four dock buttons (dock.* ids)

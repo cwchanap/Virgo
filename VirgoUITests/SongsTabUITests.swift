@@ -127,6 +127,26 @@ final class SongsTabUITests: XCTestCase {
         XCTAssertEqual(app.buttons["songsSource.downloaded"].label, "Downloaded 8")
     }
 
+    #if os(iOS)
+    /// iPad only: Songs sits in a NavigationStack, which ignores a safe-area inset
+    /// added outside it. The shell must still end the list above the dock.
+    @MainActor
+    func testLastSongCardScrollsClearOfTheDock() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        try tapStartButton()
+        let cards = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "downloadedSongCard-"))
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 30))
+
+        app.swipeUp(velocity: .fast)
+        app.swipeUp(velocity: .fast)
+
+        let lastCardBottom = cards.allElementsBoundByIndex.map(\.frame.maxY).max() ?? .infinity
+        XCTAssertLessThanOrEqual(lastCardBottom, app.buttons["dock.songs"].frame.minY)
+    }
+    #endif
+
     /// Regression guard for the stable downloaded-row accessibility identifier.
     /// `DownloadedSongsView.rowViewID(for:)` produces a canonical
     /// "downloaded-song-row-<stableID>" identifier that UI automation and
@@ -185,16 +205,14 @@ final class SongsTabUITests: XCTestCase {
     }
 
     @MainActor
-    func testDownloadedSongExpansion() throws {
+    func testDownloadedSongOpensDifficultyPicker() throws {
         try tapStartButton()
 
         XCTAssertTrue(switchToDownloadedTab(app: app))
 
         guard hasDownloadedSongs(app: app) else { return }
 
-        // Once songs exist, the seeded Thunder Beat fixture must be expandable.
-        // This goes through the shared layout-aware helper so grid cards and
-        // list rows are both opened through title-scoped selectors.
+        // Grid cards and list rows both open the picker, found by song title.
         let searchField = app.textFields["searchField"]
         if searchField.waitForExistence(timeout: 3) {
             searchField.clearAndEnterText("Thunder Beat")
@@ -202,19 +220,17 @@ final class SongsTabUITests: XCTestCase {
         }
         try expandSongRow(containing: "Thunder Beat", in: app, timeout: 10)
 
-        // The difficulty selector appears (same DifficultyExpansionView in both).
+        // The difficulty selector appears.
         XCTAssertTrue(waitForStaticText(containing: "Select Difficulty", in: app, timeout: 5))
         let difficultyButton = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "chartDifficulty")
         ).firstMatch
         XCTAssertTrue(difficultyButton.waitForExistence(timeout: 3))
 
-        // Dismiss the picker sheet if present (grid path); harmless if absent.
         let done = app.buttons["difficultyPickerDoneButton"]
-        if done.waitForExistence(timeout: 2) {
-            done.click()
-            XCTAssertTrue(done.waitForNonExistence(timeout: 3), "Picker sheet should dismiss on Done")
-        }
+        XCTAssertTrue(done.waitForExistence(timeout: 2))
+        done.click()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 3), "Picker sheet should dismiss on Done")
     }
 
     @MainActor

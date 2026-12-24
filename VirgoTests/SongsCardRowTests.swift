@@ -102,5 +102,32 @@ struct SongsCardRowTests {
             #expect(opened == 2)
         }
     }
+
+    @Test("a click on a narrow list row brings up the difficulty picker")
+    func narrowListRowOpensThePicker() async throws {
+        try await TestSetup.withTestSetup {
+            let song = makeSong()
+            TestContainer.shared.context.insert(song)
+            let viewport = CGSize(width: 360, height: 400)
+            let list = DownloadedSongsView(
+                songs: [song],
+                serverSongService: ServerSongService(),
+                audioPlaybackService: AudioPlaybackService(startPlayback: { _ in false }),
+                layoutMode: .rows,
+                onChartSelect: { _ in },
+                onPreviewTap: { _ in }
+            )
+            .frame(width: viewport.width, height: viewport.height)
+
+            try withMountedWindow(of: list, viewport: viewport) { window in
+                #expect(window.attachedSheet == nil)
+                // The first row sits at the top; window points count up from the bottom.
+                dispatchClick(at: NSPoint(x: 60, y: viewport.height - 40), in: window)
+                RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+                #expect(window.attachedSheet != nil, "the row did not bring up the picker")
+                if let sheet = window.attachedSheet { window.endSheet(sheet) }
+            }
+        }
+    }
 }
 #endif

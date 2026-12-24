@@ -131,6 +131,8 @@ Opening gameplay already stops it in `ContentView`, and that stays.
 
 The shell keeps providing the old `VirgoTheme` for every destination until VIRGO-46. The old surface modifier does both jobs today, so swapping it alone would give the Server list dark text on the dark ground wherever no parent sets the theme. The shell also takes an initial destination, `songs` by default, so a hosted test can check any destination's ground.
 
+The dock takes its own row under the destinations instead of a safe-area inset. On iPad a `NavigationStack` ignores an inset added outside it, so the bottom of the Songs, Scores and Settings content ran under the dock.
+
 The Server list still uses the old text styles, now on the Toybox ground, until VIRGO-38. It must stay readable in Light and Dark.
 
 ## Key trade-offs
