@@ -46,12 +46,6 @@ final class ServerSongsUITests: XCTestCase {
         return XCTWaiter.wait(for: [enabledExpectation], timeout: timeout) == .completed
     }
 
-    private func waitForServerTabState(timeout: TimeInterval = 5) -> Bool {
-        waitForStaticText(containing: "Loading server songs", in: app, timeout: timeout) ||
-            waitForStaticText(containing: "No Server Songs", in: app, timeout: timeout) ||
-            waitForStaticText(containing: "songs available", in: app, timeout: timeout)
-    }
-
     @MainActor
     func testServerSongsTab() throws {
         try openSongsView(in: app)
@@ -66,7 +60,7 @@ final class ServerSongsUITests: XCTestCase {
         // Test refresh functionality
         refreshButton.click()
 
-        XCTAssertTrue(waitForServerTabState())
+        XCTAssertTrue(waitForServerContent(in: app))
     }
     
     @MainActor
@@ -79,7 +73,7 @@ final class ServerSongsUITests: XCTestCase {
         // Wait for loading to complete and verify empty state (assuming no server connection)
         // Wait for either empty state or songs to appear after network request
         let emptyStateAppeared = waitForStaticText(containing: "No Server Songs", in: app, timeout: 8)
-        let songsAppeared = waitForStaticText(containing: "songs available", in: app, timeout: 8)
+        let songsAppeared = app.buttons["Download"].firstMatch.waitForExistence(timeout: 8)
         
         XCTAssertTrue(
             emptyStateAppeared || songsAppeared,
@@ -111,7 +105,7 @@ final class ServerSongsUITests: XCTestCase {
         // Test refresh button tap
         refreshButton.click()
 
-        XCTAssertTrue(waitForServerTabState())
+        XCTAssertTrue(waitForServerContent(in: app))
     }
     
     @MainActor
@@ -151,30 +145,15 @@ final class ServerSongsUITests: XCTestCase {
     @MainActor
     func testSongsTabSongCounter() throws {
         try openSongsView(in: app)
-        
-        // Check Downloaded tab song count
-        let downloadedTab = try requireControl(named: "Downloaded", in: app, timeout: 5)
-        if !controlIsSelected(downloadedTab) {
-            downloadedTab.click()
-        }
+        XCTAssertTrue(switchToDownloadedTab(app: app))
 
-        let songCountText = app.staticTexts.matching(textContainsPredicate("songs available")).firstMatch
-        XCTAssertTrue(songCountText.waitForExistence(timeout: 5))
-        
-        // Switch to Server tab and check count updates
-        let serverTab = try requireControl(named: "Server", in: app, timeout: 5)
-        serverTab.click()
+        // Both totals are always visible and do not depend on the source shown.
+        let downloaded = app.buttons["songsSource.downloaded"]
+        let server = app.buttons["songsSource.server"]
+        XCTAssertEqual(downloaded.label, "Downloaded 8")
+        XCTAssertTrue(server.label.hasPrefix("Server "))
 
-        // Song count should update when switching tabs
-        XCTAssertTrue(songCountText.waitForExistence(timeout: 5))
-        let serverCountText = elementText(songCountText)
-
-        // Switch back to Downloaded tab
-        downloadedTab.click()
-        let downloadedCountText = elementText(songCountText)
-        
-        // Assert that counts are tracked separately between tabs
-        XCTAssertFalse(downloadedCountText.isEmpty, "Downloaded count should be displayed")
-        XCTAssertFalse(serverCountText.isEmpty, "Server count should be displayed")
+        XCTAssertTrue(switchToServerTab(app: app))
+        XCTAssertEqual(downloaded.label, "Downloaded 8")
     }
 }
