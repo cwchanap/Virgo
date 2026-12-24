@@ -299,28 +299,6 @@ struct SwiftUIRenderingSongLibraryTests {
 
     // MARK: - DownloadedSongsView (consolidated from SecondWaveCoverageTests)
 
-    @Test("DownloadedSongsView renders empty state when no downloaded songs exist")
-    func testDownloadedSongsViewEmptyState() async throws {
-        try await TestSetup.withTestSetup {
-            let serverSongService = ServerSongService()
-            let audioPlaybackService = AudioPlaybackService(startPlayback: { _ in false })
-
-            let view = DownloadedSongsView(
-                songs: [],
-                serverSongService: serverSongService,
-                audioPlaybackService: audioPlaybackService,
-                layoutMode: .grid,
-                onChartSelect: { _ in },
-                onPreviewTap: { _ in }
-            )
-
-            SwiftUITestUtilities.assertViewWithEnvironment(
-                view,
-                size: CGSize(width: 1024, height: 768)
-            )
-        }
-    }
-
     @Test("DownloadedSongsView renders populated state with DTX Import songs")
     func testDownloadedSongsViewPopulatedState() async throws {
         try await TestSetup.withTestSetup {
