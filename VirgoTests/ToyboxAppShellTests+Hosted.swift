@@ -240,11 +240,17 @@ extension ToyboxAppShellTests {
     }
 
     @MainActor
-    @Test("hosted shell: destination surface fills the bottom dock inset")
-    func hostedDestinationSurfaceFillsDockInset() throws {
+    @Test(
+        "hosted shell: the destination's ground fills the bottom dock inset",
+        arguments: zip(
+            [AppDestination.songs, .metronome],
+            [ToyboxThemeHex.light.ground, 0xF4EFE4]
+        )
+    )
+    func hostedDestinationSurfaceFillsDockInset(destination: AppDestination, ground: UInt32) throws {
         let bitmap = try rasterizeHostedView(
-            ToyboxAppShell { _ in
-                Color.clear.appSurface()
+            ToyboxAppShell(initialDestination: destination) { _ in
+                Color.clear
             },
             size: CGSize(width: 1280, height: 832),
             colorScheme: .light
@@ -254,11 +260,11 @@ extension ToyboxAppShellTests {
         let y = bitmap.height - 2
         let pixel = bitmap.pixel(at: y * bitmap.width + x)
         #expect(
-            abs(Int(pixel.red) - 244) <= 6
-                && abs(Int(pixel.green) - 239) <= 6
-                && abs(Int(pixel.blue) - 228) <= 6
+            abs(Int(pixel.red) - Int((ground >> 16) & 0xFF)) <= 6
+                && abs(Int(pixel.green) - Int((ground >> 8) & 0xFF)) <= 6
+                && abs(Int(pixel.blue) - Int(ground & 0xFF)) <= 6
                 && pixel.alpha > 200,
-            "bottom-left dock inset must be Palette.paper, got \(pixel)"
+            "\(destination) bottom-left dock inset must be \(String(ground, radix: 16)), got \(pixel)"
         )
     }
 

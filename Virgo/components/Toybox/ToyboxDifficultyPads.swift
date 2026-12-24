@@ -24,22 +24,27 @@ struct ToyboxDifficultyPads: View {
 
     private let available: [Difficulty: Int?]
     private let onSelect: ((Difficulty) -> Void)?
+    private let compact: Bool
 
     /// Full initializer: level-bearing availability. `onSelect != nil` turns
     /// every present pad into a native `Button`; `nil` renders the
     /// noninteractive summary mode.
     init(
         available: [Difficulty: Int?],
-        onSelect: ((Difficulty) -> Void)? = nil
+        onSelect: ((Difficulty) -> Void)? = nil,
+        compact: Bool = false
     ) {
         self.available = available
         self.onSelect = onSelect
+        self.compact = compact
     }
 
     /// Summary-card convenience: availability only, no levels, noninteractive.
-    init(available: Set<Difficulty>) {
+    /// `compact` is the 30pt size of the narrow song row.
+    init(available: Set<Difficulty>, compact: Bool = false) {
         self.init(
-            available: Dictionary(uniqueKeysWithValues: available.map { ($0, nil) })
+            available: Dictionary(uniqueKeysWithValues: available.map { ($0, nil) }),
+            compact: compact
         )
     }
 
@@ -55,6 +60,10 @@ struct ToyboxDifficultyPads: View {
 
     private static var canonicalOrder: [Difficulty] {
         Difficulty.allCases.sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    private var padSize: CGFloat {
+        compact ? ToyboxMetrics.difficultyPadCompactSize : ToyboxMetrics.difficultyPadSize
     }
 
     /// Present charts only, in `sortOrder`.
@@ -119,11 +128,11 @@ struct ToyboxDifficultyPads: View {
                 }
             } else {
                 Text(difficulty.toyboxCode)
-                    .font(ToyboxType.rubik(14, weight: .extraBold))
+                    .font(ToyboxType.rubik(compact ? 12 : 14, weight: .extraBold))
             }
         }
         .foregroundStyle(theme.textOnCandy)
-        .frame(minWidth: ToyboxMetrics.difficultyPadSize, minHeight: ToyboxMetrics.difficultyPadSize)
+        .frame(minWidth: padSize, minHeight: padSize)
         .background(
             RoundedRectangle(cornerRadius: ToyboxMetrics.chipRadius)
                 .fill(difficulty.toyboxCandy.color)

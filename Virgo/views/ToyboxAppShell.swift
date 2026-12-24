@@ -59,14 +59,23 @@ enum AppDestination: String, CaseIterable, Identifiable, Sendable {
 /// Oversized ACTIVE content stays reachable by scrolling inside its own
 /// destination (MetronomeView owns a ScrollView); the shell only bounds.
 struct ToyboxAppShell<Content: View>: View {
-    @ViewBuilder let content: (AppDestination) -> Content
+    let content: (AppDestination) -> Content
 
-    @State private var selection: AppDestination = .songs
-    @State private var visited: Set<AppDestination> = [.songs]
+    @State private var selection: AppDestination
+    @State private var visited: Set<AppDestination>
     /// Weak box for the window actually hosting this shell — resolved by
     /// `HostingWindowCapture` so focus resignation touches ONLY that
     /// window, never unrelated app windows/sheets.
     @State private var hostingWindowBox = HostingWindowBox()
+
+    init(
+        initialDestination: AppDestination = .songs,
+        @ViewBuilder content: @escaping (AppDestination) -> Content
+    ) {
+        self.content = content
+        _selection = State(initialValue: initialDestination)
+        _visited = State(initialValue: [initialDestination])
+    }
 
     var body: some View {
         ZStack {
@@ -92,9 +101,9 @@ struct ToyboxAppShell<Content: View>: View {
                 }
             }
         }
-        // Slots are clipped to the area above the dock; paint the legacy
-        // ground here so the dock and status-bar bands match the destination.
-        .appSurface()
+        // Slots are clipped to the area above the dock; paint the destination's
+        // ground here so the dock and status-bar bands match it.
+        .modifier(ShellGround(isToybox: selection == .songs))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ToyboxDock(selection: selection, onSelect: select)
                 .frame(maxWidth: .infinity)
@@ -139,6 +148,24 @@ struct ToyboxAppShell<Content: View>: View {
         #elseif canImport(UIKit)
         hostingWindowBox.window?.endEditing(true)
         #endif
+    }
+}
+
+// MARK: - Ground
+
+/// The ground behind the dock. Songs is on Toybox; the others keep the old
+/// ground until their own tickets (VIRGO-46 removes the choice). Every
+/// destination still gets the old `VirgoTheme`, which the Server list draws with.
+private struct ShellGround: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let isToybox: Bool
+
+    func body(content: Content) -> some View {
+        let theme = VirgoTheme.resolve(.forColorScheme(colorScheme))
+        let ground = isToybox ? ToyboxTheme.resolve(colorScheme).ground : theme.background
+        content
+            .environment(\.theme, theme)
+            .background(ground.ignoresSafeArea())
     }
 }
 

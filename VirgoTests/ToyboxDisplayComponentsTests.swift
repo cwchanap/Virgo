@@ -314,6 +314,27 @@ struct ToyboxDisplayComponentsTests {
         }
     }
 
+    @MainActor
+    @Test("confetti keeps to the outer edges, clear of centred content")
+    func confettiKeepsTheMiddleClear() throws {
+        // 700pt is the narrowest width the first run shows it at, behind a 460pt picture.
+        let size = CGSize(width: 700, height: 400)
+        let bitmap = try rasterizeHostedView(
+            ToyboxConfetti().toyboxSurface(), size: size, colorScheme: .light
+        )
+        let scale = bitmap.width / Int(size.width)
+        var painted = 0
+        for y in stride(from: 0, to: bitmap.height, by: 2) {
+            for x in stride(from: 120 * scale, to: 580 * scale, by: 2) {
+                let pixel = bitmap.pixel(at: y * bitmap.width + x)
+                if ToyboxCandy.allCases.contains(where: { matchesHex(pixel, hex: $0.hex) }) {
+                    painted += 1
+                }
+            }
+        }
+        #expect(painted == 0, "confetti paints \(painted) sampled pixels behind centred content")
+    }
+
 #if DEBUG
     // MARK: - Display gallery (references the DEBUG-only gallery section)
 

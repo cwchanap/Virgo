@@ -19,32 +19,33 @@ struct ToyboxConfetti: View {
     }
 
     /// One piece per candy in palette order. Sizes stay 28–44pt so strokes
-    /// never stretch with the frame; centres sit inside 0.08...0.92 so shapes
-    /// never clip at the edges of any reasonable frame.
+    /// never stretch with the frame. Centres sit in the outer eighth of the
+    /// width on each side, so centred content stays clear, and no closer than
+    /// 0.08 to an edge, so shapes never clip in any reasonable frame.
     private static let pieces: [Piece] = [
         Piece(
             candy: .tomato, shape: .circle, size: CGSize(width: 34, height: 34),
-            center: UnitPoint(x: 0.16, y: 0.30), rotation: 12
+            center: UnitPoint(x: 0.11, y: 0.24), rotation: 12
         ),
         Piece(
             candy: .mint, shape: .roundedSquare, size: CGSize(width: 38, height: 38),
-            center: UnitPoint(x: 0.38, y: 0.70), rotation: 18
+            center: UnitPoint(x: 0.09, y: 0.55), rotation: 18
         ),
         Piece(
             candy: .sun, shape: .triangle, size: CGSize(width: 40, height: 40),
-            center: UnitPoint(x: 0.58, y: 0.24), rotation: 9
+            center: UnitPoint(x: 0.89, y: 0.18), rotation: 9
         ),
         Piece(
             candy: .sky, shape: .capsule, size: CGSize(width: 44, height: 28),
-            center: UnitPoint(x: 0.82, y: 0.66), rotation: 21
+            center: UnitPoint(x: 0.91, y: 0.52), rotation: 21
         ),
         Piece(
             candy: .pink, shape: .star, size: CGSize(width: 42, height: 42),
-            center: UnitPoint(x: 0.24, y: 0.82), rotation: 15
+            center: UnitPoint(x: 0.12, y: 0.84), rotation: 15
         ),
         Piece(
             candy: .grape, shape: .ring, size: CGSize(width: 32, height: 32),
-            center: UnitPoint(x: 0.88, y: 0.26), rotation: 25
+            center: UnitPoint(x: 0.88, y: 0.82), rotation: 25
         )
     ]
 
