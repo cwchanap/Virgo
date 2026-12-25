@@ -145,8 +145,8 @@ class ServerSongService: ObservableObject {
             ))
             return false
         }
-        // An old failure must not outlive the song it was about.
-        if let serverSongId { downloadStates[serverSongId] = nil }
+        // An old failure must not outlive the song it was about. A new download already running keeps its state.
+        if let serverSongId, case .failed? = downloadStates[serverSongId] { downloadStates[serverSongId] = nil }
         // A refresh may have projected flags from the local song before the
         // detached deletion committed. Reconcile the current cache row now
         // that deletion has completed instead of leaving that replacement
@@ -167,7 +167,8 @@ class ServerSongService: ObservableObject {
             let names = missingAudio.map { $0 == .bgm ? "BGM" : "preview" }.joined(separator: " and ")
             let (verb, pronoun) = missingAudio.count == 1 ? ("is", "it") : ("are", "them")
             sentences.append(
-                "The \(names) \(verb) missing. Delete the song and download it again to get \(pronoun)."
+                "The \(names) \(verb) missing. To get \(pronoun), delete the song in Scores and download it again. "
+                    + "Deleting it also erases its scores."
             )
         }
         guard !sentences.isEmpty else { return }
