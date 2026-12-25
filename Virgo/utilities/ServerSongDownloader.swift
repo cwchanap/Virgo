@@ -160,7 +160,7 @@ class ServerSongDownloader {
                 song.duration = Self.formatDuration(Int(duration))
             }
         }
-        let difficulty = mapServerDifficultyToApp(chartSnapshot.difficulty)
+        let difficulty = Self.appDifficulty(chartSnapshot.difficulty)
         let chart = Chart(
             difficulty: difficulty,
             level: chartSnapshot.level,
@@ -214,11 +214,12 @@ class ServerSongDownloader {
         }
     }
 
-    private func mapServerDifficultyToApp(_ serverDifficulty: String) -> Difficulty {
+    /// The level an imported chart gets; the server list shows the same one.
+    static func appDifficulty(_ serverDifficulty: String) -> Difficulty {
         Difficulty(rawValue: serverDifficulty.capitalized) ?? .medium
     }
 
-    private static func formatDuration(_ seconds: Int) -> String {
+    static func formatDuration(_ seconds: Int) -> String {
         String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 }
