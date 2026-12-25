@@ -30,14 +30,15 @@ One PR for the whole ticket. The spec owns the design values and decisions. This
 ### 4. Delete
 
 - [ ] Wire confirm, deleting, success and failure in the sheet. While deleting, block the system's own dismissal too. Stop the song's clip when the delete starts.
+- [ ] Use the spec's confirm message, and point the missing-audio notice to the song sheet instead of Scores, with the two tests that expect the old text.
 - [ ] Remove the delete notice from `ServerSongService`, and the delete button, hidden-song set and service input from `LibraryView`. Remove the `isDeleting` inputs of the card and rows, and the unused button style.
 - [ ] Keep a copy of the title in `SongScoresView`.
 
 ### 5. UI tests and guidance
 
-- [ ] Seed two attempts for Thunder Beat in `-UITesting` runs: a full-speed one on Easy and a 75% one on Medium. The scores chip can then be tested without playing a song.
+- [ ] Seed two attempts with different scores for Thunder Beat in `-UITesting` runs: a full-speed one on Easy and a 75% one on Medium. Save them through `ScorePersistenceService.recordAttempt`, because a bare `ScoreRecord` does not set the best score. The scores chips can then be tested without playing a song.
 - [ ] Update the shared UI test helpers: wait for the sheet's close button instead of "Select Difficulty", let the macOS fallback for a difficulty match the exact label "Play Easy", and find the trophy chip by "Show scores for Easy" instead of clicking to the right of Play, where the chip no longer is.
-- [ ] UI tests: open and close the sheet, open Easy's scores, and delete with confirm. They attach screenshots of the open sheet and the open confirm. The delete test replaces `testLibraryDeleteButtonRemovesDownloadedSong` and its helper.
+- [ ] UI tests: open and close the sheet, open both charts' scores, and delete with confirm. The scores test expects Easy's seeded score at 100% speed, goes back with Done, then expects Medium's own score at 75% speed. It replaces the check for "No attempts yet". They attach screenshots of the open sheet and the open confirm. The delete test replaces `testLibraryDeleteButtonRemovesDownloadedSong` and its helper.
 - [ ] `CLAUDE.md`: the song sheet is on Toybox, it draws copied values because it deletes its own song, and it is the only place to delete a song.
 
 ## E2E acceptance criteria (run by an agent)
@@ -55,9 +56,9 @@ Live checks run on one platform, an iPad simulator in landscape, through XcodeBu
 
 1. **Reasons:** every timing-fatal code gives a short reason from the spec's table. An unsupported time signature in the 34th bar gives "Can't play: odd time signature in bar 34".
 2. **Play:** Play passes exactly that row's chart. An unplayable row has no Play control, and one that is still being checked cannot be pressed.
-3. **Cancel:** Cancel in the confirm never calls delete, and the song is still in the store.
+3. **Confirm:** the message is the one in the spec and promises no download. With a song that has scores, Cancel never calls delete, and the song, its best score and its attempts are still in the store.
 4. **Delete succeeds:** the song and its charts leave the store and the sheet closes. Redrawing the sheet after the song is gone does not crash, also when a timing check was still waiting. Deleting the only song ends on the first-run screen.
-5. **Delete fails:** with a store that refuses to save, the sheet stays open with the alert bar, the song stays, and no notice is added above the lists. A second try with a working store succeeds.
+5. **Delete fails:** with a store that refuses to save, the sheet stays open with the alert bar, the song stays, and no notice is added above the lists. A download without its BGM or preview still adds its notice, which points to the song sheet and names the score loss. A second try with a working store succeeds.
 6. **While deleting:** with the delete held, Close, Play, preview and the trophy chip are all disabled and only one delete runs. In a really presented macOS sheet, Escape does not close it. After a failed delete, Escape closes it.
 7. **Preview:** the existing preview tests still pass. New cases: in the list layout a clip started in the sheet plays, and stops when the sheet closes. In the grid it keeps playing after the sheet closes. A clip that is still loading follows the same rules. With song A's clip playing and song B's sheet open, changing to the narrow list stops A. A clip, playing or loading, stops when its song's delete starts, before the delete finishes.
 8. **Scores behind the scenes:** with a song's score list mounted, delete the song and redraw. It shows "No charts available" and does not crash.
@@ -66,7 +67,7 @@ Live checks run on one platform, an iPad simulator in landscape, through XcodeBu
 
 1. **Full width, Light and Dark,** with a best score, a second best score, an unplayed chart and an unplayable one: matches the update board.
 2. **Preview playing, slowed-only, deleting, delete failed, Light and Dark:** matches the states board.
-3. **Compact, 390pt, Light and Dark:** matches the states board, with nothing clipped. The longest reason wraps.
+3. **Compact, 390pt, Light and Dark:** matches the states board, with nothing clipped. The longest reason wraps. In one mounted sheet, a row whose timing is still being checked turns into the longest reason: the whole reason shows, and Delete can still be reached.
 4. **Long content:** a very long title stops at two lines and does not push Close out. A long genre wraps to a second line of chips. Six charts in a short window scroll, and Delete can still be reached.
 5. **Accessibility:** Play, the trophy chip, Close and the preview each name what they act on, and their tooltips equal their labels.
 
@@ -77,12 +78,12 @@ Live checks run on one platform, an iPad simulator in landscape, through XcodeBu
 Launch with `-UITesting -ResetState`, tap Start.
 
 1. Tap Thunder Beat's title. The sheet shows two rows, Easy with a best score and Medium with a dash. `screenshot` matches the board. Close returns to the grid.
-2. Open it again and tap Easy's trophy chip: the scores show the seeded attempt. Done returns to the sheet.
+2. Open it again and tap Easy's trophy chip: the scores show the seeded attempt. Done returns to the sheet. Tap Medium's dash: its own attempt shows, at 75% speed.
 3. Tap Play on Medium: gameplay opens for Medium. Leave gameplay: the grid shows with no sheet.
 4. Open the bundled Soukyuu song and tap its preview: the badge becomes pause. Close the sheet: the card's badge still shows pause. Pause it there.
-5. In Scores, open Hip Hop Foundation's score list and leave it open. Go to Songs, open that song and tap "Delete song…": the confirm matches the board. Cancel: the song is still there. Tap "Delete song…" again and Delete: the sheet closes and the Downloaded count goes from 8 to 7.
+5. In Scores, open Hip Hop Foundation's score list and leave it open. Go to Songs, open that song and tap "Delete song…": the confirm matches the board's layout, with the spec's message. Cancel: the song is still there. Tap "Delete song…" again and Delete: the sheet closes and the Downloaded count goes from 8 to 7.
 6. Go back to Scores: the app does not crash, the deleted song is not in the list, and no row has a Delete button. Relaunch with `-UITesting -SkipSeed`: the song is still gone.
 
 ## Handoff
 
-The implementation PR lists what differs from the ticket or board on purpose: Delete already leaves Scores, the trophy chip with a dash for slowed-only charts, a sheet that stays open while deleting, the Done button on the scores sheet, and any platform that uses the filled style because it cannot draw a clear sheet.
+The implementation PR lists what differs from the ticket or board on purpose: Delete already leaves Scores, the confirm's message, the trophy chip with a dash for slowed-only charts, a sheet that stays open while deleting, the Done button on the scores sheet, and any platform that uses the filled style because it cannot draw a clear sheet.
