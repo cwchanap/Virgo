@@ -37,6 +37,8 @@ Non-goals:
 
 **3. The sheet cannot be closed while it deletes.** Deleting takes a moment, and closing would leave a failure with nowhere to show. This covers the system's own ways to close a sheet (swipe down, Escape) as well as the Close button.
 
+**4. The confirm warns about scores and promises no download.** The board's text names only charts and audio and says the song can be downloaded again. Delete also removes every chart's best score and attempts for good, and the server may no longer have the song. The layout stays as on the board, the message becomes: "This removes the song's charts and audio from this device and permanently deletes its scores."
+
 ## Architecture
 
 | Unit | Responsibility |
@@ -61,7 +63,7 @@ The score state is one of three: no attempts, attempts without a full-speed best
 
 The sheet never reads the `Song` or `Chart` again to draw, and that includes the preview badge and the trigger that starts a row's timing check. A row keeps its `Chart` only to start it, to open its scores and to check its timing. The timing check first makes sure the chart still exists, and again after it has waited.
 
-Copying up front also means the sheet has its final height from the first frame, instead of growing when charts load.
+Copying up front also means every chart is there from the first frame. A row can still get taller when its timing check ends with a reason that needs its own line. The sheet then grows or scrolls, and no space is reserved for it.
 
 ### Why the sheet moves up to `SongsTabView`
 
@@ -81,14 +83,15 @@ The sheet shows only the pause badge while playing, with no elapsed time, as on 
 
 ### Delete
 
-1. "Delete song…" opens the existing `toyboxConfirmation` with the text on the board.
+1. "Delete song…" opens the existing `toyboxConfirmation`, laid out as on the board, with the message from decision 4.
 2. After Delete, everything else in the sheet is disabled and the button becomes a spinner with "Deleting…".
 3. On success the sheet closes. The song leaves the list through the existing query.
 4. On failure an alert bar appears above the button: "Couldn't delete *title*." and "The song is still here. Try again." It clears when delete starts again.
 
-Two things follow from deleting outside Scores:
+Three things follow from deleting outside Scores:
 
 - The Scores tab stays mounted behind Songs, so it can still have the deleted song's score list open. `SongScoresView` reads the song's title while drawing, which would crash. It keeps its own copy of the title and then shows its existing "No charts available".
+- The notice for a song that was downloaded without some of its audio tells the user to delete the song in Scores. It now says: "To get it, open the song under Downloaded, choose Delete song… and download it again. Deleting it also erases its scores." This notice stays above the lists. Only the notice for a failed delete goes.
 - Cards and rows can no longer be tapped during a delete, so their `isDeleting` input goes, along with Library's delete code and `DestructiveCompactButtonStyle`. The service keeps its guard against deleting twice.
 
 ### The reason a chart cannot be played
@@ -159,4 +162,4 @@ The scores sheet that the trophy chip opens gets a Done button. It has none toda
 
 - **A native sheet instead of an overlay drawn by the app.** An overlay would match the board's dimming exactly, but it would have to rebuild focus, Escape and VoiceOver behaviour. The system's dimming may look slightly different.
 - **Values are not live.** If something changes a song while its sheet is open, the sheet shows the old values until it is opened again. Nothing in the app does that today.
-- **No undo.** The confirm is the safety net, and the song can be downloaded again.
+- **No undo.** The confirm is the safety net, so it says that the scores are gone for good.
