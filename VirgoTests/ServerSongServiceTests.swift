@@ -203,6 +203,21 @@ struct ServerSongServiceTests {
         }
     }
 
+    @Test("A refresh asked for while one is running is ignored")
+    func testRefreshCatalogIgnoresReentry() async throws {
+        try await TestSetup.withTestSetup {
+            let cache = MockServerSongCache()
+            let service = ServerSongService(cache: cache)
+            service.setModelContext(TestContainer.shared.context)
+            service.isRefreshing = true
+
+            await service.refreshCatalog()
+
+            #expect(cache.refreshCallCount == 0)
+            #expect(service.isRefreshing)
+        }
+    }
+
     @Test("refreshCatalog populates cache from fetcher")
     func testServiceRefreshCatalog() async throws {
         try await TestSetup.withTestSetup {

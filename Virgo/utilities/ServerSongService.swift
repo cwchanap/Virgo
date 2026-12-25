@@ -63,7 +63,8 @@ class ServerSongService: ObservableObject {
     }
 
     func refreshCatalog() async {
-        guard let modelContext else { return }
+        // Two taps can land before the first one disables the button.
+        guard !isRefreshing, let modelContext else { return }
 
         isRefreshing = true
         catalogRefreshFailed = false
