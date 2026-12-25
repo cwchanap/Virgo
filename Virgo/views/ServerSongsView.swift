@@ -174,11 +174,12 @@ private struct ServerSkeletonRow: View {
         let theme = ToyboxTheme.resolve(colorScheme)
         HStack(spacing: 14) {
             Circle().fill(theme.neutralChip).frame(width: 56, height: 56)
+            // The bars shrink so the row fits a narrow screen.
             VStack(alignment: .leading, spacing: 8) {
-                Capsule().fill(theme.neutralChip).frame(width: 180, height: 10)
-                Capsule().fill(theme.neutralChip).frame(width: 110, height: 8)
+                Capsule().fill(theme.neutralChip).frame(maxWidth: 180).frame(height: 10)
+                Capsule().fill(theme.neutralChip).frame(maxWidth: 110).frame(height: 8)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
             Circle().fill(theme.neutralChip).frame(width: 52, height: 52)
         }
         .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 20))
