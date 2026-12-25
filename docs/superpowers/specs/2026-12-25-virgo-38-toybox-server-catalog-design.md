@@ -66,7 +66,7 @@ The service keeps one published dictionary from song ID to `downloading(progress
 - **States are keyed by song ID,** so a catalog refresh during a download does not lose them.
 - **The downloader returns a closed result:** `imported(chartWarnings:missingAudio:)`, `alreadyExists` or `failed(reason)`. Only `failed` stores a failure. The other two clear the song's entry and reconcile the download status, so a song already in the library becomes downloaded.
 - **Names for notices are copied before the first `await`,** for downloads and for deletes. A catalog refresh deletes and replaces every `ServerSong`, so the service never reads the model after an import returns.
-- **Deleting a song clears its entry too,** so its row goes back to not downloaded, never to an old failure.
+- **Deleting a song clears an old failure too,** so its row goes back to not downloaded. A download already running keeps its state.
 
 ### Progress
 

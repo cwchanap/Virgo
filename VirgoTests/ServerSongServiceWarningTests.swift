@@ -50,7 +50,8 @@ extension ServerSongServiceTests {
             )
 
             #expect(service.notices.first?.message ==
-                    "The BGM and preview are missing. Delete the song and download it again to get them.")
+                    "The BGM and preview are missing. To get them, delete the song in Scores and download it again. "
+                    + "Deleting it also erases its scores.")
         }
     }
 }
