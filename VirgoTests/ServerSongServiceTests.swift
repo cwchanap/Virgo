@@ -45,11 +45,13 @@ struct ServerSongServiceTests {
     private final class MockServerSongCache: ServerSongCache {
         var refreshError: Error?
         var refreshCallCount = 0
+        var onRefresh: (() -> Void)?
 
         init() { super.init(fetcher: MockSimfileFetcher()) }
 
         override func refreshCatalog(modelContext: ModelContext) async throws {
             refreshCallCount += 1
+            onRefresh?()
             if let refreshError {
                 throw refreshError
             }
@@ -57,13 +59,13 @@ struct ServerSongServiceTests {
     }
 
     final class MockServerSongDownloader: ServerSongDownloader {
-        var result: (Bool, String?) = (true, nil)
+        var result = ServerSongDownloadResult.imported(chartWarnings: [], missingAudio: [])
         var receivedSongIDs: [String] = []
 
         @MainActor
         override func downloadAndImportSong(
             _ serverSong: ServerSong, container: ModelContainer, progress: SongDownloadProgress?
-        ) async -> (Bool, String?) {
+        ) async -> ServerSongDownloadResult {
             receivedSongIDs.append(serverSong.songId)
             return result
         }
@@ -71,13 +73,8 @@ struct ServerSongServiceTests {
 
     @MainActor
     final class MockServerSongStatusManager: ServerSongStatusManager {
-        var deleteDownloadedResult = true
         var deleteLocalResult = true
         var refreshDownloadStatusCalled = false
-
-        override func deleteDownloadedSong(_ serverSong: ServerSong, modelContext: ModelContext) async -> Bool {
-            deleteDownloadedResult
-        }
 
         override func deleteLocalSong(_ song: Song, container: ModelContainer) async -> Bool {
             deleteLocalResult
@@ -174,7 +171,7 @@ struct ServerSongServiceTests {
 
         await service.refreshCatalog()
         #expect(service.isRefreshing == false)
-        #expect(service.errorMessage == nil)
+        #expect(service.catalogRefreshFailed == false)
     }
 
     @Test("loadServerSongs reconciles status without owning catalog rows")
@@ -204,7 +201,6 @@ struct ServerSongServiceTests {
 
             #expect(cache.refreshCallCount == 1)
             #expect(service.isRefreshing == false)
-            #expect(service.errorMessage == nil)
             #expect(service.catalogRefreshFailed == false)
         }
     }
@@ -224,16 +220,12 @@ struct ServerSongServiceTests {
         }
     }
 
-    @Test("refreshCatalog sets error message when cache refresh fails")
-    func testRefreshCatalogFailureSetsError() async throws {
-        struct RefreshFailure: LocalizedError {
-            var errorDescription: String? { "boom" }
-        }
-
+    @Test("A failed refresh uses only the refresh state, which the next refresh clears as it starts")
+    func testRefreshCatalogFailureSetsRefreshState() async throws {
         try await TestSetup.withTestSetup {
             let context = TestContainer.shared.context
             let cache = MockServerSongCache()
-            cache.refreshError = RefreshFailure()
+            cache.refreshError = URLError(.notConnectedToInternet)
             let service = ServerSongService(cache: cache)
             service.setModelContext(context)
 
@@ -241,40 +233,18 @@ struct ServerSongServiceTests {
 
             #expect(cache.refreshCallCount == 1)
             #expect(service.isRefreshing == false)
-            #expect(service.errorMessage?.text.contains("Failed to refresh server songs") == true)
-            #expect(service.errorMessage?.text.contains("boom") == true)
             #expect(service.catalogRefreshFailed)
+            #expect(service.notices.isEmpty)
+
+            var failedWhileRefreshing: Bool?
+            cache.onRefresh = { failedWhileRefreshing = service.catalogRefreshFailed }
+            await service.refreshCatalog()
+
+            #expect(failedWhileRefreshing == false)
         }
     }
 
-    @Test("deleteDownloadedSong returns false when modelContext is not set")
-    func testDeleteDownloadedSongWithoutModelContext() async {
-        let service = ServerSongService()
-        let serverSong = ServerSong(songId: "song-1", title: "Song", artist: "Artist", bpm: 120.0)
-
-        let success = await service.deleteDownloadedSong(serverSong)
-
-        #expect(success == false)
-    }
-
-    @Test("deleteDownloadedSong sets error when status manager fails")
-    func testDeleteDownloadedSongFailureSetsError() async throws {
-        try await TestSetup.withTestSetup {
-            let context = TestContainer.shared.context
-            let statusManager = MockServerSongStatusManager()
-            statusManager.deleteDownloadedResult = false
-            let service = ServerSongService(statusManager: statusManager)
-            service.setModelContext(context)
-
-            let serverSong = ServerSong(songId: "song-fail", title: "Fail", artist: "Artist", bpm: 120.0)
-            let success = await service.deleteDownloadedSong(serverSong)
-
-            #expect(success == false)
-            #expect(service.errorMessage?.text == "Failed to delete downloaded song")
-        }
-    }
-
-    @Test("deleteLocalSong returns false and sets error when modelContext is missing")
+    @Test("deleteLocalSong returns false and posts a notice when modelContext is missing")
     func testDeleteLocalSongWithoutModelContext() async {
         let service = ServerSongService()
         let song = Song(title: "Missing", artist: "Context", bpm: 100.0, duration: "1:00", genre: "DTX Import")
@@ -282,7 +252,7 @@ struct ServerSongServiceTests {
         let success = await service.deleteLocalSong(song)
 
         #expect(success == false)
-        #expect(service.errorMessage?.text == "No model context available")
+        #expect(service.notices.map(\.title) == ["Couldn’t delete Missing."])
         #expect(service.deletingSongs.isEmpty)
     }
 
@@ -299,7 +269,7 @@ struct ServerSongServiceTests {
         #expect(service.deletingSongs == [key])
     }
 
-    @Test("deleteLocalSong sets error and clears deleting state when manager fails")
+    @Test("deleteLocalSong posts a notice naming the song when the manager fails")
     func testDeleteLocalSongFailureWithContext() async throws {
         try await TestSetup.withTestSetup {
             let context = TestContainer.shared.context
@@ -312,7 +282,7 @@ struct ServerSongServiceTests {
             let success = await service.deleteLocalSong(song)
 
             #expect(success == false)
-            #expect(service.errorMessage?.text == "Failed to delete local song")
+            #expect(service.notices.map(\.title) == ["Couldn’t delete Fail Local."])
             #expect(service.deletingSongs.isEmpty)
         }
     }
@@ -330,7 +300,7 @@ struct ServerSongServiceTests {
             let success = await service.deleteLocalSong(song)
 
             #expect(success)
-            #expect(service.errorMessage == nil)
+            #expect(service.notices.isEmpty)
             #expect(service.deletingSongs.isEmpty)
         }
     }
@@ -401,15 +371,15 @@ struct ServerSongServiceTests {
         let success = await service.downloadAndImportSong(serverSong)
 
         #expect(success == false)
-        #expect(service.downloadingSongs.isEmpty)
+        #expect(service.downloadStates.isEmpty)
     }
 
-    @Test("downloadAndImportSong sets error from downloader failure")
-    func testDownloadAndImportSongDownloaderFailureSetsError() async throws {
+    @Test("A failed download leaves the song failed, with no notice")
+    func testDownloadAndImportSongDownloaderFailure() async throws {
         try await TestSetup.withTestSetup {
             let context = TestContainer.shared.context
             let downloader = MockServerSongDownloader()
-            downloader.result = (false, "Synthetic downloader failure")
+            downloader.result = .failed(reason: "Synthetic downloader failure")
             let service = ServerSongService(downloader: downloader)
             service.setModelContext(context)
 
@@ -417,8 +387,8 @@ struct ServerSongServiceTests {
             let success = await service.downloadAndImportSong(serverSong)
 
             #expect(success == false)
-            #expect(service.errorMessage?.text == "Synthetic downloader failure")
-            #expect(service.downloadingSongs.isEmpty)
+            #expect(service.downloadStates["download-fail"]?.isFailed == true)
+            #expect(service.notices.isEmpty)
             #expect(serverSong.isDownloaded == false)
             #expect(downloader.receivedSongIDs == ["download-fail"])
         }
@@ -429,7 +399,6 @@ struct ServerSongServiceTests {
         try await TestSetup.withTestSetup {
             let context = TestContainer.shared.context
             let downloader = MockServerSongDownloader()
-            downloader.result = (true, nil)
             let statusManager = MockServerSongStatusManager()
             var serviceSaveHookCalls = 0
 
@@ -461,15 +430,15 @@ struct ServerSongServiceTests {
     func testDownloadAndImportSongAlreadyDownloading() async {
         let service = ServerSongService()
         let serverSong = ServerSong(songId: "in-flight", title: "In Flight", artist: "Artist", bpm: 120.0)
-        service.downloadingSongs = ["in-flight"]
+        service.downloadStates = ["in-flight": .downloading(SongDownloadProgress())]
 
         let success = await service.downloadAndImportSong(serverSong)
 
         #expect(success == false)
-        #expect(service.downloadingSongs == ["in-flight"])
+        #expect(service.isDownloading(serverSong))
     }
 
-    @Test("downloadAndImportSong returns false and reports missing context when modelContext is nil")
+    @Test("downloadAndImportSong leaves the song failed when modelContext is nil")
     func testDownloadAndImportSongWithoutModelContext() async {
         let service = ServerSongService()
         let serverSong = ServerSong(songId: "no-context", title: "No Context", artist: "Artist", bpm: 120.0)
@@ -477,8 +446,7 @@ struct ServerSongServiceTests {
         let success = await service.downloadAndImportSong(serverSong)
 
         #expect(success == false)
-        #expect(service.errorMessage?.text == "No model context available")
-        #expect(service.downloadingSongs.isEmpty)
+        #expect(service.downloadStates["no-context"]?.isFailed == true)
     }
 
     @Test("isDownloading and isDeleting helpers reflect tracking sets")
@@ -487,46 +455,11 @@ struct ServerSongServiceTests {
         let serverSong = ServerSong(songId: "song-x", title: "Song X", artist: "Artist X", bpm: 120.0)
         let localSong = Song(title: "Mixed Case", artist: "Artist", bpm: 100.0, duration: "1:00", genre: "Rock")
 
-        service.downloadingSongs = ["song-x"]
+        service.downloadStates = ["song-x": .downloading(SongDownloadProgress())]
         service.deletingSongs = [localSong.persistentModelID]
 
         #expect(service.isDownloading(serverSong))
         #expect(service.isDeleting(localSong))
-    }
-
-    @Test("setModelContext enables deleteDownloadedSong delegation")
-    func testDeleteDownloadedSongWithContext() async throws {
-        try await TestSetup.withTestSetup {
-            let context = TestContainer.shared.context
-            let service = ServerSongService()
-            service.setModelContext(context)
-
-            let serverSong = ServerSong(
-                songId: "service-delete",
-                title: "Delete Me",
-                artist: "Artist",
-                bpm: 120.0,
-                isDownloaded: true
-            )
-            let importedSong = Song(
-                title: "Delete Me",
-                artist: "Artist",
-                bpm: 120.0,
-                duration: "3:00",
-                genre: "DTX Import",
-                isServerImported: true,
-                serverSongId: "service-delete"
-            )
-            context.insert(serverSong)
-            context.insert(importedSong)
-            try context.save()
-
-            let success = await service.deleteDownloadedSong(serverSong)
-
-            #expect(success)
-            #expect(serverSong.isDownloaded == false)
-            TestAssertions.assertDeleted(importedSong, in: context)
-        }
     }
 
     @Test("downloadAndImportSong imports song without charts and marks as downloaded")
@@ -553,8 +486,8 @@ struct ServerSongServiceTests {
             let success = await service.downloadAndImportSong(serverSong)
 
             #expect(success)
-            #expect(service.errorMessage == nil)
-            #expect(service.downloadingSongs.isEmpty)
+            #expect(service.notices.isEmpty)
+            #expect(service.downloadStates.isEmpty)
             #expect(serverSong.isDownloaded == true)
 
             let importedSongs = try context.fetch(FetchDescriptor<Song>())
@@ -568,7 +501,7 @@ struct ServerSongServiceTests {
         }
     }
 
-    @Test("downloadAndImportSong rejects duplicate local song by serverSongId and reports message")
+    @Test("A song already in the library becomes downloaded, with no failure and no notice")
     func testDownloadAndImportSongDuplicateLocalSong() async throws {
         try await TestSetup.withTestSetup {
             let context = TestContainer.shared.context
@@ -594,12 +527,15 @@ struct ServerSongServiceTests {
                 bpm: 120.0,
                 isDownloaded: false
             )
+            context.insert(serverSong)
+            try context.save()
 
             let success = await service.downloadAndImportSong(serverSong)
 
             #expect(success == false)
-            #expect(service.errorMessage?.text == "Song already exists in database")
-            #expect(service.downloadingSongs.isEmpty)
+            #expect(serverSong.isDownloaded)
+            #expect(service.notices.isEmpty)
+            #expect(service.downloadStates.isEmpty)
 
             let allSongs = try context.fetch(FetchDescriptor<Song>())
             let duplicates = allSongs.filter {
@@ -609,7 +545,7 @@ struct ServerSongServiceTests {
         }
     }
 
-    @Test("downloadAndImportSong surfaces chart download failures")
+    @Test("A song whose charts cannot be fetched is left failed")
     func testDownloadAndImportSongChartDownloadFailure() async throws {
         let mock = MockFileDownloader()
         mock.throwsForAll = true
@@ -641,8 +577,7 @@ struct ServerSongServiceTests {
             let success = await service.downloadAndImportSong(serverSong)
 
             #expect(success == false)
-            #expect(service.downloadingSongs.isEmpty)
-            #expect(service.errorMessage?.text.contains("Import failed") == true)
+            #expect(service.downloadStates["invalid-download"]?.isFailed == true)
             #expect(serverSong.isDownloaded == false)
 
             let allSongs = try context.fetch(FetchDescriptor<Song>())
@@ -693,8 +628,8 @@ struct ServerSongServiceTests {
             let success = await service.downloadAndImportSong(serverSong)
 
             #expect(success)
-            #expect(service.errorMessage == nil)
-            #expect(service.downloadingSongs.isEmpty)
+            #expect(service.notices.isEmpty)
+            #expect(service.downloadStates.isEmpty)
             #expect(serverSong.isDownloaded == true)
 
             let importedSongs = try context.fetch(FetchDescriptor<Song>())
@@ -714,4 +649,11 @@ struct ServerSongServiceTests {
         }
     }
 
+}
+
+extension ServerSongDownloadState {
+    var isFailed: Bool {
+        if case .failed = self { return true }
+        return false
+    }
 }

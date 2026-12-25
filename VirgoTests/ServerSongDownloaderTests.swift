@@ -42,7 +42,7 @@ struct ServerSongDownloaderTests {
         }
     }
 
-    private final class MockServerSongFileManager: ServerSongFileManager {
+    final class MockServerSongFileManager: ServerSongFileManager {
         var savedBGMData: [Data] = []
         var savedPreviewData: [Data] = []
         var bgmPathToReturn = "/tmp/mock-bgm.m4a"
@@ -118,12 +118,8 @@ struct ServerSongDownloaderTests {
             let container = TestContainer.shared.container
             let serverSong = makeMultiDifficultyServerSong()
 
-            let (success, errorMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
-            guard success else {
-                #expect(Bool(false), "Expected success, got error: \(errorMessage ?? "nil")")
-                return
-            }
-            #expect(errorMessage == nil)
+            let result = await downloader.downloadAndImportSong(serverSong, container: container)
+            #expect(result == .imported(chartWarnings: [], missingAudio: []))
             #expect(fileManager.savedBGMData == [Data([0x10, 0x11, 0x12])])
             #expect(fileManager.savedPreviewData == [Data([0x20, 0x21, 0x22])])
 
@@ -174,9 +170,8 @@ struct ServerSongDownloaderTests {
                 charts: [brokenChart], isDownloaded: false
             )
 
-            let (success, errorMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
-            #expect(success == false)
-            #expect(errorMessage != nil)
+            let result = await downloader.downloadAndImportSong(serverSong, container: container)
+            #expect(result.failureReason != nil)
 
             // Song must NOT be persisted when all charts fail.
             let verificationContext = ModelContext(container)
@@ -205,9 +200,10 @@ struct ServerSongDownloaderTests {
                 charts: [goodChart, brokenChart], isDownloaded: false
             )
 
-            let (success, errorMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
-            #expect(success)
-            #expect(errorMessage == nil)
+            let result = await downloader.downloadAndImportSong(serverSong, container: container)
+            #expect(result == .imported(
+                chartWarnings: ["The Hard chart could not be imported."], missingAudio: []
+            ))
 
             // The valid chart should be persisted; the broken chart should be skipped.
             let verificationContext = ModelContext(container)
@@ -239,9 +235,8 @@ struct ServerSongDownloaderTests {
                 charts: [brokenChart1, brokenChart2], isDownloaded: false
             )
 
-            let (success, errorMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
-            #expect(success == false)
-            #expect(errorMessage != nil)
+            let result = await downloader.downloadAndImportSong(serverSong, container: container)
+            #expect(result.failureReason != nil)
 
             // Song must NOT be persisted when all charts fail.
             let verificationContext = ModelContext(container)
@@ -267,9 +262,8 @@ struct ServerSongDownloaderTests {
                 charts: [emptyChart], isDownloaded: false
             )
 
-            let (success, errorMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
-            #expect(success)
-            #expect(errorMessage == nil)
+            let result = await downloader.downloadAndImportSong(serverSong, container: container)
+            #expect(result == .imported(chartWarnings: [], missingAudio: []))
 
             let verificationContext = ModelContext(container)
             let songs = try verificationContext.fetch(FetchDescriptor<Song>())
@@ -312,9 +306,8 @@ struct ServerSongDownloaderTests {
                 isDownloaded: false
             )
 
-            let (success, errorMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
-            #expect(success == false)
-            #expect(errorMessage == "Song already exists in database")
+            let result = await downloader.downloadAndImportSong(serverSong, container: container)
+            #expect(result == .alreadyExists)
         }
     }
 
@@ -341,9 +334,8 @@ struct ServerSongDownloaderTests {
                 isDownloaded: false
             )
 
-            let (success, errorMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
-            #expect(success)
-            #expect(errorMessage == nil)
+            let result = await downloader.downloadAndImportSong(serverSong, container: container)
+            #expect(result == .imported(chartWarnings: [], missingAudio: []))
 
             let verificationContext = ModelContext(container)
             let songs = try verificationContext.fetch(FetchDescriptor<Song>())
@@ -375,9 +367,8 @@ struct ServerSongDownloaderTests {
                 isDownloaded: false
             )
 
-            let (success, errorMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
-            #expect(success)
-            #expect(errorMessage == nil)
+            let result = await downloader.downloadAndImportSong(serverSong, container: container)
+            #expect(result == .imported(chartWarnings: [], missingAudio: []))
 
             let verificationContext = ModelContext(container)
             let songs = try verificationContext.fetch(FetchDescriptor<Song>())
@@ -410,12 +401,11 @@ struct ServerSongDownloaderTests {
                 charts: [emptyURLChart], isDownloaded: false
             )
 
-            let (success, errorMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
-            #expect(success == false)
+            let result = await downloader.downloadAndImportSong(serverSong, container: container)
             // Empty fileURL causes chartFailure since the single chart can't be processed.
             // The error message includes the filename.
-            #expect(errorMessage?.contains("empty.dtx") == true,
-                    "Error must reference the chart filename, got: \(errorMessage ?? "nil")")
+            #expect(result.failureReason?.contains("empty.dtx") == true,
+                    "Error must reference the chart filename, got: \(result)")
         }
     }
 
@@ -456,8 +446,11 @@ struct ServerSongDownloaderTests {
                 isDownloaded: false
             )
 
-            let (success, errorMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
-            #expect(success, "Distinct server song with different serverSongId should be importable, got: \(errorMessage ?? "nil")")
+            let result = await downloader.downloadAndImportSong(serverSong, container: container)
+            #expect(
+                result == .imported(chartWarnings: [], missingAudio: []),
+                "A distinct server song with a different serverSongId should be importable"
+            )
 
             let verificationContext = ModelContext(container)
             let songs = try verificationContext.fetch(FetchDescriptor<Song>())
@@ -499,12 +492,11 @@ struct ServerSongDownloaderTests {
                 isDownloaded: false
             )
 
-            let (success, errorMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
+            let result = await downloader.downloadAndImportSong(serverSong, container: container)
             #expect(
-                success,
-                "A same-title/artist local row without serverSongId must not block import: \(errorMessage ?? "nil")"
+                result == .imported(chartWarnings: [], missingAudio: []),
+                "A same-title/artist local row without serverSongId must not block import"
             )
-            #expect(errorMessage == nil)
 
             let verificationContext = ModelContext(container)
             let songs = try verificationContext.fetch(FetchDescriptor<Song>())
@@ -589,11 +581,13 @@ struct ServerSongDownloaderTests {
             )
 
             let progress = SongDownloadProgress()
-            let (success, errorMessage) = await downloader.downloadAndImportSong(
+            let result = await downloader.downloadAndImportSong(
                 serverSong, container: container, progress: progress
             )
-            #expect(success, "Import should succeed even when audio download fails")
-            #expect(errorMessage == nil)
+            #expect(
+                result == .imported(chartWarnings: [], missingAudio: [.bgm, .preview]),
+                "Import should succeed even when audio download fails, and name what is missing"
+            )
             #expect(fileManager.savedBGMData.isEmpty, "BGM must not be saved when download fails")
             #expect(fileManager.savedPreviewData.isEmpty, "Preview must not be saved when download fails")
             #expect(progress.state.percentage == 100)
@@ -632,15 +626,24 @@ struct ServerSongDownloaderTests {
             )
 
             let progress = SongDownloadProgress()
-            let (success, errorMessage) = await downloader.downloadAndImportSong(
+            let result = await downloader.downloadAndImportSong(
                 serverSong, container: container, progress: progress
             )
-            #expect(success, "Import should succeed without R2")
-            #expect(errorMessage == nil)
+            #expect(
+                result == .imported(chartWarnings: [], missingAudio: []),
+                "Audio skipped for want of an audio server is not reported"
+            )
             #expect(progress.state.parts == [.charts], "Audio that is not fetched is not listed")
             #expect(progress.state.percentage == 100)
             #expect(fileManager.savedBGMData.isEmpty)
             #expect(fileManager.savedPreviewData.isEmpty)
         }
+    }
+}
+
+private extension ServerSongDownloadResult {
+    var failureReason: String? {
+        if case .failed(let reason) = self { return reason }
+        return nil
     }
 }

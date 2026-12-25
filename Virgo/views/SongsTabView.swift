@@ -112,6 +112,14 @@ struct SongsTabView: View {
                 .padding(.top, mode == .grid ? 30 : 12)
                 .padding(.bottom, mode == .grid ? 23 : 12)
 
+                if let notice = serverSongService.notices.first {
+                    ToyboxAlertBar(title: notice.title, message: notice.message, actionLabel: "Dismiss") {
+                        serverSongService.dismissNotice()
+                    }
+                    .padding(.horizontal, mode == .grid ? SongsGrid.sidePadding : 16)
+                    .padding(.bottom, 14)
+                }
+
                 switch source {
                 case .downloaded:
                     downloadedContent(layoutMode: mode)
@@ -130,19 +138,5 @@ struct SongsTabView: View {
             }
         }
         .toyboxSurface()
-        .alert(item: $serverSongService.errorMessage) { message in
-            Alert(
-                title: Text("Error"),
-                message: Text(message.text),
-                dismissButton: .cancel(Text("OK"))
-            )
-        }
-        .alert(item: $serverSongService.warningMessage) { message in
-            Alert(
-                title: Text("Imported with warnings"),
-                message: Text(message.text),
-                dismissButton: .cancel(Text("OK"))
-            )
-        }
     }
 }
