@@ -54,4 +54,26 @@ extension ServerSongServiceTests {
                     + "Deleting it also erases its scores.")
         }
     }
+
+    @Test("Downloading a song again retires the notice about its last import")
+    func testNewDownloadRetiresOldNotice() async throws {
+        try await TestSetup.withTestSetup {
+            let downloader = MockServerSongDownloader()
+            downloader.result = .imported(chartWarnings: [], missingAudio: [.bgm])
+            let service = ServerSongService(
+                downloader: downloader, statusManager: MockServerSongStatusManager()
+            )
+            service.setModelContext(TestContainer.shared.context)
+            let silent = ServerSong(songId: "silent", title: "Silent", artist: "Artist", bpm: 120)
+            _ = await service.downloadAndImportSong(silent)
+            _ = await service.downloadAndImportSong(
+                ServerSong(songId: "other", title: "Other", artist: "Artist", bpm: 120)
+            )
+
+            downloader.result = .imported(chartWarnings: [], missingAudio: [])
+            _ = await service.downloadAndImportSong(silent)
+
+            #expect(service.notices.map(\.title) == ["Other was downloaded with problems."])
+        }
+    }
 }
