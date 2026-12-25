@@ -2,40 +2,44 @@
 
 2026-12-25 · [VIRGO-38](https://app.plane.so/cwchanap/browse/VIRGO-38/) (was HPA-1016) · [Design spec](../specs/2026-12-25-virgo-38-toybox-server-catalog-design.md) · Base main `e2f5509`
 
-One PR for the whole ticket. The spec owns the design values and decisions. This file owns the order and the checks. Tests change in the same step as the code they cover, and each step leaves the app building.
+One PR for the whole ticket. The spec owns the design values and decisions. This file owns the order and the checks. Tests change in the same step as the code they cover, and after each step the app builds and `VirgoTests` passes.
 
 ## Steps
 
 ### 1. Sizes from the catalog
 
 - [ ] Keep each file's size in the catalog DTO, and store the BGM and preview sizes on `ServerSong`. The GraphQL query and the generated code do not change.
-- [ ] Reduce the server song loader's result to the total size and the available levels. Share the downloader's level mapping with it.
+- [ ] Add the available levels to the server song loader's result, and count the audio in its total size. Share the downloader's level mapping with it. The old level text and chips stay until step 4, because the current row reads them.
 
 ### 2. Download progress
 
-- [ ] Extend `FileDownloading` so a download reports bytes received. Implement it in `DTXAPIClient` with a delegate-driven data task, and update the test fakes. Existing status-code and error behaviour stays.
-- [ ] Add `SongDownloadProgress` with unit tests: known sizes, unknown sizes, a file larger than expected, a failed file, late and out-of-order updates, and at most one publish per whole percent.
-- [ ] Feed it from `ServerSongDownloader`. Report audio that could not be fetched in the returned warning. Audio skipped because no audio server is configured is not a warning.
+- [ ] Extend `FileDownloading` so a download reports bytes received. Implement it in `DTXAPIClient` with a delegate-driven data task, and update the test fakes. The callback is synchronous, as the spec describes. Existing status-code and error behaviour stays.
+- [ ] Add `SongDownloadProgress` with unit tests: known sizes, some and all sizes unknown, a file larger than expected, a failed file, late and out-of-order updates, and at most one publish per whole percent.
+- [ ] Feed it from `ServerSongDownloader`.
 
-### 3. Service state
+### 3. Service state and notices
 
-- [ ] Replace `downloadingSongs` with the per-song download state, including failures, Retry, and reconciling after a failure.
-- [ ] Replace `errorMessage`, `warningMessage` and `AlertMessage` with the notice queue. A refresh failure uses only the refresh state, which clears when a refresh starts.
-- [ ] Add the one automatic refresh for an empty cache.
+- [ ] Return the closed result from `ServerSongDownloader`, with the audio that could not be fetched. Audio skipped because no audio server is configured is not reported.
+- [ ] Replace `downloadingSongs` with the per-song download state, including failures and Retry. Clear it on import, on "already exists" and on delete. The current card and row keep using `isDownloading` until step 4.
+- [ ] Give the alert bar its narrow layout, and its button an optional icon and identifier.
+- [ ] Replace `errorMessage`, `warningMessage` and `AlertMessage` with the notice queue. In the same step, remove the two alerts from `SongsTabView` and show notices above both lists. A refresh failure uses only the refresh state, which clears when a refresh starts.
+- [ ] Add the one automatic refresh to the service, and turn off waiting for a connection in the catalog client.
+- [ ] Delete `deleteDownloadedSong` from the service and the status manager, with its tests.
 
 ### 4. Row and list
 
 - [ ] Rebuild `ServerSongRow` with its three arrangements and four states, keeping the `serverSongRow-` identifier prefix.
-- [ ] Rebuild `ServerSongsView` as one list with the catalog states. Keep the loading, error and empty identifiers, and keep the rows keyed by `persistentModelID`.
-- [ ] Give the alert bar and empty-state card their optional icon and identifier.
-- [ ] Show notices in `SongsTabView` above both lists, and remove its two alerts.
-- [ ] Delete `ServerSongCard`, the Server grid columns, `DifficultyChip` and the tests that only covered them.
+- [ ] Add `ServerCatalogDisplayState` with unit tests for every row of the spec's table.
+- [ ] Rebuild `ServerSongsView` as one list that draws that state, with the inputs the spec lists, and start the automatic refresh when it opens. Keep the loading, error and empty identifiers, and keep the rows keyed by `persistentModelID`.
+- [ ] Give the empty-state card's button its optional icon, and share the no-matches card between both lists.
+- [ ] Delete `ServerSongCard`, the Server grid columns, the loader's level text and chips, `DifficultyChip`, and the tests that only covered them.
 
 ### 5. UI tests and guidance
 
-- [ ] Drop the `serverSongCard-` prefix from the UI test helpers, and replace the "No Server Songs" checks. With the automatic refresh, a test may meet the loading rows, songs, the empty card or the refresh bar, so it accepts any of them and then checks that one's text.
-- [ ] Tests that wait for the refresh button to be enabled now also wait for the automatic refresh. Give that wait more than the client's 60-second limit, so a slow or missing server does not fail them.
-- [ ] Add a UI test: a Server search with no match shows the no-matches card, or the catalog state when nothing is cached, and Clear search empties the field.
+- [ ] `-ResetState` also deletes the cached `ServerSong` rows, so every UI test starts with an empty catalog.
+- [ ] UI tests that open Server launch with one shared unreachable endpoint (`-GraphQLEndpointURL http://127.0.0.1:1/graphql`). The refresh then always fails, quickly, and no test depends on a real server.
+- [ ] Replace `testServerSongsTab`, `testServerSongsEmptyState` and `testServerSongsRefreshButton` with one test: open Server, the refresh bar shows with its text, tap refresh, and the bar is back. The other catalog states are covered by the hosted tests in C, not by UI tests.
+- [ ] Drop the `serverSongCard-` prefix and the unused empty-state check from the UI test helpers.
 - [ ] `CLAUDE.md`: the Server list is on Toybox, progress lives in its own observable object, and the catalog refreshes once by itself when empty.
 
 ## E2E acceptance criteria (run by an agent)
@@ -47,25 +51,25 @@ Live checks run on one platform, an iPad simulator in landscape, through XcodeBu
 1. `swiftlint lint` reports no new errors.
 2. `VirgoTests` and `VirgoUITests` pass on macOS, run serially with parallel testing off.
 3. The iPad simulator build succeeds (`build_sim`).
-4. `grep -rnE "ServerSongCard|serverSongCard-|DifficultyChip|AlertMessage\(|downloadingSongs|No Server Songs" Virgo VirgoTests VirgoUITests --include=*.swift` finds nothing.
+4. `grep -rnE "ServerSongCard|serverSongCard-|DifficultyChip|AlertMessage\(|downloadingSongs|deleteDownloadedSong|No Server Songs" Virgo VirgoTests VirgoUITests --include=*.swift` finds nothing.
 
 ### B. Download flow (macOS unit tests)
 
-1. **Bytes arrive in steps:** `DTXAPIClient`, with a test protocol that sends a body in several chunks, reports growing byte counts before it returns the data.
+1. **Bytes arrive in steps:** `DTXAPIClient`, with a test protocol that sends a body in several chunks, reports growing byte counts, all of them before it returns the data. A 404 still throws the status error.
 2. **Whole song:** with a fake downloader that reports in steps, a song with charts, BGM and preview goes from 0 to 100 without falling. Parts tick in the order Charts, BGM, Preview, and the row's state ends as downloaded.
 3. **Missing audio:** when the BGM fails, the import succeeds, the BGM part never ticks, the bar still ends at 100, and one notice names the song and the BGM. With no audio server configured there is no notice and only Charts is listed.
 4. **Failure and Retry:** when all charts fail, the state is failed. A second try with a working fake ends as downloaded.
-5. **Already in the library:** a download that ends with "already exists" leaves the row downloaded, not failed.
+5. **No old failure:** a download that ends with "already exists" leaves the row downloaded. When that song is then deleted, the row is not downloaded, not failed.
 6. **Two downloads at once** keep separate progress, and a catalog refresh in the middle keeps both.
 7. **Redraws:** progress updates do not notify observers of `ServerSongService`.
-8. **Automatic refresh:** it runs once with an empty cache, not again after a failure, and never when songs are cached.
+8. **Automatic refresh:** it runs once with an empty cache and not again after a failure. With songs cached, or without a model context, it does not run and is no longer pending.
 
 ### C. Hosted renders (macOS unit tests, PNGs written to `TOYBOX_ARTIFACT_DIR`)
 
 1. **1280 × 832, Light and Dark,** all four row states and all six tints: matches the update board. "Duration · size" lines up across states, and the failed row is not clipped.
 2. **1040, 834, 700 and 390, Light and Dark,** all four row states: matches the states board, with nothing clipped or overlapping. A long title is cut with an ellipsis and does not move the action area.
-3. **Each catalog state in the spec's table, Light and Dark,** matches the states board.
-4. **Search:** with songs cached and no match, the no-matches card shows, never "Nothing on the server yet".
+3. **Each catalog state in the spec's table, Light and Dark,** matches the states board. At 390 the alert bar's button sits under its text, and nothing is clipped. The gameplay alert bars still look the same at full width.
+4. **Search:** with songs cached and no match, the no-matches card shows, never "Nothing on the server yet", and no automatic refresh starts. Clear search brings the list back.
 5. **Accessibility:** Download, the bar and Retry name the song, the bar's value is the percentage, and the download tooltip equals its label.
 
 ### D. Live (XcodeBuildMCP, Light, then the screenshots again in Dark)
@@ -80,9 +84,9 @@ The agent runs a small throwaway server on the Mac, not committed. It answers th
 6. Make the catalog query fail and tap refresh: the bar shows, and the list with its downloaded ticks stays. Restore the query and tap Try again: the bar goes away.
 7. Search for "polka": the no-matches card shows. Clear search brings the list back.
 8. Make the server return no songs and refresh: "Nothing on the server yet" shows, and Downloaded still has its songs. Refresh with songs again: they return with the right ticks.
-9. Fresh install with the catalog query failing, then open Server: only the bar with "Check your connection and try again." shows.
+9. Stop the server, relaunch with `-ResetState` and open Server: within a few seconds only the bar with "Check your connection and try again." shows.
 10. `screenshot` at steps 2, 4, 6 and 8 matches the boards.
 
 ## Handoff
 
-The implementation PR lists what differs from the ticket or board on purpose: catalog sizes instead of response sizes, the two size fields on `ServerSong`, the one automatic refresh, the missing-audio notice, and the 240pt action area.
+The implementation PR lists what differs from the ticket or board on purpose: catalog sizes instead of response sizes, the two size fields on `ServerSong`, the one automatic refresh, a refresh that fails at once without a network, the missing-audio notice, and the 240pt action area.
