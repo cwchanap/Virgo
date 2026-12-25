@@ -208,6 +208,7 @@ struct ToyboxEmptyStateCard: View {
     private let message: String
     private let systemImage: String?
     private let actionLabel: String?
+    private let actionSystemImage: String?
     private let actionStyle: ToyboxEmptyStateActionStyle
     private let actionAccessibilityIdentifier: String?
     private let onAction: (() -> Void)?
@@ -217,6 +218,7 @@ struct ToyboxEmptyStateCard: View {
         message: String,
         systemImage: String? = nil,
         actionLabel: String? = nil,
+        actionSystemImage: String? = nil,
         actionStyle: ToyboxEmptyStateActionStyle = .primary,
         actionAccessibilityIdentifier: String? = nil,
         onAction: (() -> Void)? = nil
@@ -225,6 +227,7 @@ struct ToyboxEmptyStateCard: View {
         self.message = message
         self.systemImage = systemImage
         self.actionLabel = actionLabel
+        self.actionSystemImage = actionSystemImage
         self.actionStyle = actionStyle
         self.actionAccessibilityIdentifier = actionAccessibilityIdentifier
         self.onAction = onAction
@@ -293,10 +296,10 @@ struct ToyboxEmptyStateCard: View {
         if let actionLabel, let onAction {
             switch actionStyle {
             case .primary:
-                ToyboxInkPillButton(actionLabel, action: onAction)
+                ToyboxInkPillButton(actionLabel, systemImage: actionSystemImage, action: onAction)
                     .toyboxAccessibilityIdentifier(actionAccessibilityIdentifier)
             case .outline:
-                ToyboxOutlineButton(actionLabel, action: onAction)
+                ToyboxOutlineButton(actionLabel, systemImage: actionSystemImage, action: onAction)
                     .toyboxAccessibilityIdentifier(actionAccessibilityIdentifier)
             }
         }
