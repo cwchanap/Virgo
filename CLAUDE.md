@@ -279,7 +279,7 @@ The song catalog is fetched over GraphQL; the legacy REST configuration layer wa
 - `DTXAPIClient`: now **only** a `FileDownloading` implementation (raw HTTP GET that reports the
   bytes received). It no longer does catalog access or server-URL configuration.
 
-`ServerSongService` keeps one download state per `songId` (`downloadStates`) and the download `notices`
+`ServerSongService` keeps one download state per `songId` (`downloadStates`) and the `notices`
 the Songs screen shows. Byte progress lives in its own observable object, `SongDownloadProgress`,
 which only the row's progress area observes, so a progress tick redraws nothing else: keep it out of
 the service's `@Published` properties. An empty catalog refreshes once by itself when the Server list

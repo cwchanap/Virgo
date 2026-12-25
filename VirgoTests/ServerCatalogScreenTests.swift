@@ -287,21 +287,31 @@ struct ServerCatalogScreenTests {
             await stale.service.refreshCatalog()
             let cached = openServer(stale, size: size)
             try await settle()
+            #expect(spoken(cached).contains("Showing the songs from your last visit."))
             try snapshot(cached, "server-refresh-failed-over-list-\(width)")
             cached.close()
+        }
+    }
 
+    @Test("A download notice shows above the list until Dismiss", arguments: [1280, 390])
+    func downloadNotice(width: Int) async throws {
+        try await TestSetup.withTestSetup {
             let downloader = ServerSongServiceTests.MockServerSongDownloader()
             downloader.result = .imported(chartWarnings: [], missingAudio: [.bgm])
-            let warned = ScreenModel(
+            let model = ScreenModel(
                 downloader: downloader, statusManager: ServerSongServiceTests.MockServerSongStatusManager()
             )
-            _ = await warned.service.downloadAndImportSong(
+            _ = await model.service.downloadAndImportSong(
                 ServerSong(songId: "funk", title: "Funk Machine", artist: "Groove Unit", bpm: 104)
             )
-            let notice = openServer(warned, size: size)
+            let session = openServer(model, size: CGSize(width: width, height: 832))
+            defer { session.close() }
             try await settle()
-            try snapshot(notice, "server-notice-\(width)")
-            notice.close()
+            #expect(spoken(session).contains("Funk Machine was downloaded with problems."))
+            try snapshot(session, "server-notice-\(width)")
+            #expect(session.press(targetLabel: "Dismiss").accepted)
+            try await settle()
+            #expect(!spoken(session).contains("Funk Machine was downloaded with problems."))
         }
     }
 }
