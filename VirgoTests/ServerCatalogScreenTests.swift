@@ -258,9 +258,15 @@ struct ServerCatalogScreenTests {
             try await settle()
             #expect(spoken(loading).contains("Loading the catalog…"))
             try snapshot(loading, "server-loading-\(width)")
+            @MainActor func refreshX() -> CGFloat? {
+                loading.frames().first { $0.label == "Refresh server songs" }?.frame.minX
+            }
+            let refreshXWhileLoading = refreshX()
             held.isReleased = true
             try await settle()
             #expect(spoken(loading).contains("Nothing on the server yet"))
+            // Placeholders wider than the screen would push the header sideways.
+            #expect(refreshXWhileLoading != nil && refreshXWhileLoading == refreshX())
             try snapshot(loading, "server-empty-\(width)")
             loading.close()
 
