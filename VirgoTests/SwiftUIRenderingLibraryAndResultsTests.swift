@@ -262,29 +262,6 @@ struct SwiftUIRenderingLibraryAndResultsTests {
         }
     }
 
-    @Test("ServerSongsView renders empty, loading, and populated states")
-    func testServerSongsViewRenderingStates() async throws {
-        try await TestSetup.withTestSetup {
-            let idleService = ServerSongService()
-            SwiftUITestUtilities.assertViewWithEnvironment(
-                ServerSongsView(serverSongs: [], serverSongService: idleService, layoutMode: .grid)
-            )
-
-            let loadingService = ServerSongService()
-            loadingService.isRefreshing = true
-            SwiftUITestUtilities.assertViewWithEnvironment(
-                ServerSongsView(serverSongs: [], serverSongService: loadingService, layoutMode: .rows)
-            )
-
-            let populatedView = ServerSongsView(
-                serverSongs: [makeServerSong(title: "Server Song", isDownloaded: true)],
-                serverSongService: ServerSongService(),
-                layoutMode: .grid
-            )
-            SwiftUITestUtilities.assertViewWithEnvironment(populatedView)
-        }
-    }
-
     @Test("SongsTabView renders downloaded content and filtering state")
     func testSongsTabViewRendering() async throws {
         try await TestSetup.withTestSetup {

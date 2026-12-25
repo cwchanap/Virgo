@@ -7,6 +7,7 @@
 
 import SwiftUI
 import Foundation
+import Testing
 
 #if os(macOS)
 import AppKit
@@ -262,6 +263,19 @@ final class HostedAccessibilitySession {
             outcome = pressLabeledElement(roots: newWindows, targetLabel: targetLabel)
         } while !outcome.found && Date() < deadline
         return outcome
+    }
+
+    /// Writes what the host shows now as a PNG, for a person to compare with the boards.
+    func snapshot(to url: URL, colorScheme: ColorScheme) throws {
+        hostingView.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
+        pump()
+        hostingView.displayIfNeeded()
+        let rep = try #require(hostingView.bitmapImageRepForCachingDisplay(in: hostingView.bounds))
+        hostingView.cacheDisplay(in: hostingView.bounds, to: rep)
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try #require(rep.representation(using: .png, properties: [:])).write(to: url)
     }
 
     /// Orders the window out and restores the prior enhanced-UI value.

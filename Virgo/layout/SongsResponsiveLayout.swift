@@ -41,16 +41,11 @@ enum SongsHeaderLayout: Equatable {
 }
 
 enum SongsGrid {
-    /// Server cards. Adaptive columns: ~2 at 700pt, 3-4 on full iPad/macOS.
-    static let columns: [GridItem] = [
-        GridItem(.adaptive(minimum: 260, maximum: 360), spacing: Spacing.md)
-    ]
-
     static let downloadedGap: CGFloat = 22
     /// Downloaded cards: 3 columns at 1280pt inside `sidePadding`.
     static let downloadedColumns: [GridItem] = [
         GridItem(.adaptive(minimum: 290), spacing: downloadedGap)
     ]
-    /// Side padding of the header and the downloaded grid.
+    /// Side padding of the header, the downloaded grid and the server list.
     static let sidePadding: CGFloat = 44
 }

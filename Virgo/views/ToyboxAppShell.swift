@@ -157,7 +157,7 @@ struct ToyboxAppShell<Content: View>: View {
 
 /// The ground behind the dock. Songs is on Toybox; the others keep the old
 /// ground until their own tickets (VIRGO-46 removes the choice). Every
-/// destination still gets the old `VirgoTheme`, which the Server list draws with.
+/// destination still gets the old `VirgoTheme`, which the other screens draw with.
 private struct ShellGround: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     let isToybox: Bool
