@@ -98,6 +98,33 @@ final class SongsTabUITests: XCTestCase {
         XCTAssertTrue(waitForNoElement(containing: "No songs yet", in: app, timeout: 5))
     }
 
+    /// Real clicks and typing: a synthetic click in a unit test's window does not move
+    /// the focus on a headless CI runner.
+    @MainActor
+    func testClickOutsideTheSearchTextFocusesTheField() throws {
+        try tapStartButton()
+
+        let searchField = app.textFields["searchField"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        #if os(macOS)
+        // macOS reports only the text line, which starts after the magnifier.
+        let magnifierX: CGFloat = -19
+        #else
+        // iPadOS reports the whole pill. If that changes, 26 is no longer the magnifier.
+        XCTAssertGreaterThanOrEqual(searchField.frame.height, 44)
+        let magnifierX: CGFloat = 26
+        #endif
+
+        // Over the magnifier, 22pt above the middle: beside and above the text, and
+        // inside the pill only while it stays at least 44pt tall.
+        searchField.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: magnifierX, dy: -22))
+            .click()
+        app.typeText("Thunder")
+
+        XCTAssertEqual(searchField.value as? String, "Thunder")
+    }
+
     @MainActor
     func testClearSearchOnNoMatchesBringsTheSongsBack() throws {
         try tapStartButton()
