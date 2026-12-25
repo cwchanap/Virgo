@@ -246,7 +246,7 @@ struct ApolloSimfileClientTests {
             dtxFiles: [dtxDict], files: [fileDict]
         )
         let fields = VirgoGraphQL.SimfileFields(_dataDict: simfileDict)
-        let dto = Self.mapSimfileFields(fields)
+        let dto = ApolloSimfileClient.map(fields)
 
         #expect(dto.id == "s1")
         #expect(dto.title == "Song")
@@ -270,7 +270,7 @@ struct ApolloSimfileClientTests {
         let dtxDict = makeDtxFileDict(fileEncoding: "UTF_8")
         let simfileDict = makeSimfileDict(dtxFiles: [dtxDict])
         let fields = VirgoGraphQL.SimfileFields(_dataDict: simfileDict)
-        let dto = Self.mapSimfileFields(fields)
+        let dto = ApolloSimfileClient.map(fields)
 
         #expect(dto.dtxFiles[0].encoding == .utf8)
     }
@@ -280,7 +280,7 @@ struct ApolloSimfileClientTests {
         let dtxDict = makeDtxFileDict(fileEncoding: "LATIN_1")
         let simfileDict = makeSimfileDict(dtxFiles: [dtxDict])
         let fields = VirgoGraphQL.SimfileFields(_dataDict: simfileDict)
-        let dto = Self.mapSimfileFields(fields)
+        let dto = ApolloSimfileClient.map(fields)
 
         #expect(dto.dtxFiles[0].encoding == .shiftJIS)
     }
@@ -289,7 +289,7 @@ struct ApolloSimfileClientTests {
     func testMappingNilOptionals() {
         let simfileDict = makeSimfileDict(genre: nil, durationSeconds: nil)
         let fields = VirgoGraphQL.SimfileFields(_dataDict: simfileDict)
-        let dto = Self.mapSimfileFields(fields)
+        let dto = ApolloSimfileClient.map(fields)
 
         #expect(dto.genre == nil)
         #expect(dto.durationSeconds == nil)
@@ -303,7 +303,7 @@ struct ApolloSimfileClientTests {
         ]
         let simfileDict = makeSimfileDict(files: files)
         let fields = VirgoGraphQL.SimfileFields(_dataDict: simfileDict)
-        let dto = Self.mapSimfileFields(fields)
+        let dto = ApolloSimfileClient.map(fields)
 
         #expect(dto.fileKeys == ["song/bgm.m4a", "song/preview.mp3"])
     }
@@ -317,36 +317,5 @@ struct ApolloSimfileClientTests {
         let fields = VirgoGraphQL.SimfileFields(_dataDict: makeSimfileDict(files: files))
 
         #expect(ApolloSimfileClient.map(fields).fileSizes == ["song/bgm.m4a": 5000, "song/preview.mp3": 700])
-    }
-
-    /// Mirrors the private `ApolloSimfileClient.map(_:)` logic for test coverage.
-    private static func mapSimfileFields(_ s: VirgoGraphQL.SimfileFields) -> SimfileDTO {
-        SimfileDTO(
-            id: s.id,
-            title: s.title,
-            artist: s.artist,
-            bpm: s.bpm,
-            genre: s.genre,
-            tags: s.tags,
-            durationSeconds: s.durationSeconds,
-            updatedAt: s.updatedAt,
-            dtxFiles: s.dtxFiles.map { f in
-                let rawEncoding = f.fileEncoding.rawValue
-                let encoding: SimfileEncoding
-                if let parsed = SimfileEncoding(rawValue: rawEncoding) {
-                    encoding = parsed
-                } else {
-                    encoding = .shiftJIS
-                }
-                return DtxFileDTO(
-                    label: f.label,
-                    level: f.level,
-                    fileURL: f.fileUrl,
-                    fileSizeBytes: f.fileSizeBytes,
-                    encoding: encoding
-                )
-            },
-            fileKeys: s.files.map { $0.key }
-        )
     }
 }

@@ -21,7 +21,7 @@ One PR for the whole ticket. The spec owns the design values and decisions. This
 
 - [ ] Return the closed result from `ServerSongDownloader`, with the charts that were skipped and the audio that could not be fetched. Update the existing partial-failure test: only Easy is saved, and the result names the Hard chart. Audio skipped because no audio server is configured is not reported.
 - [ ] Replace `downloadingSongs` with the per-song download state, including failures and Retry. Clear it on import, on "already exists" and on delete. The current card and row keep using `isDownloading` until step 4.
-- [ ] Give the alert bar its narrow layout, and its button an optional icon and identifier.
+- [ ] Give the alert bar its narrow layout, and its button an optional icon.
 - [ ] Replace `errorMessage`, `warningMessage` and `AlertMessage` with the notice queue. In the same step, remove the two alerts from `SongsTabView` and show notices above both lists. Copy the song's title before the first `await`. A refresh failure uses only the refresh state, which clears when a refresh starts.
 - [ ] Add the one automatic refresh to the service, and turn off waiting for a connection in the catalog client.
 - [ ] Delete `deleteDownloadedSong` from the service and the status manager, with its tests.

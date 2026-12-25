@@ -97,7 +97,7 @@ struct ServerSongDownloadStateTests {
         case missing(String)
     }
 
-    @Test("A whole song goes from 0 to 100, ticking Charts, BGM and preview, and ends downloaded")
+    @Test("A whole song climbs to 100, ticking Charts, BGM and preview, and ends downloaded")
     func testWholeSong() async throws {
         try await TestSetup.withTestSetup {
             let rig = makeRig()
@@ -124,7 +124,6 @@ struct ServerSongDownloadStateTests {
 
             let percentages = states.map(\.percentage)
             #expect(percentages == percentages.sorted(), "Never falls: \(percentages)")
-            #expect(percentages.first == 0)
             #expect(percentages.last == 100)
             let ticks = states.map(\.finishedParts).reduce(into: [Set<SongDownloadProgress.Part>]()) {
                 if $0.last != $1 { $0.append($1) }

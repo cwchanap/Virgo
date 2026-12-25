@@ -76,24 +76,6 @@ enum SwiftUICoverageFixtures {
         return song
     }
 
-    static func makeServerChart(
-        difficulty: String = "medium",
-        difficultyLabel: String = "STANDARD",
-        level: Int = 50,
-        filename: String = "test.dtx",
-        size: Int = 1_024,
-        serverSong: ServerSong? = nil
-    ) -> ServerChart {
-        ServerChart(
-            difficulty: difficulty,
-            difficultyLabel: difficultyLabel,
-            level: level,
-            filename: filename,
-            size: size,
-            serverSong: serverSong
-        )
-    }
-
     static func makeServerSong(
         songId: String? = nil,
         title: String = "Fixture Server Song",

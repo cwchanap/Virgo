@@ -16,7 +16,6 @@ enum ServerSongDownloadState {
 
 @MainActor
 class ServerSongService: ObservableObject {
-    @Published var isLoading = false
     @Published var isRefreshing = false
     @Published private(set) var catalogRefreshFailed = false
     /// True until the server list has opened once and had its chance to refresh by itself.
@@ -60,8 +59,6 @@ class ServerSongService: ObservableObject {
         // the context's instances are destroyed by then and the fetch
         // traps fatally instead of throwing.
         guard !Task.isCancelled, modelContext != nil else { return }
-        isLoading = true
-        defer { isLoading = false }
         await refreshDownloadStatus()
     }
 

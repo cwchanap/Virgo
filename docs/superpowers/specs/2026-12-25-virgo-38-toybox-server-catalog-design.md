@@ -128,7 +128,7 @@ The row follows the header's three arrangements (`SongsHeaderLayout`), so Songs 
 
 **The automatic refresh always settles.** The first time the Server list opens, the service marks it as done, then refreshes only if nothing is cached and it has a model context. So it is never pending forever, and never fires later in the same launch.
 
-The bars stay above the scrolling list, so a refresh that fails while the user is scrolled down is still seen. The alert bar and empty-state card each get an optional icon on their button, and the bar's button gets an optional accessibility identifier. At narrow widths the bar puts its button under the text, with the same `ViewThatFits` rule as the empty-state card. The gameplay bars share this component and get the same behaviour.
+The bars stay above the scrolling list, so a refresh that fails while the user is scrolled down is still seen. The alert bar and empty-state card each get an optional icon on their button. At narrow widths the bar puts its button under the text, with the same `ViewThatFits` rule as the empty-state card. The gameplay bars share this component and get the same behaviour.
 
 ## Key trade-offs
 

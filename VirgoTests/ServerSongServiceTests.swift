@@ -162,7 +162,6 @@ struct ServerSongServiceTests {
         await service.loadServerSongs()
 
         #expect(status.refreshDownloadStatusCalled == false)
-        #expect(service.isLoading == false)
     }
 
     @Test("refreshCatalog is a no-op when modelContext is not set")
@@ -185,7 +184,6 @@ struct ServerSongServiceTests {
 
             await service.loadServerSongs()
             #expect(status.refreshDownloadStatusCalled)
-            #expect(service.isLoading == false)
         }
     }
 

@@ -109,7 +109,6 @@ struct ToyboxAlertBar: View {
     private let message: String
     private let actionLabel: String?
     private let actionSystemImage: String?
-    private let actionAccessibilityIdentifier: String?
     private let onAction: (() -> Void)?
 
     init(
@@ -117,14 +116,12 @@ struct ToyboxAlertBar: View {
         message: String,
         actionLabel: String? = nil,
         actionSystemImage: String? = nil,
-        actionAccessibilityIdentifier: String? = nil,
         onAction: (() -> Void)? = nil
     ) {
         self.title = title
         self.message = message
         self.actionLabel = actionLabel
         self.actionSystemImage = actionSystemImage
-        self.actionAccessibilityIdentifier = actionAccessibilityIdentifier
         self.onAction = onAction
     }
 
@@ -186,7 +183,6 @@ struct ToyboxAlertBar: View {
                 minHeight: ToyboxMetrics.minTouchTarget,
                 action: onAction
             )
-            .toyboxAccessibilityIdentifier(actionAccessibilityIdentifier)
         }
     }
 }
