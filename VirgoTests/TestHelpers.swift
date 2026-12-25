@@ -74,6 +74,16 @@ class TestContainer {
         isolatedContainers.removeValue(forKey: testId)
     }
 
+    private static var keptStores: [ModelContainer] = []
+
+    /// Keeps this test's store for the rest of the run. For tests that put a stored
+    /// model on screen: SwiftUI can lay out the closed window once more after the test,
+    /// and reading a model whose store is gone crashes the process. It keeps the
+    /// container, because the context does not keep its container alive.
+    static func keepActiveStoreAlive() {
+        keptStores.append(shared.container)
+    }
+
     /// Creates a `TestContainer` that is **not** registered in the static
     /// `isolatedContainers` dictionary. Use this when the caller already
     /// retains the container for the lifetime it needs (e.g. stored in a
