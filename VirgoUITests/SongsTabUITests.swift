@@ -20,6 +20,7 @@ final class SongsTabUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments.append("-UITesting")
         app.launchArguments.append("-ResetState")
+        app.useUnreachableCatalog()
         app.launch()
         dismissSetupAssistantIfPresent(returningTo: app)
     }
@@ -31,6 +32,7 @@ final class SongsTabUITests: XCTestCase {
         app.launchArguments.append("-UITesting")
         app.launchArguments.append("-ResetState")
         app.launchArguments.append("-SkipSeed")
+        app.useUnreachableCatalog()
         app.launch()
         dismissSetupAssistantIfPresent(returningTo: app)
     }

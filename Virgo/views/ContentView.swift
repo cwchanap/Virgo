@@ -204,6 +204,10 @@ struct ContentView: View {
         for song in songsToDelete {
             modelContext.delete(song)
         }
+        // The cached catalog goes too, so every UI test starts with an empty Server list.
+        for serverSong in (try? modelContext.fetch(FetchDescriptor<ServerSong>())) ?? [] {
+            modelContext.delete(serverSong)
+        }
         // Also drop the bundled-fixture deletion tombstone so a `-ResetState` run
         // re-seeds the bundled demo into the clean slate. Without this, a prior
         // recorded delete would suppress the re-seed even after wiping all songs.

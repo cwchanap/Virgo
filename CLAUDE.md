@@ -276,8 +276,14 @@ The song catalog is fetched over GraphQL; the legacy REST configuration layer wa
 - `ServerSongFileManager`: Local file system operations for downloaded songs
 - `ServerSongCache`: SwiftData-backed catalog cache; manual refresh validates a complete GraphQL snapshot, projects download status by exact `Song.serverSongId`, and replaces server cache metadata in one save. A vanished catalog ID never prunes local songs or audio.
 - `ServerSongStatusManager`: Tracks download/delete state and syncs with SwiftData. Download completion reconciles status through the current cache/context rather than directly mutating a retained cache object.
-- `DTXAPIClient`: now **only** a `FileDownloading` implementation (raw HTTP GET). It no longer does
-  catalog access or server-URL configuration.
+- `DTXAPIClient`: now **only** a `FileDownloading` implementation (raw HTTP GET that reports the
+  bytes received). It no longer does catalog access or server-URL configuration.
+
+`ServerSongService` keeps one download state per `songId` (`downloadStates`) and the download `notices`
+the Songs screen shows. Byte progress lives in its own observable object, `SongDownloadProgress`,
+which only the row's progress area observes, so a progress tick redraws nothing else: keep it out of
+the service's `@Published` properties. An empty catalog refreshes once by itself when the Server list
+first appears (`refreshCatalogIfEmpty()`); after that only the user refreshes it.
 
 ### Input System
 - `InputManager`: Real-time MIDI and keyboard input; delegates hit events to `InputTimingMatcher`
@@ -312,8 +318,8 @@ resolve in the XCTest host.
 while screens migrate one by one; HPA-1070 removes the Engraved tokens/fonts/components after
 migration completes. All Engraved and fixed-world Ink guidance above stays in force until then.
 
-**Migrated screens:** Songs (`SongsTabView` with its header, song card, narrow row and empty states;
-the server list it hosts is still Engraved) and gameplay. The floating-dock shell (`ToyboxAppShell`)
+**Migrated screens:** Songs (`SongsTabView` with its header, song card, narrow row and empty states,
+and the server list it hosts: `ServerSongsView` and `ServerSongRow`) and gameplay. The floating-dock shell (`ToyboxAppShell`)
 paints the ground around the dock for the selected destination: Toybox for Songs, Engraved for the
 rest (`ShellGround`).
 
