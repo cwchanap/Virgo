@@ -1,5 +1,6 @@
 import Testing
 import SwiftData
+import Combine
 import Foundation
 @testable import Virgo
 
@@ -11,10 +12,31 @@ struct ServerSongDownloaderTests {
         var responses: [String: Data] = [:]
         private(set) var requestedURLs: [String] = []
 
-        func downloadData(from url: URL) async throws -> Data {
+        func downloadData(
+            from url: URL, onBytesReceived: @escaping @Sendable (Int64) -> Void
+        ) async throws -> Data {
             requestedURLs.append(url.absoluteString)
             guard let data = responses[url.absoluteString] else {
                 throw URLError(.fileDoesNotExist)
+            }
+            return data
+        }
+    }
+
+    /// Reports each body in two halves, pausing so the reports reach the main actor.
+    private final class SteppingDownloader: FileDownloading, @unchecked Sendable {
+        var responses: [String: Data] = [:]   // by last path component
+        /// Runs before the first byte of a file.
+        var willDeliver: (@MainActor (String) -> Void)?
+
+        func downloadData(
+            from url: URL, onBytesReceived: @escaping @Sendable (Int64) -> Void
+        ) async throws -> Data {
+            guard let data = responses[url.lastPathComponent] else { throw URLError(.fileDoesNotExist) }
+            await willDeliver?(url.lastPathComponent)
+            for count in [data.count / 2, data.count] {
+                onBytesReceived(Int64(count))
+                try await Task.sleep(nanoseconds: 20_000_000)
             }
             return data
         }
@@ -490,6 +512,52 @@ struct ServerSongDownloaderTests {
         }
     }
 
+    // MARK: - Progress
+
+    @Test("Download progress climbs to 100 and ticks each part as it is saved")
+    func testDownloadFeedsProgress() async throws {
+        let mock = SteppingDownloader()
+        let dtx = dtxData("#TITLE: Steps\n#ARTIST: Tester\n#BPM: 120\n#DLEVEL: 50\n#03113: 01000000")
+        mock.responses = ["chart.dtx": dtx, "bgm.m4a": Data(count: 3_000), "preview.mp3": Data(count: 1_000)]
+        let config = makeConfig("ServerSongDownloaderTests.steps.\(UUID().uuidString)", withR2: true)
+        let downloader = ServerSongDownloader(
+            downloader: mock, fileManager: MockServerSongFileManager(), config: config
+        )
+
+        try await TestSetup.withTestSetup {
+            let serverSong = ServerSong(
+                songId: "steps", title: "Steps", artist: "Tester", bpm: 120.0,
+                charts: [ServerChart(
+                    difficulty: "easy", difficultyLabel: "Easy", level: 10, filename: "chart.dtx",
+                    size: dtx.count, fileURL: "\(r2Base)/steps/chart.dtx"
+                )],
+                hasBGM: true, hasPreview: true, bgmSize: 3_000, previewSize: 1_000
+            )
+            let progress = SongDownloadProgress()
+            var states: [SongDownloadProgress.State] = []
+            let subscription = progress.$state.dropFirst().sink { states.append($0) }
+            defer { subscription.cancel() }
+            var stateBeforeBGM: SongDownloadProgress.State?
+            mock.willDeliver = { name in
+                if name == "bgm.m4a" { stateBeforeBGM = progress.state }
+            }
+
+            _ = await downloader.downloadAndImportSong(
+                serverSong, container: TestContainer.shared.container, progress: progress
+            )
+
+            let percentages = states.map(\.percentage)
+            #expect(percentages == percentages.sorted(), "Never falls: \(percentages)")
+            #expect(percentages.last == 100)
+            #expect(percentages.contains { $0 > 20 && $0 < 60 }, "Bytes inside a file count: \(percentages)")
+            #expect(progress.state.parts == [.charts, .bgm, .preview])
+            #expect(progress.state.finishedParts == [.charts, .bgm, .preview])
+            #expect(stateBeforeBGM?.finishedParts == [.charts], "Charts tick before the BGM's first byte")
+            let chartShare = Double(dtx.count) / Double(dtx.count + 4_000)
+            #expect(stateBeforeBGM?.percentage == ToyboxProgressMath.percentage(chartShare))
+        }
+    }
+
     // MARK: - Audio download failure / no-R2 skip
 
     @Test("download continues successfully when audio download fails")
@@ -497,7 +565,9 @@ struct ServerSongDownloaderTests {
         final class SelectiveFailDownloader: FileDownloading, @unchecked Sendable {
             let dtxData: Data
             init(dtxData: Data) { self.dtxData = dtxData }
-            func downloadData(from url: URL) async throws -> Data {
+            func downloadData(
+                from url: URL, onBytesReceived: @escaping @Sendable (Int64) -> Void
+            ) async throws -> Data {
                 if url.absoluteString.hasSuffix(".dtx") { return dtxData }
                 throw URLError(.fileDoesNotExist)
             }
@@ -518,11 +588,16 @@ struct ServerSongDownloaderTests {
                 isDownloaded: false, hasBGM: true, hasPreview: true
             )
 
-            let (success, errorMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
+            let progress = SongDownloadProgress()
+            let (success, errorMessage) = await downloader.downloadAndImportSong(
+                serverSong, container: container, progress: progress
+            )
             #expect(success, "Import should succeed even when audio download fails")
             #expect(errorMessage == nil)
             #expect(fileManager.savedBGMData.isEmpty, "BGM must not be saved when download fails")
             #expect(fileManager.savedPreviewData.isEmpty, "Preview must not be saved when download fails")
+            #expect(progress.state.percentage == 100)
+            #expect(progress.state.finishedParts == [.charts], "A part that failed never ticks")
         }
     }
 
@@ -531,7 +606,9 @@ struct ServerSongDownloaderTests {
         final class StubDownloader: FileDownloading, @unchecked Sendable {
             let dtx: Data
             init(dtx: Data) { self.dtx = dtx }
-            func downloadData(from url: URL) async throws -> Data { dtx }
+            func downloadData(
+                from url: URL, onBytesReceived: @escaping @Sendable (Int64) -> Void
+            ) async throws -> Data { dtx }
         }
 
         let fileManager = MockServerSongFileManager()
@@ -554,9 +631,14 @@ struct ServerSongDownloaderTests {
                 isDownloaded: false, hasBGM: true, hasPreview: true
             )
 
-            let (success, errorMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
+            let progress = SongDownloadProgress()
+            let (success, errorMessage) = await downloader.downloadAndImportSong(
+                serverSong, container: container, progress: progress
+            )
             #expect(success, "Import should succeed without R2")
             #expect(errorMessage == nil)
+            #expect(progress.state.parts == [.charts], "Audio that is not fetched is not listed")
+            #expect(progress.state.percentage == 100)
             #expect(fileManager.savedBGMData.isEmpty)
             #expect(fileManager.savedPreviewData.isEmpty)
         }

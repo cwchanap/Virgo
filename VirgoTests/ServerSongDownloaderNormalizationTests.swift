@@ -18,7 +18,9 @@ struct ServerSongDownloaderNormalizationTests {
 
     private final class MockFileDownloader: FileDownloading, @unchecked Sendable {
         var responses: [String: Data] = [:]
-        func downloadData(from url: URL) async throws -> Data {
+        func downloadData(
+            from url: URL, onBytesReceived: @escaping @Sendable (Int64) -> Void
+        ) async throws -> Data {
             guard let data = responses[url.absoluteString] else {
                 throw URLError(.fileDoesNotExist)
             }

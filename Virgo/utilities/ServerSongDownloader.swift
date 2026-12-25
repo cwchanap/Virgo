@@ -36,7 +36,9 @@ class ServerSongDownloader {
     }
 
     @MainActor
-    func downloadAndImportSong(_ serverSong: ServerSong, container: ModelContainer) async -> (Bool, String?) {
+    func downloadAndImportSong(
+        _ serverSong: ServerSong, container: ModelContainer, progress: SongDownloadProgress? = nil
+    ) async -> (Bool, String?) {
         // Extract all needed data from serverSong BEFORE creating a new context
         // to avoid cross-context SwiftData relationship access.
         let snapshot = ServerSongSnapshot(from: serverSong)
@@ -48,8 +50,12 @@ class ServerSongDownloader {
                 return (false, "Song already exists in database")
             }
             let song = createSong(from: snapshot)
-            let chartWarnings = try await processCharts(for: song, from: snapshot, in: context)
-            await downloadOptionalFiles(for: song, snapshot: snapshot)
+            let audio = audioFiles(for: snapshot)
+            progress?.plan(
+                snapshot.charts.map { (.charts, $0.size) } + audio.map { ($0.part, $0.size) }
+            )
+            let chartWarnings = try await processCharts(for: song, from: snapshot, in: context, progress: progress)
+            await downloadAudio(audio, for: song, snapshot: snapshot, progress: progress)
             // Track saved file paths so we can clean them up if the database save fails
             if let bgmPath = song.bgmFilePath { savedFilePaths.append(bgmPath) }
             if let previewPath = song.previewFilePath { savedFilePaths.append(previewPath) }
@@ -104,19 +110,23 @@ class ServerSongDownloader {
     private func processCharts(
         for song: Song,
         from snapshot: ServerSongSnapshot,
-        in context: ModelContext
+        in context: ModelContext,
+        progress: SongDownloadProgress?
     ) async throws -> [String] {
         var successCount = 0
         var failedCharts: [String] = []
         var warnings: [String] = []
         let serverDuration = snapshot.durationSeconds
-        for chartSnapshot in snapshot.charts {
+        for (index, chartSnapshot) in snapshot.charts.enumerated() {
+            // A chart's index is its file index: the charts are planned first.
+            defer { progress?.end(file: index) }
             do {
                 if let warning = try await processChart(
                     chartSnapshot,
                     for: song,
                     in: context,
-                    serverDurationSeconds: serverDuration
+                    serverDurationSeconds: serverDuration,
+                    onBytesReceived: Self.report(to: progress, file: index)
                 ) {
                     warnings.append(warning)
                 }
@@ -131,6 +141,7 @@ class ServerSongDownloader {
                 reason: "All charts failed: \(failedCharts.joined(separator: ", "))"
             )
         }
+        if successCount > 0 { progress?.finish(.charts) }
         return warnings
     }
 
@@ -139,7 +150,8 @@ class ServerSongDownloader {
         _ chartSnapshot: ServerChartSnapshot,
         for song: Song,
         in context: ModelContext,
-        serverDurationSeconds: Int?
+        serverDurationSeconds: Int?,
+        onBytesReceived: @escaping @Sendable (Int64) -> Void
     ) async throws -> String? {
         guard !chartSnapshot.fileURL.isEmpty else {
             throw ServerSongImportError.invalidChartURL("(empty fileURL for \(chartSnapshot.filename))")
@@ -147,7 +159,7 @@ class ServerSongDownloader {
         guard let url = URL(string: chartSnapshot.fileURL) else {
             throw ServerSongImportError.invalidChartURL(chartSnapshot.fileURL)
         }
-        let data = try await downloader.downloadData(from: url)
+        let data = try await downloader.downloadData(from: url, onBytesReceived: onBytesReceived)
         guard let content = Self.decode(data, encoding: chartSnapshot.fileEncoding) else {
             throw ServerSongImportError.decodeFailed(chartSnapshot.filename)
         }
@@ -183,35 +195,61 @@ class ServerSongDownloader {
         return nil
     }
 
-    @MainActor
-    private func downloadOptionalFiles(for song: Song, snapshot: ServerSongSnapshot) async {
+    /// The audio that will be fetched: what the song has, when an audio server is configured.
+    private func audioFiles(for snapshot: ServerSongSnapshot) -> [AudioFile] {
         guard let base = config.r2BaseURL else {
-            Logger.database("No R2 base URL configured; skipping audio for \(song.title)")
-            return
+            Logger.database("No R2 base URL configured; skipping audio for \(snapshot.title)")
+            return []
         }
+        var files: [AudioFile] = []
         if snapshot.hasBGM {
-            await download(SimfileMapper.bgmURL(base: base, songId: snapshot.songId), kind: .bgm,
-                           songId: snapshot.songId, song: song)
+            let url = SimfileMapper.bgmURL(base: base, songId: snapshot.songId)
+            files.append(AudioFile(part: .bgm, url: url, size: snapshot.bgmSize))
         }
         if snapshot.hasPreview {
-            await download(SimfileMapper.previewURL(base: base, songId: snapshot.songId), kind: .preview,
-                           songId: snapshot.songId, song: song)
+            let url = SimfileMapper.previewURL(base: base, songId: snapshot.songId)
+            files.append(AudioFile(part: .preview, url: url, size: snapshot.previewSize))
+        }
+        return files
+    }
+
+    /// Audio is optional: a failure is logged and the song is imported without it.
+    @MainActor
+    private func downloadAudio(
+        _ files: [AudioFile], for song: Song, snapshot: ServerSongSnapshot, progress: SongDownloadProgress?
+    ) async {
+        for (offset, file) in files.enumerated() {
+            let index = snapshot.charts.count + offset
+            do {
+                let data = try await downloader.downloadData(
+                    from: file.url, onBytesReceived: Self.report(to: progress, file: index)
+                )
+                if file.part == .bgm {
+                    song.bgmFilePath = try fileManager.saveBGMFile(data, for: snapshot.songId)
+                } else {
+                    song.previewFilePath = try fileManager.savePreviewFile(data, for: snapshot.songId)
+                }
+                progress?.finish(file.part)
+            } catch {
+                Logger.database("Failed to download \(file.part) for \(song.title): \(error.localizedDescription)")
+            }
+            progress?.end(file: index)
         }
     }
 
-    private enum AudioKind { case bgm, preview }
-
-    @MainActor
-    private func download(_ url: URL, kind: AudioKind, songId: String, song: Song) async {
-        do {
-            let data = try await downloader.downloadData(from: url)
-            switch kind {
-            case .bgm: song.bgmFilePath = try fileManager.saveBGMFile(data, for: songId)
-            case .preview: song.previewFilePath = try fileManager.savePreviewFile(data, for: songId)
-            }
-        } catch {
-            Logger.database("Failed to download \(kind) for \(song.title): \(error.localizedDescription)")
+    /// Hands a download's byte counts, reported on any thread, to the main actor.
+    private static func report(
+        to progress: SongDownloadProgress?, file index: Int
+    ) -> @Sendable (Int64) -> Void {
+        { bytes in
+            Task { @MainActor in progress?.receive(bytes, file: index) }
         }
+    }
+
+    private struct AudioFile {
+        let part: SongDownloadProgress.Part
+        let url: URL
+        let size: Int
     }
 
     /// The level an imported chart gets; the server list shows the same one.
@@ -238,6 +276,8 @@ struct ServerSongSnapshot: Sendable {
     let charts: [ServerChartSnapshot]
     let hasBGM: Bool
     let hasPreview: Bool
+    let bgmSize: Int
+    let previewSize: Int
 
     @MainActor
     init(from serverSong: ServerSong) {
@@ -250,6 +290,8 @@ struct ServerSongSnapshot: Sendable {
         self.charts = serverSong.charts.map { ServerChartSnapshot(from: $0) }
         self.hasBGM = serverSong.hasBGM
         self.hasPreview = serverSong.hasPreview
+        self.bgmSize = serverSong.bgmSize
+        self.previewSize = serverSong.previewSize
     }
 }
 

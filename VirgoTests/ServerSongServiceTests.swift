@@ -30,7 +30,9 @@ struct ServerSongServiceTests {
         var responses: [String: Data] = [:]
         var throwsForAll = false
 
-        func downloadData(from url: URL) async throws -> Data {
+        func downloadData(
+            from url: URL, onBytesReceived: @escaping @Sendable (Int64) -> Void
+        ) async throws -> Data {
             if throwsForAll { throw URLError(.notConnectedToInternet) }
             guard let data = responses[url.absoluteString] else {
                 throw URLError(.fileDoesNotExist)
@@ -60,7 +62,7 @@ struct ServerSongServiceTests {
 
         @MainActor
         override func downloadAndImportSong(
-            _ serverSong: ServerSong, container: ModelContainer
+            _ serverSong: ServerSong, container: ModelContainer, progress: SongDownloadProgress?
         ) async -> (Bool, String?) {
             receivedSongIDs.append(serverSong.songId)
             return result
