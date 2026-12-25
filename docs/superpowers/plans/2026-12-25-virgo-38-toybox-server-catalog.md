@@ -1,0 +1,88 @@
+# VIRGO-38 — Toybox server catalog: implementation plan
+
+2026-12-25 · [VIRGO-38](https://app.plane.so/cwchanap/browse/VIRGO-38/) (was HPA-1016) · [Design spec](../specs/2026-12-25-virgo-38-toybox-server-catalog-design.md) · Base main `e2f5509`
+
+One PR for the whole ticket. The spec owns the design values and decisions. This file owns the order and the checks. Tests change in the same step as the code they cover, and each step leaves the app building.
+
+## Steps
+
+### 1. Sizes from the catalog
+
+- [ ] Keep each file's size in the catalog DTO, and store the BGM and preview sizes on `ServerSong`. The GraphQL query and the generated code do not change.
+- [ ] Reduce the server song loader's result to the total size and the available levels. Share the downloader's level mapping with it.
+
+### 2. Download progress
+
+- [ ] Extend `FileDownloading` so a download reports bytes received. Implement it in `DTXAPIClient` with a delegate-driven data task, and update the test fakes. Existing status-code and error behaviour stays.
+- [ ] Add `SongDownloadProgress` with unit tests: known sizes, unknown sizes, a file larger than expected, a failed file, late and out-of-order updates, and at most one publish per whole percent.
+- [ ] Feed it from `ServerSongDownloader`. Report audio that could not be fetched in the returned warning. Audio skipped because no audio server is configured is not a warning.
+
+### 3. Service state
+
+- [ ] Replace `downloadingSongs` with the per-song download state, including failures, Retry, and reconciling after a failure.
+- [ ] Replace `errorMessage`, `warningMessage` and `AlertMessage` with the notice queue. A refresh failure uses only the refresh state, which clears when a refresh starts.
+- [ ] Add the one automatic refresh for an empty cache.
+
+### 4. Row and list
+
+- [ ] Rebuild `ServerSongRow` with its three arrangements and four states, keeping the `serverSongRow-` identifier prefix.
+- [ ] Rebuild `ServerSongsView` as one list with the catalog states. Keep the loading, error and empty identifiers, and keep the rows keyed by `persistentModelID`.
+- [ ] Give the alert bar and empty-state card their optional icon and identifier.
+- [ ] Show notices in `SongsTabView` above both lists, and remove its two alerts.
+- [ ] Delete `ServerSongCard`, the Server grid columns, `DifficultyChip` and the tests that only covered them.
+
+### 5. UI tests and guidance
+
+- [ ] Drop the `serverSongCard-` prefix from the UI test helpers, and replace the "No Server Songs" checks. With the automatic refresh, a test may meet the loading rows, songs, the empty card or the refresh bar, so it accepts any of them and then checks that one's text.
+- [ ] Tests that wait for the refresh button to be enabled now also wait for the automatic refresh. Give that wait more than the client's 60-second limit, so a slow or missing server does not fail them.
+- [ ] Add a UI test: a Server search with no match shows the no-matches card, or the catalog state when nothing is cached, and Clear search empties the field.
+- [ ] `CLAUDE.md`: the Server list is on Toybox, progress lives in its own observable object, and the catalog refreshes once by itself when empty.
+
+## E2E acceptance criteria (run by an agent)
+
+Live checks run on one platform, an iPad simulator in landscape, through XcodeBuildMCP. Hosted macOS tests cover tooltips. The agent compares each screenshot with the ticket's boards.
+
+### A. Automated gates
+
+1. `swiftlint lint` reports no new errors.
+2. `VirgoTests` and `VirgoUITests` pass on macOS, run serially with parallel testing off.
+3. The iPad simulator build succeeds (`build_sim`).
+4. `grep -rnE "ServerSongCard|serverSongCard-|DifficultyChip|AlertMessage\(|downloadingSongs|No Server Songs" Virgo VirgoTests VirgoUITests --include=*.swift` finds nothing.
+
+### B. Download flow (macOS unit tests)
+
+1. **Bytes arrive in steps:** `DTXAPIClient`, with a test protocol that sends a body in several chunks, reports growing byte counts before it returns the data.
+2. **Whole song:** with a fake downloader that reports in steps, a song with charts, BGM and preview goes from 0 to 100 without falling. Parts tick in the order Charts, BGM, Preview, and the row's state ends as downloaded.
+3. **Missing audio:** when the BGM fails, the import succeeds, the BGM part never ticks, the bar still ends at 100, and one notice names the song and the BGM. With no audio server configured there is no notice and only Charts is listed.
+4. **Failure and Retry:** when all charts fail, the state is failed. A second try with a working fake ends as downloaded.
+5. **Already in the library:** a download that ends with "already exists" leaves the row downloaded, not failed.
+6. **Two downloads at once** keep separate progress, and a catalog refresh in the middle keeps both.
+7. **Redraws:** progress updates do not notify observers of `ServerSongService`.
+8. **Automatic refresh:** it runs once with an empty cache, not again after a failure, and never when songs are cached.
+
+### C. Hosted renders (macOS unit tests, PNGs written to `TOYBOX_ARTIFACT_DIR`)
+
+1. **1280 × 832, Light and Dark,** all four row states and all six tints: matches the update board. "Duration · size" lines up across states, and the failed row is not clipped.
+2. **1040, 834, 700 and 390, Light and Dark,** all four row states: matches the states board, with nothing clipped or overlapping. A long title is cut with an ellipsis and does not move the action area.
+3. **Each catalog state in the spec's table, Light and Dark,** matches the states board.
+4. **Search:** with songs cached and no match, the no-matches card shows, never "Nothing on the server yet".
+5. **Accessibility:** Download, the bar and Retry name the song, the bar's value is the percentage, and the download tooltip equals its label.
+
+### D. Live (XcodeBuildMCP, Light, then the screenshots again in Dark)
+
+The agent runs a small throwaway server on the Mac, not committed. It answers the `Simfiles` query, serves the repository's bundled `.dtx` and audio files, sends the audio in slow chunks (under the client's 60-second limit per file), and can be told to answer with errors. The app is pointed at it with the launch arguments `-GraphQLEndpointURL http://127.0.0.1:<port>/graphql -R2BaseURL http://127.0.0.1:<port>`. If iOS refuses plain HTTP there, the agent allows local networking in `Info.plist` for this run only and does not commit it.
+
+1. Fresh install, `-UITesting -ResetState -SkipSeed`. Tap Browse server: skeleton rows, then the list, without touching refresh. The Server count matches the server's list.
+2. Tap Download on one song. Over several `snapshot_ui` calls the percentage rises and never falls, and the parts tick in order. While it runs, scroll the list and start a second download: both advance.
+3. When it ends, the row shows the tick badge and the Downloaded count is one higher. Switch to Downloaded: the song is there with the same pads.
+4. Make the server fail one song's charts. Its row shows "Download failed" and Retry in the same place in the list, with no modal alert. Restore the server and tap Retry: it completes.
+5. Make the server fail only the BGM of another song. The song downloads, and a notice names it. Dismiss removes the notice.
+6. Make the catalog query fail and tap refresh: the bar shows, and the list with its downloaded ticks stays. Restore the query and tap Try again: the bar goes away.
+7. Search for "polka": the no-matches card shows. Clear search brings the list back.
+8. Make the server return no songs and refresh: "Nothing on the server yet" shows, and Downloaded still has its songs. Refresh with songs again: they return with the right ticks.
+9. Fresh install with the catalog query failing, then open Server: only the bar with "Check your connection and try again." shows.
+10. `screenshot` at steps 2, 4, 6 and 8 matches the boards.
+
+## Handoff
+
+The implementation PR lists what differs from the ticket or board on purpose: catalog sizes instead of response sizes, the two size fields on `ServerSong`, the one automatic refresh, the missing-audio notice, and the 240pt action area.

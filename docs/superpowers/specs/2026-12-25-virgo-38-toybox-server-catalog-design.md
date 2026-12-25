@@ -1,0 +1,124 @@
+# VIRGO-38 — Toybox Songs: server catalog rows and download states
+
+2026-12-25 · Proposed · [VIRGO-38](https://app.plane.so/cwchanap/browse/VIRGO-38/) (was HPA-1016) · Roadmap VIRGO-34 · [Implementation plan](../plans/2026-12-25-virgo-38-toybox-server-catalog.md)
+
+Baseline: main `e2f5509`. The only blocker, VIRGO-37 (Songs screen), is done.
+
+Design source, all attached to the ticket:
+
+- **Update board (2026-12-19):** the full-width list, Light and Dark. It wins where boards differ.
+- **States board (2026-12-25, `virgo-38-server-catalog-states`):** drawn for this plan. It shows what the update board leaves out, with the newer colours: the failed row, loading, empty, no matches, the alert bars, 834pt and 390pt.
+- **Earlier board (2026-12-12):** the origin of the state wording.
+
+## Goal and scope
+
+Move the Server list to Toybox, and show real download progress and failures in the row instead of a spinner and a modal alert.
+
+In scope:
+
+1. One tinted row per server song, at every width, with four states: not downloaded, downloading, downloaded, failed.
+2. Download progress: one percentage per song, and a tick for each finished part.
+3. Catalog states: loading, refresh failed, empty, and search with no matches.
+4. Inline alert bars in place of both modal alerts on the Songs screen.
+
+Non-goals:
+
+- Queueing, cancelling, resuming or background downloads. Server-side search or paging.
+- Retrying only the missing audio of a song that is already downloaded.
+- The song sheet and song deletion (VIRGO-39).
+- Moving chart parsing off the main thread. It stays where it is today.
+- Network time limits. With no connection, a refresh can show the loading rows for up to a minute before it fails, because the client waits for a connection as it does today.
+- Migration of cached catalog rows, security hardening and rare edge cases.
+
+## Two findings that change the ticket's decisions
+
+**1. The catalog already has the audio sizes.** The ticket says it lists chart sizes only, so the audio size must come from each response as its file starts. But the app's query already asks for `files { key size }`, and the client throws `size` away.
+
+Learning sizes late would also break the bar. Charts are small and come first, so it would reach 100% before the BGM starts, then sit there. So the client keeps the sizes from the catalog, and the total is known before the first byte. The row can then show the whole song's size, as the board does ("6.2 MB"), not only its charts.
+
+This adds two stored sizes to `ServerSong` (BGM and preview, 0 when unknown). It is a small exception to the roadmap's "no data model changes". Cached rows show the chart size until the next refresh.
+
+**2. The catalog is never loaded by itself.** Only the refresh button fetches it. A new user who taps "Browse server" would read "Nothing on the server yet" before the app has asked. So the app refreshes once by itself when the Server list opens with an empty cache, at most once per launch. How a refresh works does not change.
+
+## Architecture
+
+| Unit | Responsibility |
+|---|---|
+| `FileDownloading` / `DTXAPIClient` | The existing seam. A download also reports the bytes received so far. |
+| `SongDownloadProgress` (new) | One observable object per running download. Pure arithmetic: fraction and finished parts. No I/O. |
+| `ServerSongDownloader` | Lists the files it will fetch with their expected sizes, then feeds the progress object. Order and import rules do not change. |
+| `ServerSongService` | Owns one state per song (`downloading` or `failed`), the refresh state, and a queue of notices. |
+| `ServerSongRow` (rebuilt) | Draws a song and its state. Values and closures in, no service. |
+| `ServerSongsView` | Chooses list, loading, empty, no matches or refresh failed. |
+| `SongsTabView` | Shows the oldest notice above either list, in place of the two alerts. |
+
+`ServerSongCard`, the Server grid columns, and the loader's level text and difficulty chips are deleted.
+
+### Download state
+
+The service keeps one published dictionary from song ID to `downloading(progress)` or `failed`. It replaces `downloadingSongs`. A row resolves its state in this order: downloaded, downloading, failed, not downloaded.
+
+- **Failures last for the session.** Retry starts the same download again and clears the failure. The reason goes to the log. The row says only "Download failed", as in the ticket.
+- **States are keyed by song ID,** so a catalog refresh during a download does not lose them.
+- **Download status is reconciled after a failure too.** Otherwise a song that is already in the library would fail with "already exists" on every Retry.
+
+### Progress
+
+- **Fraction** = bytes received over expected bytes, across the files that will really be fetched. Audio counts only when the song has it and an audio server is configured.
+- **Each file is capped at its expected size,** and counts in full once it ends, whether it succeeded or not. A file of unknown size has no weight, so it never moves the bar.
+- **It never goes backwards.** Updates can arrive late or out of order, so the object ignores lower values.
+- **Redraws:** it publishes only when the whole percent changes, so at most 100 times per song. The row's progress area is its only reader. `ContentView` observes the service, so a percentage published there would redraw the whole app shell.
+- **Parts** are Charts, BGM and Preview, showing only those being fetched. A part ticks when it has been saved. Charts tick when all chart files are done and at least one was imported.
+
+The bytes come from a data task with its own delegate. The `async` `URLSession` calls do not deliver the per-chunk callback.
+
+### Notices
+
+One queue replaces `errorMessage` and `warningMessage`. Songs shows the oldest as a pink bar with Dismiss. Starting another download no longer wipes an unread warning.
+
+| Event | Shown |
+|---|---|
+| Refresh failed | Bar over the Server list with Try again, cleared when a refresh starts |
+| Download failed | In the row |
+| Imported with chart warnings | Notice that names the song |
+| BGM or preview could not be fetched | Same notice (new) |
+| Delete failed | Notice, until VIRGO-39 gives deletion its own place |
+
+The missing-audio notice is new because the design hides the parts line once a song is downloaded. Without it, a song that lost its BGM would look complete.
+
+## Layout
+
+The row follows the header's three arrangements (`SongsHeaderLayout`), so Songs keeps one set of breakpoints.
+
+| Width | Row |
+|---|---|
+| 1040pt or wider | One line, 80pt high: ring, title and artist (230pt), pads, "duration · size", action area |
+| 700 to 1040pt | Pads and "duration · size" under the title, action area on the right |
+| Below 700pt | The same, but the progress bar or failure sits on its own line under the text |
+
+- **Row:** the song's pale tint, 22pt radius, 4pt shadow, 14pt gap. Compact ring without preview, BPM text as on the Downloaded cards.
+- **Action area:** right-aligned, 240pt in the one-line row. The board's 214pt is too narrow for "Download failed" and Retry side by side.
+- **Not downloaded / downloaded:** 52pt round ink button / 52pt mint tick badge.
+- **Downloading:** compact grape bar, percentage, and parts line.
+- **Pads:** one per level the song has. The downloader's own mapping decides the level, so pads look the same before and after the download. The duration is left out when the catalog has none.
+- **VoiceOver:** the button, bar and Retry each name the song.
+
+### Catalog states
+
+| Situation | Shown |
+|---|---|
+| Nothing cached, first refresh pending or running | "Loading the catalog…" and four skeleton rows, not animated |
+| Nothing cached, refresh failed | Bar: "Check your connection and try again." |
+| Nothing cached, refresh succeeded | "Nothing on the server yet" with Refresh |
+| Songs cached, none match the search | "No songs match “…”" with Clear search |
+| Songs cached, refresh failed | Bar: "Showing the songs from your last visit.", list below |
+| Songs cached, refreshing | The list stays, the refresh button is disabled |
+
+The bars stay above the scrolling list, so a refresh that fails while the user is scrolled down is still seen. The alert bar and empty-state card each get an optional icon on their button, and the bar's button gets an optional accessibility identifier.
+
+## Key trade-offs
+
+- **Catalog sizes instead of response sizes.** A wrong size in the catalog makes the bar jump at the end of a file, but it stays within 0 to 100 and never goes backwards.
+- **One row component instead of card and row.** The board draws a list at full width, so the grid has no use here.
+- **Failures are not stored.** After a restart the row offers Download again, which does the same thing as Retry.
+- **`bgmDownloaded` and `previewDownloaded` stay on the model** with no screen reading them. Removing them belongs to the closeout ticket (VIRGO-46).
