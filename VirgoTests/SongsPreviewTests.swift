@@ -136,15 +136,10 @@ private final class PreviewScreen {
     private let clipPath: String
     private var session: HostedAccessibilitySession!
 
-    /// Kept for good: SwiftUI can still redraw or load the song after the test has
-    /// closed its window, and reading a song whose store is gone crashes the process.
-    /// The container, because its context does not keep it alive.
-    private static var stores: [ModelContainer] = []
-
     init() throws {
         clipPath = try AudioPlaybackServiceTests().makeTemporaryWAVPath(durationSeconds: 1.0)
         let song = SwiftUICoverageFixtures.makeSong(title: "Clip Song", previewFilePath: clipPath)
-        Self.stores.append(TestContainer.shared.container)
+        TestContainer.keepActiveStoreAlive()
         TestContainer.shared.context.insert(song)
         service = AudioPlaybackService(
             loadPlayer: { [loader] in try await loader.load($0) },

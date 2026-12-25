@@ -107,6 +107,7 @@ struct SongsCardRowTests {
     func narrowListRowOpensThePicker() async throws {
         try await TestSetup.withTestSetup {
             let song = makeSong()
+            TestContainer.keepActiveStoreAlive()
             TestContainer.shared.context.insert(song)
             let viewport = CGSize(width: 360, height: 400)
             let list = DownloadedSongsView(
