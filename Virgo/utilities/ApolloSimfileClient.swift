@@ -12,7 +12,7 @@ final class ApolloSimfileClient: SimfileFetching {
         config.timeoutIntervalForResource = 60.0
         config.httpMaximumConnectionsPerHost = 2
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.waitsForConnectivity = true
+        config.waitsForConnectivity = false
 
         let store = ApolloStore(cache: InMemoryNormalizedCache())
         let client = URLSessionClient(sessionConfiguration: config)

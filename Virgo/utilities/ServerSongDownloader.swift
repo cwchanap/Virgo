@@ -19,6 +19,14 @@ enum ServerSongImportError: LocalizedError {
     }
 }
 
+/// How a server song's download ended.
+enum ServerSongDownloadResult: Equatable {
+    /// Saved. What could not be brought over is named: skipped charts and missing audio.
+    case imported(chartWarnings: [String], missingAudio: [SongDownloadProgress.Part])
+    case alreadyExists
+    case failed(reason: String)
+}
+
 /// Downloads and imports a server song's charts and optional audio.
 class ServerSongDownloader {
     private let downloader: FileDownloading
@@ -38,7 +46,7 @@ class ServerSongDownloader {
     @MainActor
     func downloadAndImportSong(
         _ serverSong: ServerSong, container: ModelContainer, progress: SongDownloadProgress? = nil
-    ) async -> (Bool, String?) {
+    ) async -> ServerSongDownloadResult {
         // Extract all needed data from serverSong BEFORE creating a new context
         // to avoid cross-context SwiftData relationship access.
         let snapshot = ServerSongSnapshot(from: serverSong)
@@ -47,7 +55,7 @@ class ServerSongDownloader {
         var savedFilePaths: [String] = []
         do {
             if try songAlreadyExists(snapshot: snapshot, in: context) {
-                return (false, "Song already exists in database")
+                return .alreadyExists
             }
             let song = createSong(from: snapshot)
             let audio = audioFiles(for: snapshot)
@@ -55,21 +63,20 @@ class ServerSongDownloader {
                 snapshot.charts.map { (.charts, $0.size) } + audio.map { ($0.part, $0.size) }
             )
             let chartWarnings = try await processCharts(for: song, from: snapshot, in: context, progress: progress)
-            await downloadAudio(audio, for: song, snapshot: snapshot, progress: progress)
+            let missingAudio = await downloadAudio(audio, for: song, snapshot: snapshot, progress: progress)
             // Track saved file paths so we can clean them up if the database save fails
             if let bgmPath = song.bgmFilePath { savedFilePaths.append(bgmPath) }
             if let previewPath = song.previewFilePath { savedFilePaths.append(previewPath) }
             context.insert(song)
             try context.save()
-            let warning = chartWarnings.isEmpty ? nil : chartWarnings.joined(separator: " ")
-            return (true, warning)
+            return .imported(chartWarnings: chartWarnings, missingAudio: missingAudio)
         } catch {
             context.rollback()
             // Delete any audio files that were written before the database save failed
             for path in savedFilePaths {
                 fileManager.deleteFile(at: path, label: "audio")
             }
-            return (false, "Import failed: \(error.localizedDescription)")
+            return .failed(reason: "Import failed: \(error.localizedDescription)")
         }
     }
 
@@ -134,6 +141,9 @@ class ServerSongDownloader {
             } catch {
                 Logger.warning("Failed to process chart \(chartSnapshot.filename): \(error.localizedDescription)")
                 failedCharts.append(chartSnapshot.filename)
+                warnings.append(
+                    "The \(Self.appDifficulty(chartSnapshot.difficulty).rawValue) chart could not be imported."
+                )
             }
         }
         if successCount == 0, !snapshot.charts.isEmpty {
@@ -214,10 +224,12 @@ class ServerSongDownloader {
     }
 
     /// Audio is optional: a failure is logged and the song is imported without it.
+    /// Returns the parts that failed.
     @MainActor
     private func downloadAudio(
         _ files: [AudioFile], for song: Song, snapshot: ServerSongSnapshot, progress: SongDownloadProgress?
-    ) async {
+    ) async -> [SongDownloadProgress.Part] {
+        var missing: [SongDownloadProgress.Part] = []
         for (offset, file) in files.enumerated() {
             let index = snapshot.charts.count + offset
             do {
@@ -232,9 +244,11 @@ class ServerSongDownloader {
                 progress?.finish(file.part)
             } catch {
                 Logger.database("Failed to download \(file.part) for \(song.title): \(error.localizedDescription)")
+                missing.append(file.part)
             }
             progress?.end(file: index)
         }
+        return missing
     }
 
     /// Hands a download's byte counts, reported on any thread, to the main actor.

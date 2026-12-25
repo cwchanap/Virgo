@@ -1,13 +1,17 @@
 import Foundation
 import SwiftData
 
-struct AlertMessage: Identifiable {
+/// A problem told to the player in a bar above the lists, until dismissed.
+struct ServerSongNotice: Identifiable, Equatable {
     let id = UUID()
-    let text: String
+    let title: String
+    let message: String
+}
 
-    init(_ text: String) {
-        self.text = text
-    }
+/// What a server song's row shows while its download is neither not started nor done.
+enum ServerSongDownloadState {
+    case downloading(SongDownloadProgress)
+    case failed
 }
 
 @MainActor
@@ -15,9 +19,11 @@ class ServerSongService: ObservableObject {
     @Published var isLoading = false
     @Published var isRefreshing = false
     @Published private(set) var catalogRefreshFailed = false
-    @Published var errorMessage: AlertMessage?
-    @Published var warningMessage: AlertMessage?
-    @Published var downloadingSongs: Set<String> = []
+    /// True until the server list has opened once and had its chance to refresh by itself.
+    @Published private(set) var isAutomaticRefreshPending = true
+    /// Keyed by `ServerSong.songId`, which a catalog refresh keeps.
+    @Published var downloadStates: [String: ServerSongDownloadState] = [:]
+    @Published private(set) var notices: [ServerSongNotice] = []
     @Published var deletingSongs: Set<PersistentIdentifier> = []
 
     private var modelContext: ModelContext?
@@ -63,71 +69,55 @@ class ServerSongService: ObservableObject {
         guard let modelContext else { return }
 
         isRefreshing = true
-        errorMessage = nil
+        catalogRefreshFailed = false
         defer { isRefreshing = false }
 
         do {
             try await cache.refreshCatalog(modelContext: modelContext)
-            catalogRefreshFailed = false
         } catch {
             catalogRefreshFailed = true
-            errorMessage = AlertMessage("Failed to refresh server songs: \(error.localizedDescription)")
             Logger.error("Failed to refresh catalog: \(error)")
         }
     }
 
-    func downloadAndImportSong(_ serverSong: ServerSong) async -> Bool {
-        let isAlreadyDownloaded = serverSong.isDownloaded
-        let songId = serverSong.songId
-
-        // Check if already downloading to prevent race condition
-        let isDownloading = downloadingSongs.contains(songId)
-        if isDownloading {
-            return false
-        }
-
-        // Check if song is already downloaded
-        if isAlreadyDownloaded {
-            return false
-        }
-
-        downloadingSongs.insert(songId)
-        errorMessage = nil
-        warningMessage = nil
-
-        // Get container for background context
-        let container = modelContext?.container
-        guard let container = container else {
-            downloadingSongs.remove(songId)
-            errorMessage = AlertMessage("No model context available")
-            return false
-        }
-
-        // Perform download work on background thread
-        let (success, statusMessage) = await downloader.downloadAndImportSong(serverSong, container: container)
-
-        downloadingSongs.remove(songId)
-        if !success, let message = statusMessage {
-            errorMessage = AlertMessage(message)
-        } else if success, let warning = statusMessage {
-            warningMessage = AlertMessage(warning)
-        }
-
-        if success {
-            await refreshDownloadStatus()
-        }
-
-        return success
+    /// The one refresh the app starts by itself: when the server list first opens with
+    /// nothing cached. It is spent either way, so it never fires later in the same launch.
+    func refreshCatalogIfEmpty() async {
+        guard isAutomaticRefreshPending else { return }
+        isAutomaticRefreshPending = false
+        guard let modelContext,
+              (try? modelContext.fetchCount(FetchDescriptor<ServerSong>())) == 0 else { return }
+        await refreshCatalog()
     }
 
-    func deleteDownloadedSong(_ serverSong: ServerSong) async -> Bool {
-        guard let modelContext = modelContext else { return false }
-
-        let success = await statusManager.deleteDownloadedSong(serverSong, modelContext: modelContext)
-        if !success {
-            errorMessage = AlertMessage("Failed to delete downloaded song")
+    func downloadAndImportSong(_ serverSong: ServerSong) async -> Bool {
+        // Copied before the first await: a catalog refresh can delete this cache row.
+        let songId = serverSong.songId
+        let title = serverSong.title
+        guard !isDownloading(serverSong), !serverSong.isDownloaded else { return false }
+        guard let container = modelContext?.container else {
+            Logger.error("No model context available to download \(title)")
+            downloadStates[songId] = .failed
+            return false
         }
-        return success
+        let progress = SongDownloadProgress()
+        downloadStates[songId] = .downloading(progress)
+
+        let result = await downloader.downloadAndImportSong(serverSong, container: container, progress: progress)
+        switch result {
+        case .failed(let reason):
+            Logger.error("Failed to download \(title): \(reason)")
+            downloadStates[songId] = .failed
+            return false
+        case .imported(let chartWarnings, let missingAudio):
+            addNotice(title: title, chartWarnings: chartWarnings, missingAudio: missingAudio)
+        case .alreadyExists:
+            break
+        }
+        // Reconciled before the state is cleared, so the row goes straight to downloaded.
+        await refreshDownloadStatus()
+        downloadStates[songId] = nil
+        return result != .alreadyExists
     }
 
     func deleteLocalSong(_ song: Song) async -> Bool {
@@ -140,32 +130,53 @@ class ServerSongService: ObservableObject {
             return false
         }
 
+        // Copied before the first await: the song is gone once it is deleted.
+        let title = song.title
+        let serverSongId = song.serverSongId
         deletingSongs.insert(songKey)
-        errorMessage = nil
 
-        // Get container for background context
-        let container = modelContext?.container
-        guard let container = container else {
-            deletingSongs.remove(songKey)
-            errorMessage = AlertMessage("No model context available")
-            return false
+        var success = false
+        if let container = modelContext?.container {
+            // Perform deletion work on background thread
+            success = await statusManager.deleteLocalSong(song, container: container)
         }
-
-        // Perform deletion work on background thread
-        let success = await statusManager.deleteLocalSong(song, container: container)
 
         deletingSongs.remove(songKey)
-        if !success {
-            errorMessage = AlertMessage("Failed to delete local song")
-        } else {
-            // A refresh may have projected flags from the local song before the
-            // detached deletion committed. Reconcile the current cache row now
-            // that deletion has completed instead of leaving that replacement
-            // with stale downloaded state.
-            await refreshDownloadStatus()
+        guard success else {
+            notices.append(ServerSongNotice(
+                title: "Couldn’t delete \(title).", message: "Try deleting it again from Scores."
+            ))
+            return false
         }
+        // An old failure must not outlive the song it was about.
+        if let serverSongId { downloadStates[serverSongId] = nil }
+        // A refresh may have projected flags from the local song before the
+        // detached deletion committed. Reconcile the current cache row now
+        // that deletion has completed instead of leaving that replacement
+        // with stale downloaded state.
+        await refreshDownloadStatus()
+        return true
+    }
 
-        return success
+    func dismissNotice() {
+        guard !notices.isEmpty else { return }
+        notices.removeFirst()
+    }
+
+    /// One notice for everything an import could not bring over.
+    private func addNotice(title: String, chartWarnings: [String], missingAudio: [SongDownloadProgress.Part]) {
+        var sentences = chartWarnings
+        if !missingAudio.isEmpty {
+            let names = missingAudio.map { $0 == .bgm ? "BGM" : "preview" }.joined(separator: " and ")
+            let (verb, pronoun) = missingAudio.count == 1 ? ("is", "it") : ("are", "them")
+            sentences.append(
+                "The \(names) \(verb) missing. Delete the song and download it again to get \(pronoun)."
+            )
+        }
+        guard !sentences.isEmpty else { return }
+        notices.append(ServerSongNotice(
+            title: "\(title) was downloaded with problems.", message: sentences.joined(separator: " ")
+        ))
     }
 
     private func refreshDownloadStatus() async {
@@ -176,7 +187,8 @@ class ServerSongService: ObservableObject {
     // MARK: - Helper Methods
 
     func isDownloading(_ serverSong: ServerSong) -> Bool {
-        return downloadingSongs.contains(serverSong.songId)
+        if case .downloading = downloadStates[serverSong.songId] { return true }
+        return false
     }
 
     func isDeleting(_ song: Song) -> Bool {
