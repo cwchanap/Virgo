@@ -27,7 +27,8 @@ Non-goals:
 - Retrying only the missing audio of a song that is already downloaded.
 - The song sheet and song deletion (VIRGO-39).
 - Moving chart parsing off the main thread. It stays where it is today.
-- Network time limits. With no connection, a refresh can show the loading rows for up to a minute before it fails, because the client waits for a connection as it does today.
+- Download time limits. With no connection, a download still waits up to a minute before it fails, as today.
+- A message on the Scores tab when deleting a song fails there (VIRGO-39).
 - Migration of cached catalog rows, security hardening and rare edge cases.
 
 ## Two findings that change the ticket's decisions
@@ -38,21 +39,24 @@ Learning sizes late would also break the bar. Charts are small and come first, s
 
 This adds two stored sizes to `ServerSong` (BGM and preview, 0 when unknown). It is a small exception to the roadmap's "no data model changes". Cached rows show the chart size until the next refresh.
 
-**2. The catalog is never loaded by itself.** Only the refresh button fetches it. A new user who taps "Browse server" would read "Nothing on the server yet" before the app has asked. So the app refreshes once by itself when the Server list opens with an empty cache, at most once per launch. How a refresh works does not change.
+**2. The catalog is never loaded by itself.** Only the refresh button fetches it. A new user who taps "Browse server" would read "Nothing on the server yet" before the app has asked. So the app refreshes once by itself when the Server list opens with an empty cache, at most once per launch.
+
+The catalog client also stops waiting for a connection (`waitsForConnectivity` off). Today a refresh without a network can hang for up to a minute, which would leave a new user on the loading rows. Now it fails at once and shows Try again. The rest of the refresh does not change.
 
 ## Architecture
 
 | Unit | Responsibility |
 |---|---|
-| `FileDownloading` / `DTXAPIClient` | The existing seam. A download also reports the bytes received so far. |
+| `FileDownloading` / `DTXAPIClient` | The existing seam. A download also reports the bytes received so far, through a synchronous `@Sendable (Int64) -> Void` callback. |
 | `SongDownloadProgress` (new) | One observable object per running download. Pure arithmetic: fraction and finished parts. No I/O. |
-| `ServerSongDownloader` | Lists the files it will fetch with their expected sizes, then feeds the progress object. Order and import rules do not change. |
-| `ServerSongService` | Owns one state per song (`downloading` or `failed`), the refresh state, and a queue of notices. |
+| `ServerSongDownloader` | Lists the files it will fetch with their expected sizes, then feeds the progress object on the main actor. Returns a closed result instead of `(Bool, String?)`. Order and import rules do not change. |
+| `ServerSongService` | Owns one state per song (`downloading` or `failed`), the refresh state, the one automatic refresh, and a queue of notices. Writes the notice texts. |
 | `ServerSongRow` (rebuilt) | Draws a song and its state. Values and closures in, no service. |
-| `ServerSongsView` | Chooses list, loading, empty, no matches or refresh failed. |
-| `SongsTabView` | Shows the oldest notice above either list, in place of the two alerts. |
+| `ServerCatalogDisplayState` (new) | Closed enum and the pure function that picks it: loading, unavailable, empty, no matches, songs. |
+| `ServerSongsView` | Draws that state. Gets the filtered songs, whether anything is cached, the search text with its clear action, and the `SongsHeaderLayout` from `SongsTabView`. Measures nothing itself. |
+| `SongsTabView` | Shows the oldest notice above either list, in place of the two alerts. Both lists share its no-matches card. |
 
-`ServerSongCard`, the Server grid columns, and the loader's level text and difficulty chips are deleted.
+Deleted: `ServerSongCard`, the Server grid columns, the loader's level text and difficulty chips, and `deleteDownloadedSong` in the service and the status manager, which only tests call.
 
 ### Download state
 
@@ -60,17 +64,18 @@ The service keeps one published dictionary from song ID to `downloading(progress
 
 - **Failures last for the session.** Retry starts the same download again and clears the failure. The reason goes to the log. The row says only "Download failed", as in the ticket.
 - **States are keyed by song ID,** so a catalog refresh during a download does not lose them.
-- **Download status is reconciled after a failure too.** Otherwise a song that is already in the library would fail with "already exists" on every Retry.
+- **The downloader returns a closed result:** `imported(chartWarnings:missingAudio:)`, `alreadyExists` or `failed(reason)`. Only `failed` stores a failure. The other two clear the song's entry and reconcile the download status, so a song already in the library becomes downloaded.
+- **Deleting a song clears its entry too,** so its row goes back to not downloaded, never to an old failure.
 
 ### Progress
 
 - **Fraction** = bytes received over expected bytes, across the files that will really be fetched. Audio counts only when the song has it and an audio server is configured.
-- **Each file is capped at its expected size,** and counts in full once it ends, whether it succeeded or not. A file of unknown size has no weight, so it never moves the bar.
+- **Each file is capped at its expected size,** and counts in full once it ends, whether it succeeded or not. A file of unknown size has no weight, so it never moves the bar. When every size is unknown, the fraction is 0 until all files have ended, then 1.
 - **It never goes backwards.** Updates can arrive late or out of order, so the object ignores lower values.
-- **Redraws:** it publishes only when the whole percent changes, so at most 100 times per song. The row's progress area is its only reader. `ContentView` observes the service, so a percentage published there would redraw the whole app shell.
+- **Redraws:** it publishes only when the whole percent changes, so at most 100 times per song. Clamping and rounding come from `ToyboxProgressMath`, so the bar and its spoken value always agree. The row's progress area is its only reader. `ContentView` observes the service, so a percentage published there would redraw the whole app shell.
 - **Parts** are Charts, BGM and Preview, showing only those being fetched. A part ticks when it has been saved. Charts tick when all chart files are done and at least one was imported.
 
-The bytes come from a data task with its own delegate. The `async` `URLSession` calls do not deliver the per-chunk callback.
+The bytes come from a data task with its own delegate. The `async` `URLSession` calls do not deliver the per-chunk callback. The delegate calls the callback directly for each chunk, so every count is reported before the data is returned. A response other than 200 is cancelled before its body and still reports the status error, not a cancellation. Cancelling the caller cancels the task.
 
 ### Notices
 
@@ -82,7 +87,9 @@ One queue replaces `errorMessage` and `warningMessage`. Songs shows the oldest a
 | Download failed | In the row |
 | Imported with chart warnings | Notice that names the song |
 | BGM or preview could not be fetched | Same notice (new) |
-| Delete failed | Notice, until VIRGO-39 gives deletion its own place |
+| Delete failed | Notice that names the song |
+
+Songs are deleted only from the Scores tab, so the delete notice waits on Songs until the user goes there. Showing it in Scores stays with VIRGO-39, which moves deletion to the song sheet.
 
 The missing-audio notice is new because the design hides the parts line once a song is downloaded. Without it, a song that lost its BGM would look complete.
 
@@ -100,10 +107,12 @@ The row follows the header's three arrangements (`SongsHeaderLayout`), so Songs 
 - **Action area:** right-aligned, 240pt in the one-line row. The board's 214pt is too narrow for "Download failed" and Retry side by side.
 - **Not downloaded / downloaded:** 52pt round ink button / 52pt mint tick badge.
 - **Downloading:** compact grape bar, percentage, and parts line.
-- **Pads:** one per level the song has. The downloader's own mapping decides the level, so pads look the same before and after the download. The duration is left out when the catalog has none.
+- **Pads:** one per level the song has. The downloader's own mapping decides the level, so pads look the same before and after the download. The duration also uses the downloader's own format, and is left out when the catalog has none.
 - **VoiceOver:** the button, bar and Retry each name the song.
 
 ### Catalog states
+
+"Cached" means the whole catalog, before the search filter. A failed refresh can come with any cached list, so `no matches` and `songs` each carry that flag.
 
 | Situation | Shown |
 |---|---|
@@ -111,10 +120,12 @@ The row follows the header's three arrangements (`SongsHeaderLayout`), so Songs 
 | Nothing cached, refresh failed | Bar: "Check your connection and try again." |
 | Nothing cached, refresh succeeded | "Nothing on the server yet" with Refresh |
 | Songs cached, none match the search | "No songs match “…”" with Clear search |
-| Songs cached, refresh failed | Bar: "Showing the songs from your last visit.", list below |
+| Songs cached, refresh failed | Bar: "Showing the songs from your last visit.", with the list or the no-matches card below |
 | Songs cached, refreshing | The list stays, the refresh button is disabled |
 
-The bars stay above the scrolling list, so a refresh that fails while the user is scrolled down is still seen. The alert bar and empty-state card each get an optional icon on their button, and the bar's button gets an optional accessibility identifier.
+**The automatic refresh always settles.** The first time the Server list opens, the service marks it as done, then refreshes only if nothing is cached and it has a model context. So it is never pending forever, and never fires later in the same launch.
+
+The bars stay above the scrolling list, so a refresh that fails while the user is scrolled down is still seen. The alert bar and empty-state card each get an optional icon on their button, and the bar's button gets an optional accessibility identifier. At narrow widths the bar puts its button under the text, with the same `ViewThatFits` rule as the empty-state card. The gameplay bars share this component and get the same behaviour.
 
 ## Key trade-offs
 
