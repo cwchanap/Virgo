@@ -30,6 +30,30 @@ struct SwiftDataRelationshipLoaderTests {
         #expect(data.availableDifficulties.isEmpty)
     }
 
+    @Test("Server song loader lists the levels a song has and counts its audio in the size")
+    func testServerSongRelationshipDataLevelsAndSize() async throws {
+        try await TestSetup.withTestSetup {
+            let context = TestContainer.shared.context
+            let serverSong = ServerSong(
+                songId: "sized", title: "Sized", artist: "Artist", bpm: 120,
+                charts: [
+                    ServerChart(difficulty: "easy", difficultyLabel: "BASIC", level: 20,
+                                filename: "bas.dtx", size: 100),
+                    ServerChart(difficulty: "expert", difficultyLabel: "MASTER", level: 80,
+                                filename: "mas.dtx", size: 200)
+                ],
+                hasBGM: true, hasPreview: false, bgmSize: 1000, previewSize: 50
+            )
+            context.insert(serverSong)
+            try context.save()
+
+            let data = ServerSongRelationshipLoader.relationshipData(for: serverSong)
+
+            #expect(data.availableLevels == [.easy, .expert])
+            #expect(data.totalSize == 1300, "A preview the song does not offer is not counted")
+        }
+    }
+
     @Test("ChartRelationshipData initializes with default values")
     func testChartRelationshipDataInitialization() {
         let data = ChartRelationshipData(

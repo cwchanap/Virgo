@@ -268,11 +268,13 @@ class ChartRelationshipLoader: BaseSwiftDataRelationshipLoader<Chart, ChartRelat
 // MARK: - Server Song Relationship Loader
 struct ServerSongRelationshipData {
     let totalSize: Int
+    let availableLevels: Set<Difficulty>
     let levelText: String?
     let difficultyChips: [DifficultyChip]
 
     static let empty = ServerSongRelationshipData(
         totalSize: 0,
+        availableLevels: [],
         levelText: nil,
         difficultyChips: []
     )
@@ -303,7 +305,9 @@ class ServerSongRelationshipLoader: BaseSwiftDataRelationshipLoader<ServerSong, 
         guard SongRelationshipLoader.isModelAvailable(serverSong) else { return .empty }
 
         let charts = serverSong.charts.filter { SongRelationshipLoader.isModelAvailable($0) }
-        let totalSize = charts.reduce(0) { $0 + $1.size }
+        let audioSize = (serverSong.hasBGM ? serverSong.bgmSize : 0)
+            + (serverSong.hasPreview ? serverSong.previewSize : 0)
+        let totalSize = charts.reduce(audioSize) { $0 + $1.size }
         let levelText: String?
         if charts.count > 1 {
             let levels = charts.map { String($0.level) }.joined(separator: ", ")
@@ -319,6 +323,7 @@ class ServerSongRelationshipLoader: BaseSwiftDataRelationshipLoader<ServerSong, 
 
         return ServerSongRelationshipData(
             totalSize: totalSize,
+            availableLevels: Set(charts.map { ServerSongDownloader.appDifficulty($0.difficulty) }),
             levelText: levelText,
             difficultyChips: difficultyChips
         )

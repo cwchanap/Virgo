@@ -26,7 +26,9 @@ enum SimfileMapper {
             charts: charts,
             isDownloaded: false,
             hasBGM: hasFile(named: Self.bgmFilename, in: dto.fileKeys),
-            hasPreview: hasFile(named: "preview.mp3", in: dto.fileKeys)
+            hasPreview: hasFile(named: "preview.mp3", in: dto.fileKeys),
+            bgmSize: size(ofFile: Self.bgmFilename, in: dto.fileSizes),
+            previewSize: size(ofFile: "preview.mp3", in: dto.fileSizes)
         )
         song.lastUpdated = parseDate(dto.updatedAt)
         return song
@@ -68,6 +70,11 @@ enum SimfileMapper {
 
     private static func hasFile(named name: String, in keys: [String]) -> Bool {
         keys.contains { ($0 as NSString).lastPathComponent == name }
+    }
+
+    /// Catalog size of that file in bytes; 0 when the catalog does not say.
+    private static func size(ofFile name: String, in sizes: [String: Int]) -> Int {
+        sizes.first { ($0.key as NSString).lastPathComponent == name }?.value ?? 0
     }
 
     /// Shared formatter reused across all date parsing to avoid per-call allocation.

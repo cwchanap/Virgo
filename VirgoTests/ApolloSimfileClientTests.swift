@@ -308,6 +308,17 @@ struct ApolloSimfileClientTests {
         #expect(dto.fileKeys == ["song/bgm.m4a", "song/preview.mp3"])
     }
 
+    @Test("The client keeps each file's size from the catalog")
+    func testClientMapKeepsFileSizes() {
+        let files: [AnyHashable] = [
+            makeFileDict(key: "song/bgm.m4a", size: 5000),
+            makeFileDict(key: "song/preview.mp3", size: 700)
+        ]
+        let fields = VirgoGraphQL.SimfileFields(_dataDict: makeSimfileDict(files: files))
+
+        #expect(ApolloSimfileClient.map(fields).fileSizes == ["song/bgm.m4a": 5000, "song/preview.mp3": 700])
+    }
+
     /// Mirrors the private `ApolloSimfileClient.map(_:)` logic for test coverage.
     private static func mapSimfileFields(_ s: VirgoGraphQL.SimfileFields) -> SimfileDTO {
         SimfileDTO(

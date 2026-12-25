@@ -27,6 +27,7 @@ struct SimfileDTO: Equatable {
     let updatedAt: String        // ISO-8601 string
     let dtxFiles: [DtxFileDTO]
     let fileKeys: [String]       // `Simfile.files[].key`, for audio availability
+    var fileSizes: [String: Int] = [:]  // `Simfile.files[].size` by key, for audio sizes
 }
 
 /// One page of catalog results (`SimfileConnection`).
