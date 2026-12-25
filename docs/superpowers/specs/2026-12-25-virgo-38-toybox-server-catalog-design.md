@@ -65,14 +65,16 @@ The service keeps one published dictionary from song ID to `downloading(progress
 - **Failures last for the session.** Retry starts the same download again and clears the failure. The reason goes to the log. The row says only "Download failed", as in the ticket.
 - **States are keyed by song ID,** so a catalog refresh during a download does not lose them.
 - **The downloader returns a closed result:** `imported(chartWarnings:missingAudio:)`, `alreadyExists` or `failed(reason)`. Only `failed` stores a failure. The other two clear the song's entry and reconcile the download status, so a song already in the library becomes downloaded.
+- **Names for notices are copied before the first `await`,** for downloads and for deletes. A catalog refresh deletes and replaces every `ServerSong`, so the service never reads the model after an import returns.
 - **Deleting a song clears its entry too,** so its row goes back to not downloaded, never to an old failure.
 
 ### Progress
 
 - **Fraction** = bytes received over expected bytes, across the files that will really be fetched. Audio counts only when the song has it and an audio server is configured.
 - **Each file is capped at its expected size,** and counts in full once it ends, whether it succeeded or not. A file of unknown size has no weight, so it never moves the bar. When every size is unknown, the fraction is 0 until all files have ended, then 1.
+- **100% means finished.** While any planned file has not ended, the fraction is capped at 0.99, for the bar and the spoken value alike. Otherwise a BGM of unknown size, or one that rounds up from 99.5%, would show 100% while it still loads.
 - **It never goes backwards.** Updates can arrive late or out of order, so the object ignores lower values.
-- **Redraws:** it publishes only when the whole percent changes, so at most 100 times per song. Clamping and rounding come from `ToyboxProgressMath`, so the bar and its spoken value always agree. The row's progress area is its only reader. `ContentView` observes the service, so a percentage published there would redraw the whole app shell.
+- **Redraws:** it publishes when the whole percent or the set of finished parts changes, and both change together. The percentage changes at most 100 times per song. A part can tick at an unchanged percentage, as a small chart next to a large BGM does. Clamping and rounding come from `ToyboxProgressMath`, so the bar and its spoken value always agree. The row's progress area is its only reader. `ContentView` observes the service, so a percentage published there would redraw the whole app shell.
 - **Parts** are Charts, BGM and Preview, showing only those being fetched. A part ticks when it has been saved. Charts tick when all chart files are done and at least one was imported.
 
 The bytes come from a data task with its own delegate. The `async` `URLSession` calls do not deliver the per-chunk callback. The delegate calls the callback directly for each chunk, so every count is reported before the data is returned. A response other than 200 is cancelled before its body and still reports the status error, not a cancellation. Cancelling the caller cancels the task.
@@ -86,12 +88,13 @@ One queue replaces `errorMessage` and `warningMessage`. Songs shows the oldest a
 | Refresh failed | Bar over the Server list with Try again, cleared when a refresh starts |
 | Download failed | In the row |
 | Imported with chart warnings | Notice that names the song |
+| Some charts could not be imported | Same notice, naming those charts (new) |
 | BGM or preview could not be fetched | Same notice (new) |
 | Delete failed | Notice that names the song |
 
 Songs are deleted only from the Scores tab, so the delete notice waits on Songs until the user goes there. Showing it in Scores stays with VIRGO-39, which moves deletion to the song sheet.
 
-The missing-audio notice is new because the design hides the parts line once a song is downloaded. Without it, a song that lost its BGM would look complete.
+One import gives at most one notice. The two new cases are there because a downloaded row looks complete: the design hides the parts line, and the pads show the catalog's levels. Today a skipped chart only reaches the log. The import rules stay: a song with at least one good chart is imported, and one whose charts all fail is not.
 
 ## Layout
 
