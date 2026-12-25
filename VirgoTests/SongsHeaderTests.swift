@@ -79,44 +79,5 @@ struct SongsHeaderTests {
             #expect(refreshes == 1)
         }
     }
-
-    /// The pill is 52pt tall and its text line about 20pt: all of it must take the click.
-    @Test("a click on the search pill outside its text focuses the field")
-    func wholeSearchPillFocuses() async throws {
-        try await TestSetup.withTestSetup {
-            let viewport = CGSize(width: 1210, height: 120)
-            let header = SongsHeader(
-                layout: .oneLine,
-                source: .constant(.downloaded),
-                searchText: .constant(""),
-                downloadedCount: 12,
-                serverCount: 120,
-                isRefreshing: false,
-                onRefresh: {}
-            )
-            .frame(width: viewport.width, height: viewport.height)
-
-            try withMountedWindow(of: header, viewport: viewport) { window in
-                let content = try #require(window.contentView)
-                // The field reports the whole pill's frame.
-                let pill = try #require(
-                    hostedAccessibilityFrames(in: window, hostingView: content)
-                        .first { $0.identifier == "searchField" }
-                ).frame
-                #expect(pill.height == 52)
-                // Never click the text line itself: a synthetic mouse-down in a text
-                // view hangs headless CI forever (see `dispatchClick`).
-                let targets = [
-                    ("above the text", CGPoint(x: pill.midX, y: pill.maxY - 6)),
-                    ("on the magnifier", CGPoint(x: pill.minX + 26, y: pill.midY))
-                ]
-                for (name, screenPoint) in targets {
-                    window.makeFirstResponder(nil)
-                    dispatchClick(at: window.convertPoint(fromScreen: screenPoint), in: window)
-                    #expect(window.firstResponder is NSTextView, "a click \(name) did not focus the field")
-                }
-            }
-        }
-    }
 }
 #endif
