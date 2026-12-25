@@ -808,7 +808,7 @@ extension XCTestCase {
     }
 
     /// Switch to the Server list: its segment is selected, the refresh button is
-    /// there, and so is a server card or one of its placeholders.
+    /// there, and so is a server row or one of the list's placeholders.
     func switchToServerTab(app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
         guard selectSongsSource("songsSource.server", in: app, timeout: timeout) else { return false }
 
@@ -816,22 +816,12 @@ extension XCTestCase {
             && waitForServerContent(in: app, timeout: timeout)
     }
 
-    /// A server card or narrow row, downloaded or not.
-    func firstServerSong(in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
-            "serverSongCard-",
-            "serverSongRow-"
-        )).firstMatch
-    }
-
     /// A server song, or the loading, error or empty placeholder.
     func waitForServerContent(in app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
         // One query for all of them: checking them one at a time costs 0.5s each
         // and runs out of time before reaching the last placeholder.
         let predicate = NSPredicate(
-            format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@ OR identifier IN %@",
-            "serverSongCard-",
+            format: "identifier BEGINSWITH %@ OR identifier IN %@",
             "serverSongRow-",
             ["serverSongsLoadingState", "serverSongsRefreshErrorState", "serverSongsEmptyState"]
         )
@@ -868,17 +858,12 @@ extension XCTestCase {
             app.buttons["Browse server"].waitForExistence(timeout: timeout)
     }
 
-    /// Verify Songs tab empty state for Server tab
-    func verifyServerSongsEmptyState(app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
-        let emptyIcon = app.images["cloud"]
+}
 
-        return emptyIcon.waitForExistence(timeout: timeout) &&
-            waitForStaticText(containing: "No Server Songs", in: app, timeout: timeout) &&
-            waitForStaticText(
-                containing: "Tap the refresh button to load songs from the server",
-                in: app,
-                timeout: timeout
-            )
+extension XCUIApplication {
+    /// Points the catalog at a port nothing listens on: a refresh fails at once, and no test
+    /// depends on a real server. Call before `launch()`.
+    func useUnreachableCatalog() {
+        launchArguments += ["-GraphQLEndpointURL", "http://127.0.0.1:1/graphql"]
     }
-
 }

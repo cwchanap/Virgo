@@ -20,6 +20,7 @@ final class ServerSongsUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments.append("-UITesting")
         app.launchArguments.append("-ResetState")
+        app.useUnreachableCatalog()
         app.launch()
         dismissSetupAssistantIfPresent(returningTo: app)
     }
@@ -28,86 +29,18 @@ final class ServerSongsUITests: XCTestCase {
         app?.terminate()
     }
 
-    private func requireRefreshButton(timeout: TimeInterval = 5) throws -> XCUIElement {
-        guard let button = waitForFirstExisting([
-            app.buttons["refreshServerSongsButton"],
-            app.buttons["Refresh server songs"],
-            app.buttons["arrow.clockwise"]
-        ], timeout: timeout) else {
-            XCTFail("Refresh button should exist")
-            throw UITestFailure.elementNotFound("Refresh server songs")
-        }
-        return button
-    }
-
-    private func waitForEnabled(_ element: XCUIElement, timeout: TimeInterval = 10) -> Bool {
-        let enabledPredicate = NSPredicate(format: "enabled == true")
-        let enabledExpectation = expectation(for: enabledPredicate, evaluatedWith: element)
-        return XCTWaiter.wait(for: [enabledExpectation], timeout: timeout) == .completed
-    }
-
+    /// With no server to reach and nothing cached, the Server list shows the refresh bar.
+    /// The refresh itself is left to the hosted tests: this bar is there before and after it.
     @MainActor
-    func testServerSongsTab() throws {
+    func testServerTabOfflineShowsTheRefreshBar() throws {
         try openSongsView(in: app)
-
-        // Switch to Server tab
         XCTAssertTrue(switchToServerTab(app: app))
 
-        // Verify refresh button exists
-        let refreshButton = try requireRefreshButton()
-        XCTAssertTrue(waitForEnabled(refreshButton))
-
-        // Test refresh functionality
-        refreshButton.click()
-
-        XCTAssertTrue(waitForServerContent(in: app))
+        XCTAssertTrue(waitForStaticText(containing: "Couldn’t refresh the catalog.", in: app, timeout: 15))
+        XCTAssertTrue(waitForStaticText(containing: "Check your connection and try again.", in: app))
+        XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 5))
     }
-    
-    @MainActor
-    func testServerSongsEmptyState() throws {
-        try openSongsView(in: app)
 
-        // Switch to Server tab
-        XCTAssertTrue(switchToServerTab(app: app))
-        
-        // Wait for loading to complete and verify empty state (assuming no server connection)
-        // Wait for either empty state or songs to appear after network request
-        let emptyStateAppeared = waitForStaticText(containing: "No Server Songs", in: app, timeout: 8)
-        let songsAppeared = firstServerSong(in: app).waitForExistence(timeout: 8)
-        
-        XCTAssertTrue(
-            emptyStateAppeared || songsAppeared,
-            "Either empty state or songs should appear after network request"
-        )
-        
-        if emptyStateAppeared {
-            XCTAssertTrue(
-                waitForStaticText(containing: "No Server Songs", in: app),
-                "Empty state text should be visible"
-            )
-            XCTAssertTrue(
-                waitForStaticText(containing: "Tap the refresh button to load songs from the server", in: app),
-                "Instruction text should be visible"
-            )
-        }
-    }
-    
-    @MainActor
-    func testServerSongsRefreshButton() throws {
-        try openSongsView(in: app)
-
-        // Switch to Server tab
-        XCTAssertTrue(switchToServerTab(app: app))
-
-        let refreshButton = try requireRefreshButton()
-        XCTAssertTrue(waitForEnabled(refreshButton))
-
-        // Test refresh button tap
-        refreshButton.click()
-
-        XCTAssertTrue(waitForServerContent(in: app))
-    }
-    
     @MainActor
     func testSongsTabSearchFunctionality() throws {
         try openSongsView(in: app)
