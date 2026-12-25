@@ -128,6 +128,26 @@ struct ServerCatalogScreenTests {
         }
     }
 
+    @Test("The app lists server songs by title, whatever order they were cached in")
+    func rowsSortedByTitle() async throws {
+        try await TestSetup.withTestSetup {
+            let titles = ["Mike", "Zulu", "Alpha", "yankee", "Delta"]
+            for title in titles { try insert(title.lowercased(), title: title) }
+            TestContainer.keepActiveStoreAlive()
+            let app = ContentView()
+                .modelContainer(TestContainer.shared.container)
+                .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
+                .environmentObject(PracticeSettingsService())
+            let session = HostedAccessibilitySession(of: app, viewport: Self.wide)
+            defer { session.close() }
+            #expect(session.press(targetLabel: "Server \(titles.count)").accepted)
+            try await settle()
+
+            let shown = spoken(session).filter(titles.contains)
+            #expect(shown == ["Alpha", "Delta", "Mike", "yankee", "Zulu"], "got \(shown)")
+        }
+    }
+
     @Test("A failed first refresh is recovered by either refresh button",
           arguments: ["Refresh server songs", "Try again"])
     func refreshRecovers(button: String) async throws {

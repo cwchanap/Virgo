@@ -191,9 +191,11 @@ class ServerSongDownloader {
         )
         try chart.setRhythmMetadata(projection.chartMetadata)
         let parsedNotes = projection.notes.map { $0.makeNote(for: chart) }
-        parsedNotes.forEach { chart.notes.append($0) }
+        // Set each relationship once: appending one at a time grows with the square of the count.
+        chart.notes = parsedNotes
         let parsedControls = projection.controls.map { $0.makeControl(for: chart) }
-        parsedControls.forEach { context.insert($0); chart.controlEvents.append($0) }
+        parsedControls.forEach { context.insert($0) }
+        chart.controlEvents = parsedControls
         chart.bumpTimingRevision()
         context.insert(chart)
         if let warning = projection.warning {

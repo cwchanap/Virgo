@@ -12,7 +12,8 @@ struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var metronome: MetronomeEngine
     @Query private var allSongs: [Song]
-    @Query private var serverSongs: [ServerSong]
+    @Query(sort: [SortDescriptor(\ServerSong.title, comparator: .localizedStandard)])
+    private var serverSongs: [ServerSong]
     @StateObject private var serverSongService = ServerSongService()
     @StateObject private var audioPlaybackService = AudioPlaybackService()
     @State private var searchText = ""
