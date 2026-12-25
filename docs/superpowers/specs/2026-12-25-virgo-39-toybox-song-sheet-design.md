@@ -35,7 +35,7 @@ Non-goals:
 
 **2. The trophy chip shows when a chart has attempts, not only when it has a best score.** Best counts full-speed runs only. A chart played only at 75% has saved attempts but a best of 0. The chip then shows a dash, as the Scores list in VIRGO-43 does. Hiding it would read as "never played". A chart without attempts has no chip.
 
-**3. The sheet cannot be closed while it deletes.** Deleting takes a moment, and closing would leave a failure with nowhere to show.
+**3. The sheet cannot be closed while it deletes.** Deleting takes a moment, and closing would leave a failure with nowhere to show. This covers the system's own ways to close a sheet (swipe down, Escape) as well as the Close button.
 
 ## Architecture
 
@@ -43,15 +43,23 @@ Non-goals:
 |---|---|
 | `SongsTabView` | Owns which song is open, presents the sheet, and applies the preview rule. Passes play, preview and delete in as closures. |
 | `SongSheetContent` (new) | Plain values for one song and its charts, built once when the sheet opens. Pure and testable. |
-| `SongSheet` (new, replaces `DifficultyPickerSheet`) | Draws the content. Owns only the confirm, deleting and failed states. |
+| `SongSheet` (new, replaces `DifficultyPickerSheet`) | Draws the content. Owns the confirm, deleting and failed states, and which chart's scores are open: one scores sheet for the whole song sheet, not one per row. |
 | `SongSheetChartRow` (new, replaces `DifficultyExpansionView` and `ChartSelectionCard`) | One chart: playable or not. |
-| `ChartPracticeState` | Moves to its own file, because gameplay uses it too. Gains the short reason, which replaces `badgeTitle`. |
+| `ChartPracticeState` | Moves to its own file, because gameplay uses it too. Builds the chip text, which replaces `badgeTitle`. |
+| `RhythmDiagnosticPresentation` | Gains the short reason next to the long one, so all wording for a timing problem stays in one place. |
 | `DownloadedSongsView` | Reports which song was opened. No longer owns a sheet. |
 | `ServerSongService` | `deleteLocalSong` still returns success or failure. It no longer adds a notice. |
 
 ### Why the sheet draws values, not models
 
-Delete removes the song while its sheet is still on screen. Reading a deleted SwiftData model during a redraw crashes the app. So the title, chips, levels, note counts and scores are copied when the song is tapped, outside rendering, and the sheet never reads the `Song` or `Chart` again to draw. A row keeps its `Chart` only to start it, to open its scores and to resolve its timing.
+Delete removes the song while its sheet is still on screen. Reading a deleted SwiftData model during a redraw crashes the app. So everything the sheet draws is copied when the song is tapped, outside rendering:
+
+- for the song: its ID, title, artist, chips, and whether it has a preview
+- for each chart: its ID, difficulty, level, note count, score state, and what is already known about its timing
+
+The score state is one of three: no attempts, attempts without a full-speed best, or a best score.
+
+The sheet never reads the `Song` or `Chart` again to draw, and that includes the preview badge and the trigger that starts a row's timing check. A row keeps its `Chart` only to start it, to open its scores and to check its timing. The timing check first makes sure the chart still exists, and again after it has waited.
 
 Copying up front also means the sheet has its final height from the first frame, instead of growing when charts load.
 
@@ -62,11 +70,12 @@ Copying up front also means the sheet has its final height from the first frame,
 
 ### Preview
 
-The ring in the sheet uses the same preview action as the song card. The rule from VIRGO-37 stays: a clip never plays without its badge. The open sheet counts as a badge for its song, so:
+The ring in the sheet uses the same preview action as the song card. The rule from VIRGO-37 stays: a clip never plays without its badge. The open sheet counts as a badge for its own song only, so:
 
 - in the grid, a clip keeps playing when the sheet opens or closes
 - in the narrow list, a clip started in the sheet stops when the sheet closes
-- when the song is deleted, its clip stops
+- with one song's clip playing and another song's sheet open, changing to the narrow list still stops the clip
+- when a delete starts, the song's clip stops at once, also one that is still loading, because delete removes the audio file. It does not start again if the delete fails
 
 The sheet shows only the pause badge while playing, with no elapsed time, as on the board.
 
@@ -86,6 +95,8 @@ Two things follow from deleting outside Scores:
 
 The long description stays for the gameplay error screen and VoiceOver. The chip gets "Can't play: " plus a short reason, and "in bar N" when the diagnostic names a bar. Only the first timing problem is shown.
 
+The short reason lists every diagnostic by name, without a catch-all, so a new diagnostic does not compile until it has a reason.
+
 | Diagnostic | Short reason |
 |---|---|
 | Unsupported time signature | odd time signature |
@@ -95,7 +106,8 @@ The long description stays for the gameplay error screen and VoiceOver. The chip
 | Malformed, nonpositive or conflicting measure length | wrong bar length |
 | Too many measures | too many bars |
 | Overflow, resolution limit, rhythm-unit limit | timing too complex |
-| Anything else | unreadable timing |
+| Unsupported data version, inexact grid, inconsistent saved timing, and the drawing-only diagnostics | unreadable timing |
+| No diagnostic at all | unreadable timing |
 
 A chart whose timing is still being checked looks like a normal row with Play disabled, as today.
 
@@ -104,6 +116,8 @@ A chart whose timing is still being checked looks like a normal row with Play di
 ### Sheet
 
 A native `.sheet`, so the system handles focus, VoiceOver and the dimmed background. Its own background is clear, so the card can show its outline and hard shadow. The same presentation is applied to the confirm, which today sits on a system-coloured panel.
+
+The presentation has two styles, and the song sheet and the confirm card both follow it: **floating** (clear sheet, card with outline and hard shadow) and **filled** (the card colour fills the sheet, no outline or shadow). Filled is used in compact width, and on any platform that turns out not to draw a clear sheet.
 
 | Width | Sheet |
 |---|---|
@@ -114,7 +128,7 @@ The content scrolls when it does not fit. Sizing a sheet to its content needs iP
 
 ### Header
 
-A new large drum ring: 104pt outer, 66pt inner, 23pt BPM text, 38pt badge. Title 36 black, up to two lines. Artist 16. Neutral chips for time signature, duration and genre, which wrap. A 48pt round close button. In compact width: the regular 84pt ring and a 26pt title.
+A new large drum ring: 104pt outer, 66pt inner, 23pt BPM text, 38pt badge. Title 36 black, up to two lines. Artist 16. Neutral chips for time signature, duration and genre, which wrap onto a second line through a small flow layout, since the app has none. A 48pt round close button. In compact width: the regular 84pt ring and a 26pt title.
 
 ### Chart row
 
@@ -139,7 +153,7 @@ The number on the tile is the chart's own level, so it can differ from the board
 - Play reads "Play Easy". The trophy chip reads "Best score 204,310. Show scores for Easy.", or "No full-speed score yet. Show scores for Medium." Both have the same tooltip on macOS.
 - `chartDifficulty<Level>` and `chartScores<Level>` keep their identifiers. The picker's Done button becomes `songSheetCloseButton`.
 
-The scores sheet that the trophy chip opens gets a Done button. It has none today, so on macOS nothing on screen closes it.
+The scores sheet that the trophy chip opens gets a Done button. It has none today, so on macOS nothing on screen closes it. The button belongs to the sheet and not to `ChartScoresView`, which the Scores tab also opens with a Back button.
 
 ## Key trade-offs
 

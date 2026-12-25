@@ -9,37 +9,40 @@ One PR for the whole ticket. The spec owns the design values and decisions. This
 ### 1. Shared pieces
 
 - [ ] Add the large size to `ToyboxDrumRing`, with its preview badge, and show it in the gallery.
-- [ ] Add one shared sheet presentation (clear background, sized to content where the system supports it) and use it for `toyboxConfirmation`. Check it on macOS and iPad before building on it. If a platform does not draw a clear sheet, that platform fills the sheet with the card colour and drops the hard shadow. Note this in the PR.
+- [ ] Add one shared sheet presentation with the spec's floating and filled styles, sized to content where the system supports it. Use it for `toyboxConfirmation`, whose card drops its outline and shadow in the filled style.
+- [ ] Check a really presented sheet on macOS and on iPad before building on it. A hosted render is not enough, because it draws the view in a plain window. A platform that does not draw a clear sheet uses the filled style. Note this in the PR.
 
 ### 2. Practice state
 
-- [ ] Move `ChartPracticeState` to its own file and add the short reason from the spec's table. Test every timing-fatal code, with and without a bar number.
+- [ ] Add the short reason to `RhythmDiagnosticPresentation`, naming every diagnostic and with no `default`.
+- [ ] Move `ChartPracticeState` to its own file and build the chip text there. Test every timing-fatal code, with and without a bar number, and a chart without a diagnostic.
+- [ ] Make `ChartPracticeStateLoader` check that the chart still exists, before it reads it and after it waits.
 - [ ] Remove `badgeTitle` with the old row in step 3. The long reason and the VoiceOver explanation do not change.
 
 ### 3. The sheet
 
-- [ ] Add `SongSheetContent` with unit tests: sort order, trophy value for full-speed, slowed-only and unplayed charts, and grouping of large scores.
-- [ ] Build `SongSheetChartRow` and `SongSheet` with the regular and compact layouts.
-- [ ] Present it from `SongsTabView` for cards and rows, and extend the preview rule to the open sheet.
+- [ ] Add `SongSheetContent` with unit tests: sort order, the three score states (a best score wins, also without saved attempts), and grouping of large scores.
+- [ ] Build `SongSheetChartRow` and `SongSheet` with the regular and compact layouts, and the small flow layout for the header chips. No drawing code reads a `Song` or `Chart`.
+- [ ] Present it from `SongsTabView` for cards and rows, and extend the preview rule to the sheet of the previewed song.
 - [ ] Delete `DifficultyPickerSheet`, `DifficultyExpansionView`, `ChartSelectionCard` and `SongRowComponents.swift`, which only points to them. Move the tests that check that an unplayable chart cannot start to the new row.
-- [ ] Give the scores sheet a Done button.
+- [ ] Present scores once from `SongSheet`, with a Done button on that sheet and not in `ChartScoresView`.
 
 ### 4. Delete
 
-- [ ] Wire confirm, deleting, success and failure in the sheet.
+- [ ] Wire confirm, deleting, success and failure in the sheet. While deleting, block the system's own dismissal too. Stop the song's clip when the delete starts.
 - [ ] Remove the delete notice from `ServerSongService`, and the delete button, hidden-song set and service input from `LibraryView`. Remove the `isDeleting` inputs of the card and rows, and the unused button style.
 - [ ] Keep a copy of the title in `SongScoresView`.
 
 ### 5. UI tests and guidance
 
 - [ ] Seed two attempts for Thunder Beat in `-UITesting` runs: a full-speed one on Easy and a 75% one on Medium. The scores chip can then be tested without playing a song.
-- [ ] Update the shared UI test helpers to wait for the sheet's close button instead of "Select Difficulty".
-- [ ] UI tests: open and close the sheet, open Easy's scores, and delete with confirm. The delete test replaces `testLibraryDeleteButtonRemovesDownloadedSong` and its helper.
+- [ ] Update the shared UI test helpers: wait for the sheet's close button instead of "Select Difficulty", let the macOS fallback for a difficulty match the exact label "Play Easy", and find the trophy chip by "Show scores for Easy" instead of clicking to the right of Play, where the chip no longer is.
+- [ ] UI tests: open and close the sheet, open Easy's scores, and delete with confirm. They attach screenshots of the open sheet and the open confirm. The delete test replaces `testLibraryDeleteButtonRemovesDownloadedSong` and its helper.
 - [ ] `CLAUDE.md`: the song sheet is on Toybox, it draws copied values because it deletes its own song, and it is the only place to delete a song.
 
 ## E2E acceptance criteria (run by an agent)
 
-Live checks run on one platform, an iPad simulator in landscape, through XcodeBuildMCP. Hosted macOS tests cover tooltips and narrow width. The agent compares each screenshot with the ticket's boards.
+Live checks run on one platform, an iPad simulator in landscape, through XcodeBuildMCP. The one exception is how the system draws the sheet itself, which differs per platform, so the macOS UI tests' screenshots are checked too. Hosted macOS tests cover tooltips and narrow width. The agent compares each screenshot with the ticket's boards.
 
 ### A. Automated gates
 
@@ -53,10 +56,10 @@ Live checks run on one platform, an iPad simulator in landscape, through XcodeBu
 1. **Reasons:** every timing-fatal code gives a short reason from the spec's table. An unsupported time signature in the 34th bar gives "Can't play: odd time signature in bar 34".
 2. **Play:** Play passes exactly that row's chart. An unplayable row has no Play control, and one that is still being checked cannot be pressed.
 3. **Cancel:** Cancel in the confirm never calls delete, and the song is still in the store.
-4. **Delete succeeds:** the song and its charts leave the store and the sheet closes. Redrawing the sheet after the song is gone does not crash. Deleting the only song ends on the first-run screen.
+4. **Delete succeeds:** the song and its charts leave the store and the sheet closes. Redrawing the sheet after the song is gone does not crash, also when a timing check was still waiting. Deleting the only song ends on the first-run screen.
 5. **Delete fails:** with a store that refuses to save, the sheet stays open with the alert bar, the song stays, and no notice is added above the lists. A second try with a working store succeeds.
-6. **While deleting:** with the delete held, Close, Play, preview and the trophy chip are all disabled and only one delete runs.
-7. **Preview:** the existing preview tests still pass. New cases: in the list layout a clip started in the sheet plays, and stops when the sheet closes. In the grid it keeps playing after the sheet closes. A clip that is still loading follows the same rules.
+6. **While deleting:** with the delete held, Close, Play, preview and the trophy chip are all disabled and only one delete runs. In a really presented macOS sheet, Escape does not close it. After a failed delete, Escape closes it.
+7. **Preview:** the existing preview tests still pass. New cases: in the list layout a clip started in the sheet plays, and stops when the sheet closes. In the grid it keeps playing after the sheet closes. A clip that is still loading follows the same rules. With song A's clip playing and song B's sheet open, changing to the narrow list stops A. A clip, playing or loading, stops when its song's delete starts, before the delete finishes.
 8. **Scores behind the scenes:** with a song's score list mounted, delete the song and redraw. It shows "No charts available" and does not crash.
 
 ### C. Hosted renders (macOS unit tests, PNGs written to `TOYBOX_ARTIFACT_DIR`)
@@ -64,8 +67,10 @@ Live checks run on one platform, an iPad simulator in landscape, through XcodeBu
 1. **Full width, Light and Dark,** with a best score, a second best score, an unplayed chart and an unplayable one: matches the update board.
 2. **Preview playing, slowed-only, deleting, delete failed, Light and Dark:** matches the states board.
 3. **Compact, 390pt, Light and Dark:** matches the states board, with nothing clipped. The longest reason wraps.
-4. **Long content:** a very long title stops at two lines and does not push Close out. Six charts in a short window scroll, and Delete can still be reached.
+4. **Long content:** a very long title stops at two lines and does not push Close out. A long genre wraps to a second line of chips. Six charts in a short window scroll, and Delete can still be reached.
 5. **Accessibility:** Play, the trophy chip, Close and the preview each name what they act on, and their tooltips equal their labels.
+
+6. **Real macOS sheet:** the screenshots from the macOS UI tests show the song sheet and the confirm as presented by the system. In the floating style the outline and the whole hard shadow are visible with no system panel behind them. In the filled style there is no outline, shadow or clipped edge.
 
 ### D. Live (XcodeBuildMCP, Light, then the screenshots again in Dark)
 
@@ -80,4 +85,4 @@ Launch with `-UITesting -ResetState`, tap Start.
 
 ## Handoff
 
-The implementation PR lists what differs from the ticket or board on purpose: Delete already leaves Scores, the trophy chip with a dash for slowed-only charts, a sheet that stays open while deleting, the Done button on the scores sheet, and any platform that cannot draw a clear sheet.
+The implementation PR lists what differs from the ticket or board on purpose: Delete already leaves Scores, the trophy chip with a dash for slowed-only charts, a sheet that stays open while deleting, the Done button on the scores sheet, and any platform that uses the filled style because it cannot draw a clear sheet.
