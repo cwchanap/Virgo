@@ -6,6 +6,8 @@ struct ServerSongNotice: Identifiable, Equatable {
     let id = UUID()
     let title: String
     let message: String
+    /// The catalog song an import notice is about.
+    var songId: String?
 }
 
 /// What a server song's row shows while its download is neither not started nor done.
@@ -98,6 +100,8 @@ class ServerSongService: ObservableObject {
             downloadStates[songId] = .failed
             return false
         }
+        // What the last import reported, and its advice to delete the song, no longer holds.
+        notices.removeAll { $0.songId == songId }
         let progress = SongDownloadProgress()
         downloadStates[songId] = .downloading(progress)
 
@@ -108,7 +112,7 @@ class ServerSongService: ObservableObject {
             downloadStates[songId] = .failed
             return false
         case .imported(let chartWarnings, let missingAudio):
-            addNotice(title: title, chartWarnings: chartWarnings, missingAudio: missingAudio)
+            addNotice(songId: songId, title: title, chartWarnings: chartWarnings, missingAudio: missingAudio)
         case .alreadyExists:
             break
         }
@@ -162,7 +166,9 @@ class ServerSongService: ObservableObject {
     }
 
     /// One notice for everything an import could not bring over.
-    private func addNotice(title: String, chartWarnings: [String], missingAudio: [SongDownloadProgress.Part]) {
+    private func addNotice(
+        songId: String, title: String, chartWarnings: [String], missingAudio: [SongDownloadProgress.Part]
+    ) {
         var sentences = chartWarnings
         if !missingAudio.isEmpty {
             let names = missingAudio.map { $0 == .bgm ? "BGM" : "preview" }.joined(separator: " and ")
@@ -174,7 +180,8 @@ class ServerSongService: ObservableObject {
         }
         guard !sentences.isEmpty else { return }
         notices.append(ServerSongNotice(
-            title: "\(title) was downloaded with problems.", message: sentences.joined(separator: " ")
+            title: "\(title) was downloaded with problems.", message: sentences.joined(separator: " "),
+            songId: songId
         ))
     }
 
