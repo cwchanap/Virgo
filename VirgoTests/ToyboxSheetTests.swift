@@ -1,7 +1,8 @@
 // VirgoTests/ToyboxSheetTests.swift
 //
 // The shared Toybox sheet presentation (VIRGO-39): the floating/filled rule,
-// the confirmation card's per-style chrome, and PNG artifacts of both styles.
+// the real sheet chrome's hosted geometry, the confirmation card's per-style
+// chrome, and PNG artifacts of both styles.
 
 import SwiftUI
 import Testing
@@ -49,20 +50,162 @@ struct ToyboxSheetTests {
         #expect(modifier().confirmationCard().drawsOutlineAndShadow)
     }
 
-#if os(macOS)
     // MARK: - Platform rule pin (probe result, see task-1 report)
 
-    @Test("both platforms draw clear sheets: floating is the regular-width style")
+    @Test("iPad is filled at every width (probed panel); macOS stays floating (probe unverified)")
     func platformRuleMatchesProbe() {
-        // iPadOS 26.5 was probed 2026-12-26: the floating confirm kept its
-        // outline and whole hard shadow over the dimmed app, no system panel.
-        // macOS keeps floating by the same rule — its probe run is blocked by
-        // a wedged GUI session on the dev host (no newly launched app can
-        // open a window; task-1 report), so no macOS screenshot exists yet.
+        #if os(iOS)
+        // Real iPadOS 26.5 sheet probe on 2026-12-26: a system panel sat behind
+        // the clear-background sheet (probe/sheet-ipad-floating-attempt.png),
+        // so iPadOS draws no clear sheet — filled at every width.
+        #expect(!ToyboxSheetStyle.platformDrawsClearSheet)
+        #expect(ToyboxSheetStyle.current(horizontalSizeClass: .regular) == .filled)
+        #expect(ToyboxSheetStyle.current(horizontalSizeClass: .compact) == .filled)
+        #else
+        // macOS keeps floating by the rule's default. NO macOS screenshot
+        // exists: the dev host's GUI session blocks every macOS UI test, so
+        // this half is not screenshot-verified; if the macOS probe shows a
+        // panel, the platform rule flips to filled.
         #expect(ToyboxSheetStyle.platformDrawsClearSheet)
         #expect(ToyboxSheetStyle.current(horizontalSizeClass: nil) == .floating)
         #expect(ToyboxSheetStyle.current(horizontalSizeClass: .regular) == .floating)
         #expect(ToyboxSheetStyle.current(horizontalSizeClass: .compact) == .filled)
+        #endif
+    }
+
+#if os(macOS)
+    // MARK: - Hosted chrome geometry (real ToyboxSheetChrome with a probe child)
+
+    /// Distinct from every chrome colour, so "the margin shows what is behind
+    /// the chrome" is a pixel check, not an assumption.
+    private static let underlay = Color(red: 0.15, green: 0.75, blue: 0.35)
+
+    private static let underlayPixel = RasterPixel(red: 38, green: 191, blue: 89, alpha: 255)
+    private static let cardPixel = RasterPixel(red: 255, green: 255, blue: 255, alpha: 255)
+
+    /// Renders the real chrome with an expanding, fixed-height probe child in
+    /// `viewport`, measuring the child's frame via accessibility (converted to
+    /// viewport coordinates, top-left origin) and rasterizing the whole canvas.
+    @MainActor
+    private func chromeProbe(
+        style: ToyboxSheetStyle,
+        isCompactWidth: Bool,
+        viewport: CGSize,
+        childHeight: CGFloat
+    ) throws -> (bitmap: RasterBitmap, child: CGRect) {
+        func canvas() -> some View {
+            ToyboxSheetChrome(
+                style: style,
+                isCompactWidth: isCompactWidth,
+                content: {
+                    Rectangle()
+                        .fill(Color.blue)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: childHeight)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("probe child")
+                }
+            )
+            .background(Self.underlay)
+        }
+        let measured = hostedAccessibilityFramesAndWindow(of: canvas(), viewport: viewport)
+        let child = try #require(
+            measured.frames.first { $0.label == "probe child" },
+            "no probe child element in the hosted chrome"
+        )
+        // AX frames are screen coordinates, bottom-left origin.
+        let window = measured.windowFrame
+        let frame = CGRect(
+            x: child.frame.minX - window.minX,
+            y: window.maxY - child.frame.maxY,
+            width: child.frame.width,
+            height: child.frame.height
+        )
+        let bitmap = try rasterizeHostedView(canvas(), size: viewport, colorScheme: .light)
+        return (bitmap, frame)
+    }
+
+    private func assertInset(_ child: CGRect, viewport: CGSize, expected: CGFloat) {
+        #expect(abs(child.minX - expected) <= 0.5, "left inset \(child.minX)")
+        #expect(abs(child.minY - expected) <= 0.5, "top inset \(child.minY)")
+        #expect(abs(viewport.width - child.maxX - expected) <= 0.5, "right inset \(viewport.width - child.maxX)")
+        #expect(abs(viewport.height - child.maxY - expected) <= 0.5, "bottom inset \(viewport.height - child.maxY)")
+    }
+
+    private func assertMargin(_ bitmap: RasterBitmap, viewport: CGSize, equals expected: RasterPixel) {
+        let corners = [
+            CGPoint(x: 5, y: 5),
+            CGPoint(x: viewport.width - 6, y: viewport.height - 6),
+            CGPoint(x: 5, y: viewport.height / 2)
+        ]
+        for point in corners {
+            let pixel = bitmap.pixel(at: Int(point.y) * bitmap.width + Int(point.x))
+            #expect(
+                channelDelta(pixel, expected) <= 24,
+                "margin at \(point) must show \(expected); got \(pixel)"
+            )
+        }
+    }
+
+    @MainActor
+    @Test("floating chrome insets the child 26pt on every side with a clear margin")
+    func floatingChromeInsetsAndClearMargin() throws {
+        let viewport = CGSize(width: 700, height: 400)
+        // Expanding child, 348 tall = 400 − 2×26: it fits, so every inset is
+        // the chrome's padding itself and the child spans 700 − 52.
+        let (bitmap, child) = try chromeProbe(
+            style: .floating, isCompactWidth: false, viewport: viewport, childHeight: 348
+        )
+        assertInset(child, viewport: viewport, expected: 26)
+        #expect(abs(child.width - 648) <= 0.5, "got \(child.width)")
+        assertMargin(bitmap, viewport: viewport, equals: Self.underlayPixel)
+    }
+
+    @MainActor
+    @Test("floating chrome caps a child wider than 680pt at 680pt")
+    func floatingChromeCapsAt680() throws {
+        let viewport = CGSize(width: 800, height: 400)
+        let (_, child) = try chromeProbe(
+            style: .floating, isCompactWidth: false, viewport: viewport, childHeight: 348
+        )
+        #expect(abs(child.width - 680) <= 0.5, "got \(child.width)")
+        #expect(abs(child.minX - 60) <= 0.5, "cap centers the card: \(child.minX)")
+    }
+
+    @MainActor
+    @Test("filled chrome at regular width: 26pt inset on every side and card colour across the bounds")
+    func filledRegularChromeInsetsAndCard() throws {
+        let viewport = CGSize(width: 700, height: 400)
+        let (bitmap, child) = try chromeProbe(
+            style: .filled, isCompactWidth: false, viewport: viewport, childHeight: 348
+        )
+        assertInset(child, viewport: viewport, expected: 26)
+        #expect(abs(child.width - 648) <= 0.5, "got \(child.width)")
+        assertMargin(bitmap, viewport: viewport, equals: Self.cardPixel)
+    }
+
+    @MainActor
+    @Test("filled chrome at regular width also caps a child wider than 680pt at 680pt")
+    func filledRegularChromeCapsAt680() throws {
+        let viewport = CGSize(width: 800, height: 400)
+        let (_, child) = try chromeProbe(
+            style: .filled, isCompactWidth: false, viewport: viewport, childHeight: 348
+        )
+        #expect(abs(child.width - 680) <= 0.5, "got \(child.width)")
+        #expect(abs(child.minX - 60) <= 0.5, "got \(child.minX)")
+    }
+
+    @MainActor
+    @Test("filled chrome at compact width: 16pt inset on every side, spans the sheet, card colour")
+    func filledCompactChromeGeometry() throws {
+        let viewport = CGSize(width: 700, height: 400)
+        // Expanding child, 368 tall = 400 − 2×16.
+        let (bitmap, child) = try chromeProbe(
+            style: .filled, isCompactWidth: true, viewport: viewport, childHeight: 368
+        )
+        assertInset(child, viewport: viewport, expected: 16)
+        #expect(abs(child.width - 668) <= 0.5, "compact child spans the sheet minus padding; got \(child.width)")
+        assertMargin(bitmap, viewport: viewport, equals: Self.cardPixel)
     }
 
     // MARK: - Hosted artifacts (RenderRasterProbe is AppKit-backed)
@@ -84,9 +227,9 @@ struct ToyboxSheetTests {
             )
             .confirmationCard(style: style)
         }
-        // Floating shows the card on the ground with outline + hard shadow;
-        // filled simulates the sheet filled with the card colour, so the
-        // card's slab chrome is gone.
+        // Human artifacts only: hand-built backgrounds, and neither render
+        // mounts the real sheet chrome — the hosted chrome tests above cover
+        // that. These PNGs just show the confirm card per style for review.
         let floating = try rasterizeHostedView(
             card(style: .floating)
                 .padding(30)
@@ -107,7 +250,7 @@ struct ToyboxSheetTests {
         )
         #expect(
             differingPixelFraction(floating, filled) > 0.005,
-            "floating and filled cards must render differently (outline/shadow chrome)"
+            "the card's own slab chrome (outline/shadow) must differ per style"
         )
         for url in [
             directory.appendingPathComponent("sheet-style-floating.png"),
