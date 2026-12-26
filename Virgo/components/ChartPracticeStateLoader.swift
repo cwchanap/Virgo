@@ -60,9 +60,20 @@ final class ChartPracticeStateLoader: ObservableObject {
     }
 
     /// Delete can remove a chart while a row's timing check is still waiting;
-    /// reading a deleted SwiftData model traps. Context-less charts (mock and
-    /// preview charts) stay resolvable — only deletion skips the load.
+    /// reading a deleted SwiftData model traps. Same-context deletion reports
+    /// `isDeleted` immediately, but production deletes on a background
+    /// `ModelContext(container)` and saves — the retained instance then keeps
+    /// reporting `isDeleted == false`, so the store itself is asked instead.
+    /// A context fetch includes pending changes, so never-inserted charts
+    /// (mock/preview, no context) and not-yet-saved charts stay usable — only
+    /// deletion skips the load.
     private static func chartIsUsable(_ chart: Chart) -> Bool {
-        !chart.isDeleted
+        guard !chart.isDeleted else { return false }
+        guard let context = chart.modelContext else { return true }
+        let chartID = chart.persistentModelID
+        let remaining = (try? context.fetchCount(FetchDescriptor<Chart>(
+            predicate: #Predicate<Chart> { $0.persistentModelID == chartID }
+        ))) ?? 0
+        return remaining > 0
     }
 }
