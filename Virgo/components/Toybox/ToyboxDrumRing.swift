@@ -129,9 +129,10 @@ struct ToyboxDrumRing: View {
     }
 
     /// Ring with the bottom-trailing preview badge. ONE native Button
-    /// wraps ring + badge (no nested controls). Compact/row rings cannot
-    /// carry a preview because only these inits accept a
-    /// `ToyboxPreviewAction`; the song sheet opts into `.large` (VIRGO-39).
+    /// wraps ring + badge (no nested controls), and any size may carry a
+    /// preview: the hit region is the ring's own box plus the badge overhang
+    /// at every size. Production uses regular (song cards) and large (song
+    /// sheet header, VIRGO-39).
     init(
         bpm: Int,
         tint: ToyboxCandy,
@@ -180,12 +181,10 @@ struct ToyboxDrumRing: View {
             let isDisabled = preview.state == .disabled
             // Top-leading anchor: the Button's hit region extends past the
             // ring's bottom-trailing edge to cover the badge overhang, so the
-            // layout box is honestly `outer + 6` square (90×90 regular,
-            // 110×110 large) while the ring itself stays put at the origin.
-            let outer: CGFloat = switch size {
-            case .large: ToyboxMetrics.drumRingLargeOuter
-            default: ToyboxMetrics.drumRingOuter
-            }
+            // layout box is honestly `outer + 6` square at every size
+            // (90×90 regular, 110×110 large, 62×62 compact) while the ring
+            // itself stays put at the origin.
+            let outer = outerDiameter(of: size)
             ZStack(alignment: .topLeading) {
                 ring
                     .accessibilityHidden(true)
@@ -245,25 +244,32 @@ struct ToyboxDrumRing: View {
         }
     }
 
+    /// The ring's own outer diameter per size — the one source for both the
+    /// drawing (`bpmRing`) and the preview hit box, so the two cannot drift.
+    private func outerDiameter(of size: ToyboxDrumRingSize) -> CGFloat {
+        switch size {
+        case .regular: ToyboxMetrics.drumRingOuter
+        case .large: ToyboxMetrics.drumRingLargeOuter
+        case .compact: ToyboxMetrics.drumRingCompactOuter
+        case .row: ToyboxMetrics.drumRingRowOuter
+        }
+    }
+
     private func bpmRing(theme: ToyboxTheme) -> some View {
-        let outer: CGFloat
+        let outer = outerDiameter(of: size)
         let inner: CGFloat
         let bpmFont: ToyboxFontSpec
         switch size {
         case .regular:
-            outer = ToyboxMetrics.drumRingOuter
             inner = ToyboxMetrics.drumRingInner
             bpmFont = ToyboxType.rubik(18, weight: .extraBold)
         case .large:
-            outer = ToyboxMetrics.drumRingLargeOuter
             inner = ToyboxMetrics.drumRingLargeInner
             bpmFont = ToyboxType.rubik(23, weight: .extraBold)
         case .compact:
-            outer = ToyboxMetrics.drumRingCompactOuter
             inner = ToyboxMetrics.drumRingCompactInner
             bpmFont = ToyboxType.rubik(12, weight: .extraBold)
         case .row:
-            outer = ToyboxMetrics.drumRingRowOuter
             inner = ToyboxMetrics.drumRingRowInner
             bpmFont = ToyboxType.rubik(11, weight: .extraBold)
         }

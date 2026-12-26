@@ -74,12 +74,13 @@ enum ToyboxMetrics {
     static let splitBreakpoint: CGFloat = 800
     static let defaultListWidth: CGFloat = 392
     static let defaultColumnSpacing: CGFloat = 26
-    /// Shared sheet layout (VIRGO-39): floating card caps at 680pt wide with
-    /// 26pt margin (enough for the whole 10pt shadow); filled (compact) gives
-    /// 16pt side padding.
+    /// Shared sheet layout (VIRGO-39): regular width (floating or filled)
+    /// caps the card at 680pt with 26pt padding on all sides (enough for the
+    /// whole 10pt shadow); filled at compact width gives 16pt padding on all
+    /// sides and spans the sheet.
     static let sheetMaxCardWidth: CGFloat = 680
     static let sheetPadding: CGFloat = 26
-    static let sheetCompactSidePadding: CGFloat = 16
+    static let sheetCompactPadding: CGFloat = 16
 
     // MARK: Dock (HPA-1014 shell reference board)
 
