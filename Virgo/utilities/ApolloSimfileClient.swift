@@ -12,7 +12,7 @@ final class ApolloSimfileClient: SimfileFetching {
         config.timeoutIntervalForResource = 60.0
         config.httpMaximumConnectionsPerHost = 2
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.waitsForConnectivity = true
+        config.waitsForConnectivity = false
 
         let store = ApolloStore(cache: InMemoryNormalizedCache())
         let client = URLSessionClient(sessionConfiguration: config)
@@ -75,7 +75,7 @@ final class ApolloSimfileClient: SimfileFetching {
 
     // MARK: - Generated -> DTO mapping
 
-    private static func map(_ s: VirgoGraphQL.SimfileFields) -> SimfileDTO {
+    static func map(_ s: VirgoGraphQL.SimfileFields) -> SimfileDTO {
         SimfileDTO(
             id: s.id,
             title: s.title,
@@ -102,7 +102,8 @@ final class ApolloSimfileClient: SimfileFetching {
                     encoding: encoding
                 )
             },
-            fileKeys: s.files.map { $0.key }
+            fileKeys: s.files.map { $0.key },
+            fileSizes: Dictionary(s.files.map { ($0.key, $0.size) }, uniquingKeysWith: { first, _ in first })
         )
     }
 }

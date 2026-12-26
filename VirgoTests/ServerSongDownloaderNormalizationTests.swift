@@ -18,7 +18,9 @@ struct ServerSongDownloaderNormalizationTests {
 
     private final class MockFileDownloader: FileDownloading, @unchecked Sendable {
         var responses: [String: Data] = [:]
-        func downloadData(from url: URL) async throws -> Data {
+        func downloadData(
+            from url: URL, onBytesReceived: @escaping @Sendable (Int64) -> Void
+        ) async throws -> Data {
             guard let data = responses[url.absoluteString] else {
                 throw URLError(.fileDoesNotExist)
             }
@@ -69,12 +71,15 @@ struct ServerSongDownloaderNormalizationTests {
                 charts: [serverChart], isDownloaded: false
             )
 
-            let (success, warning) = await downloader.downloadAndImportSong(
+            let result = await downloader.downloadAndImportSong(
                 serverSong, container: container
             )
-            #expect(success, "Import should not crash when normalization overflows: \(warning ?? "nil")")
-            #expect(warning != nil, "Overflow should surface a soft warning instead of silent success")
-            #expect(warning?.contains("chart.dtx") == true, "Warning should identify the affected chart")
+            guard case .imported(let warnings, _) = result else {
+                Issue.record("Import should not crash when normalization overflows: \(result)")
+                return
+            }
+            #expect(!warnings.isEmpty, "Overflow should surface a soft warning instead of silent success")
+            #expect(warnings.joined().contains("chart.dtx"), "Warning should identify the affected chart")
 
             let verificationContext = ModelContext(container)
             let songs = try verificationContext.fetch(FetchDescriptor<Song>())
@@ -135,8 +140,8 @@ struct ServerSongDownloaderNormalizationTests {
                 charts: [serverChart], isDownloaded: false
             )
 
-            let (success, _) = await downloader.downloadAndImportSong(serverSong, container: container)
-            #expect(success)
+            let result = await downloader.downloadAndImportSong(serverSong, container: container)
+            #expect(result == .imported(chartWarnings: [], missingAudio: []))
 
             let verificationContext = ModelContext(container)
             let songs = try verificationContext.fetch(FetchDescriptor<Song>())

@@ -353,6 +353,8 @@ final class ServerSong {
     var bgmDownloaded: Bool = false // Whether BGM file was successfully downloaded
     var hasPreview: Bool = false // Whether preview file is available for download
     var previewDownloaded: Bool = false // Whether preview file was successfully downloaded
+    var bgmSize: Int = 0      // Catalog size in bytes; 0 = unknown
+    var previewSize: Int = 0  // Catalog size in bytes; 0 = unknown
 
     init(
         songId: String,
@@ -366,7 +368,9 @@ final class ServerSong {
         hasBGM: Bool = false,
         bgmDownloaded: Bool = false,
         hasPreview: Bool = false,
-        previewDownloaded: Bool = false
+        previewDownloaded: Bool = false,
+        bgmSize: Int = 0,
+        previewSize: Int = 0
     ) {
         self.songId = songId
         self.title = title
@@ -381,6 +385,8 @@ final class ServerSong {
         self.bgmDownloaded = bgmDownloaded
         self.hasPreview = hasPreview
         self.previewDownloaded = previewDownloaded
+        self.bgmSize = bgmSize
+        self.previewSize = previewSize
 
         // SwiftData automatically manages bidirectional relationships
         // No need to manually set back-references as it causes duplication

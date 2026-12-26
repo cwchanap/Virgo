@@ -95,43 +95,6 @@ struct ComponentRefactoringTests {
         }
     }
 
-    @Test("ServerSongRow displays server song information")
-    func testServerSongRow() async throws {
-        try await TestSetup.withTestSetup {
-            let mockServerSong = createMockServerSong(context: context)
-
-            let serverRow = ServerSongRow(
-                serverSong: mockServerSong,
-                isLoading: false,
-                onDownload: {}
-            )
-
-            #expect(serverRow.serverSong.title == "Test Server Song")
-            #expect(serverRow.isLoading == false)
-            
-            // Test that view can be created with proper environment
-            SwiftUITestUtilities.assertViewWithEnvironment(serverRow)
-        }
-    }
-
-    @Test("ServerSongRow handles loading state")
-    func testServerSongRowLoadingState() async throws {
-        try await TestSetup.withTestSetup {
-            let mockServerSong = createMockServerSong(context: context)
-
-            let loadingRow = ServerSongRow(
-                serverSong: mockServerSong,
-                isLoading: true,
-                onDownload: {}
-            )
-
-            #expect(loadingRow.isLoading == true)
-            
-            // Test that view can be created with proper environment
-            SwiftUITestUtilities.assertViewWithEnvironment(loadingRow)
-        }
-    }
-
     @Test("MetronomeComponent displays correctly")
     func testMetronomeComponent() async throws {
         try await TestSetup.withTestSetup {
@@ -266,16 +229,6 @@ extension ComponentRefactoringTests {
             difficulty: difficulty,
             level: 50,
             song: song
-        )
-    }
-
-    private func createMockServerSong(context: ModelContext) -> ServerSong {
-        return TestModelFactory.createServerSong(
-            in: context,
-            songId: "test-song",
-            title: "Test Server Song",
-            artist: "Test Server Artist",
-            bpm: 140.0
         )
     }
 }

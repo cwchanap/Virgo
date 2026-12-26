@@ -245,6 +245,7 @@ final class VirgoUITests: XCTestCase {
     /// the Input detail only — never the shell.
     @MainActor
     func testDestinationStateSurvivesDockSwitches() throws {
+        app.useUnreachableCatalog()
         app.launch()
         dismissSetupAssistantIfPresent(returningTo: app)
         try openSongsView(in: app)

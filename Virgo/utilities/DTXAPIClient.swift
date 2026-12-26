@@ -50,17 +50,23 @@ class DTXAPIClient {
 
 // MARK: - File Downloading
 
-extension DTXAPIClient {
-    func downloadData(from url: URL) async throws -> Data {
+extension DTXAPIClient: FileDownloading {
+    /// A data task with its own delegate: the `async` session calls do not report each chunk.
+    func downloadData(
+        from url: URL, onBytesReceived: @escaping @Sendable (Int64) -> Void
+    ) async throws -> Data {
+        let task = session.dataTask(with: url)
+        let collector = DownloadCollector(onBytesReceived: onBytesReceived)
+        task.delegate = collector
         do {
-            let (data, response) = try await session.data(from: url)
-
-            guard let httpResponse = response as? HTTPURLResponse,
-                  httpResponse.statusCode == 200 else {
-                throw DTXAPIError.networkError(URLError(.badServerResponse))
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    collector.deliver(to: continuation)
+                    task.resume()
+                }
+            } onCancel: {
+                task.cancel()
             }
-
-            return data
         } catch let error as DTXAPIError {
             throw error
         } catch {
@@ -69,4 +75,57 @@ extension DTXAPIClient {
     }
 }
 
-extension DTXAPIClient: FileDownloading {}
+/// Collects one data task's body and reports its size as the chunks arrive.
+/// The session calls a task's delegate serially, so only the hand-off to the caller needs the lock:
+/// an already cancelled caller's task can end before the caller is registered.
+private final class DownloadCollector: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Data, Error>?
+    private var result: Result<Data, Error>?
+    private let onBytesReceived: @Sendable (Int64) -> Void
+    private var body = Data()
+    private var hasBadStatus = false
+
+    init(onBytesReceived: @escaping @Sendable (Int64) -> Void) {
+        self.onBytesReceived = onBytesReceived
+    }
+
+    /// Resumes the caller with the task's result, now or when the task ends.
+    func deliver(to caller: CheckedContinuation<Data, Error>) {
+        let ended = lock.withLock {
+            if result == nil { continuation = caller }
+            return result
+        }
+        if let ended { caller.resume(with: ended) }
+    }
+
+    func urlSession(
+        _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        hasBadStatus = (response as? HTTPURLResponse)?.statusCode != 200
+        completionHandler(hasBadStatus ? .cancel : .allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        body.append(data)
+        onBytesReceived(Int64(body.count))
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let ended: Result<Data, Error>
+        if hasBadStatus {
+            // The cancellation above stands for the status, not for a cancelled download.
+            ended = .failure(DTXAPIError.networkError(URLError(.badServerResponse)))
+        } else if let error {
+            ended = .failure(error)
+        } else {
+            ended = .success(body)
+        }
+        let caller = lock.withLock {
+            result = ended
+            return continuation
+        }
+        caller?.resume(with: ended)
+    }
+}

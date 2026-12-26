@@ -4,7 +4,7 @@ import Foundation
 
 @Suite("SimfileMapper Tests")
 struct SimfileMapperTests {
-    private func sampleDTO(fileKeys: [String]) -> SimfileDTO {
+    private func sampleDTO(fileKeys: [String], fileSizes: [String: Int] = [:]) -> SimfileDTO {
         SimfileDTO(
             id: "song-1", title: "Title", artist: "Artist", bpm: 165.55,
             genre: nil, tags: ["jrock"], durationSeconds: 200,
@@ -14,8 +14,22 @@ struct SimfileMapperTests {
                            fileURL: "https://r2/song-1/ext.dtx",
                            fileSizeBytes: 4096, encoding: .shiftJIS)
             ],
-            fileKeys: fileKeys
+            fileKeys: fileKeys,
+            fileSizes: fileSizes
         )
+    }
+
+    @Test("Stores the BGM and preview sizes from the catalog")
+    func testAudioSizes() {
+        let sized = SimfileMapper.makeServerSong(from: sampleDTO(
+            fileKeys: ["song-1/intro-bgm.m4a", "song-1/bgm.m4a", "song-1/preview.mp3"],
+            fileSizes: ["song-1/intro-bgm.m4a": 9, "song-1/bgm.m4a": 5000, "song-1/preview.mp3": 700]))
+        #expect(sized.bgmSize == 5000)
+        #expect(sized.previewSize == 700)
+
+        let unsized = SimfileMapper.makeServerSong(from: sampleDTO(fileKeys: ["song-1/bgm.m4a"]))
+        #expect(unsized.bgmSize == 0)
+        #expect(unsized.previewSize == 0)
     }
 
     @Test("Maps core fields, derives difficulty, rounds level")

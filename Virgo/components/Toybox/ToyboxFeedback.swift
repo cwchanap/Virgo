@@ -98,8 +98,8 @@ struct ToyboxStatusLabel: View {
 
 /// Toybox pink alert/conflict bar: `theme.alert` slab (no shadow), always
 /// showing the warning icon. Title/message render in `textOnCandy` — dark ink
-/// in BOTH color schemes — and wrap without clipping. The optional trailing
-/// action is a compact outline button.
+/// in BOTH color schemes — and wrap without clipping. The optional action is a
+/// compact outline button.
 struct ToyboxAlertBar: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -108,39 +108,40 @@ struct ToyboxAlertBar: View {
     private let title: String
     private let message: String
     private let actionLabel: String?
+    private let actionSystemImage: String?
     private let onAction: (() -> Void)?
 
     init(
         title: String,
         message: String,
         actionLabel: String? = nil,
+        actionSystemImage: String? = nil,
         onAction: (() -> Void)? = nil
     ) {
         self.title = title
         self.message = message
         self.actionLabel = actionLabel
+        self.actionSystemImage = actionSystemImage
         self.onAction = onAction
     }
 
     var body: some View {
         let theme = ToyboxTheme.resolve(colorScheme)
-        HStack(alignment: .center, spacing: 12) {
-            // The warning icon is non-optional and not caller-overridable.
-            Image(systemName: Self.warningSymbol)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(ToyboxType.rubik(15, weight: .extraBold))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(title)
-                Text(message)
-                    .font(ToyboxType.rubik(15, weight: .medium))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(message)
+        // The action sits beside the text while the text keeps at least 200pt, under it otherwise.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                warningIcon
+                copy
+                    .frame(idealWidth: 200, maxWidth: .infinity, alignment: .leading)
+                actionButton
             }
-            .foregroundStyle(theme.textOnCandy)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let actionLabel, let onAction {
-                ToyboxOutlineButton(actionLabel, minHeight: ToyboxMetrics.minTouchTarget, action: onAction)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 12) {
+                    warningIcon
+                    copy
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                actionButton
             }
         }
         .foregroundStyle(theme.textOnCandy)
@@ -153,6 +154,36 @@ struct ToyboxAlertBar: View {
             cornerRadius: 20,
             shadowOffset: ToyboxMetrics.noShadow
         )
+    }
+
+    /// The warning icon is non-optional and not caller-overridable.
+    private var warningIcon: some View {
+        Image(systemName: Self.warningSymbol)
+    }
+
+    private var copy: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(ToyboxType.rubik(15, weight: .extraBold))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+            Text(message)
+                .font(ToyboxType.rubik(15, weight: .medium))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(message)
+        }
+    }
+
+    @ViewBuilder
+    private var actionButton: some View {
+        if let actionLabel, let onAction {
+            ToyboxOutlineButton(
+                actionLabel,
+                systemImage: actionSystemImage,
+                minHeight: ToyboxMetrics.minTouchTarget,
+                action: onAction
+            )
+        }
     }
 }
 
@@ -173,6 +204,7 @@ struct ToyboxEmptyStateCard: View {
     private let message: String
     private let systemImage: String?
     private let actionLabel: String?
+    private let actionSystemImage: String?
     private let actionStyle: ToyboxEmptyStateActionStyle
     private let actionAccessibilityIdentifier: String?
     private let onAction: (() -> Void)?
@@ -182,6 +214,7 @@ struct ToyboxEmptyStateCard: View {
         message: String,
         systemImage: String? = nil,
         actionLabel: String? = nil,
+        actionSystemImage: String? = nil,
         actionStyle: ToyboxEmptyStateActionStyle = .primary,
         actionAccessibilityIdentifier: String? = nil,
         onAction: (() -> Void)? = nil
@@ -190,6 +223,7 @@ struct ToyboxEmptyStateCard: View {
         self.message = message
         self.systemImage = systemImage
         self.actionLabel = actionLabel
+        self.actionSystemImage = actionSystemImage
         self.actionStyle = actionStyle
         self.actionAccessibilityIdentifier = actionAccessibilityIdentifier
         self.onAction = onAction
@@ -258,10 +292,10 @@ struct ToyboxEmptyStateCard: View {
         if let actionLabel, let onAction {
             switch actionStyle {
             case .primary:
-                ToyboxInkPillButton(actionLabel, action: onAction)
+                ToyboxInkPillButton(actionLabel, systemImage: actionSystemImage, action: onAction)
                     .toyboxAccessibilityIdentifier(actionAccessibilityIdentifier)
             case .outline:
-                ToyboxOutlineButton(actionLabel, action: onAction)
+                ToyboxOutlineButton(actionLabel, systemImage: actionSystemImage, action: onAction)
                     .toyboxAccessibilityIdentifier(actionAccessibilityIdentifier)
             }
         }

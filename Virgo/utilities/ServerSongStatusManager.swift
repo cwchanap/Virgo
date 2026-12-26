@@ -21,48 +21,6 @@ class ServerSongStatusManager: @unchecked Sendable {
         self.deletionStore = deletionStore
     }
 
-    /// Delete a downloaded server song from local storage
-    @MainActor
-    func deleteDownloadedSong(_ serverSong: ServerSong, modelContext: ModelContext) async -> Bool {
-        do {
-            // Get all songs and filter manually for better compatibility
-            let descriptor = FetchDescriptor<Song>()
-            let allSongs = try modelContext.fetch(descriptor)
-
-            // Only delete songs that carry this exact server identity and were imported
-            // from the server. This prevents deleting sample data or another server
-            // song that happens to share the same title and artist.
-            let songsToDelete = allSongs.filter { song in
-                song.isServerImported && song.serverSongId == serverSong.songId
-            }
-
-            let associatedFilePaths = songsToDelete.map { song in
-                (bgmPath: song.bgmFilePath, previewPath: song.previewFilePath)
-            }
-
-            for song in songsToDelete {
-                // Delete all charts and their notes (cascade will handle this)
-                modelContext.delete(song)
-            }
-
-            // Update server song status in the same transaction
-            serverSong.isDownloaded = false
-            serverSong.bgmDownloaded = false
-            serverSong.previewDownloaded = false
-            try saveContext(modelContext)
-
-            for filePaths in associatedFilePaths {
-                deleteAssociatedFiles(bgmPath: filePaths.bgmPath, previewPath: filePaths.previewPath)
-            }
-
-            return true
-        } catch {
-            modelContext.rollback()
-            Logger.error("Failed to delete song: \(error.localizedDescription)")
-            return false
-        }
-    }
-
     /// Delete a local song from storage
     @MainActor
     func deleteLocalSong(_ song: Song, container: ModelContainer) async -> Bool {
@@ -127,11 +85,6 @@ class ServerSongStatusManager: @unchecked Sendable {
             modelContext.rollback()
             Logger.error("Failed to refresh download status: \(error)")
         }
-    }
-
-    /// Delete associated BGM and preview files for a song
-    private func deleteAssociatedFiles(bgmPath: String?, previewPath: String?) {
-        Self.deleteAssociatedFiles(bgmPath: bgmPath, previewPath: previewPath, fileManager: fileManager)
     }
 
     /// Project local server-imported rows onto the cached server status flags.

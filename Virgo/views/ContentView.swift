@@ -12,7 +12,13 @@ struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var metronome: MetronomeEngine
     @Query private var allSongs: [Song]
-    @Query private var serverSongs: [ServerSong]
+    /// The Server list's order. `songId` breaks ties: a refresh reinserts every row, so equal
+    /// titles would otherwise change places.
+    static let serverSongSort = [
+        SortDescriptor(\ServerSong.title, comparator: .localizedStandard),
+        SortDescriptor(\ServerSong.songId)
+    ]
+    @Query(sort: ContentView.serverSongSort) private var serverSongs: [ServerSong]
     @StateObject private var serverSongService = ServerSongService()
     @StateObject private var audioPlaybackService = AudioPlaybackService()
     @State private var searchText = ""
@@ -203,6 +209,10 @@ struct ContentView: View {
         // Delete all existing songs and their cascaded charts/notes for a clean test slate.
         for song in songsToDelete {
             modelContext.delete(song)
+        }
+        // The cached catalog goes too, so every UI test starts with an empty Server list.
+        for serverSong in (try? modelContext.fetch(FetchDescriptor<ServerSong>())) ?? [] {
+            modelContext.delete(serverSong)
         }
         // Also drop the bundled-fixture deletion tombstone so a `-ResetState` run
         // re-seeds the bundled demo into the clean slate. Without this, a prior

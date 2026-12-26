@@ -80,27 +80,22 @@ struct SongsTabView: View {
 
     private func noMatches(layoutMode: SongsLayoutMode) -> some View {
         ScrollView {
-            ToyboxEmptyStateCard(
-                title: "No songs match “\(searchText)”",
+            SongsNoMatchesCard(
+                searchText: searchText,
                 message: "Check the spelling, or look on the server.",
-                systemImage: "magnifyingglass",
-                actionLabel: "Clear search",
-                actionStyle: .outline,
-                actionAccessibilityIdentifier: "noMatchesClearSearchButton",
-                onAction: { searchText = "" }
+                onClearSearch: { searchText = "" }
             )
-            .frame(maxWidth: 620)
             .padding(.horizontal, layoutMode == .grid ? SongsGrid.sidePadding : 16)
-            .frame(maxWidth: .infinity)
         }
     }
 
     var body: some View {
         GeometryReader { proxy in
             let mode = SongsLayoutMode.forWidth(proxy.size.width)
+            let headerLayout = SongsHeaderLayout.forWidth(proxy.size.width)
             VStack(spacing: 0) {
                 SongsHeader(
-                    layout: SongsHeaderLayout.forWidth(proxy.size.width),
+                    layout: headerLayout,
                     source: $source,
                     searchText: $searchText,
                     downloadedCount: DownloadedSongsView.downloadedSongs(from: allSongs).count,
@@ -112,14 +107,25 @@ struct SongsTabView: View {
                 .padding(.top, mode == .grid ? 30 : 12)
                 .padding(.bottom, mode == .grid ? 23 : 12)
 
+                if let notice = serverSongService.notices.first {
+                    ToyboxAlertBar(title: notice.title, message: notice.message, actionLabel: "Dismiss") {
+                        serverSongService.dismissNotice()
+                    }
+                    .padding(.horizontal, mode == .grid ? SongsGrid.sidePadding : 16)
+                    .padding(.bottom, 14)
+                }
+
                 switch source {
                 case .downloaded:
                     downloadedContent(layoutMode: mode)
                 case .server:
                     ServerSongsView(
                         serverSongs: filteredServerSongs,
+                        hasCached: !serverSongs.isEmpty,
+                        searchText: searchText,
+                        onClearSearch: { searchText = "" },
                         serverSongService: serverSongService,
-                        layoutMode: mode
+                        layout: headerLayout
                     )
                 }
             }
@@ -130,19 +136,26 @@ struct SongsTabView: View {
             }
         }
         .toyboxSurface()
-        .alert(item: $serverSongService.errorMessage) { message in
-            Alert(
-                title: Text("Error"),
-                message: Text(message.text),
-                dismissButton: .cancel(Text("OK"))
-            )
-        }
-        .alert(item: $serverSongService.warningMessage) { message in
-            Alert(
-                title: Text("Imported with warnings"),
-                message: Text(message.text),
-                dismissButton: .cancel(Text("OK"))
-            )
-        }
+    }
+}
+
+/// The card both lists show when the search matches none of their songs.
+struct SongsNoMatchesCard: View {
+    let searchText: String
+    let message: String
+    let onClearSearch: () -> Void
+
+    var body: some View {
+        ToyboxEmptyStateCard(
+            title: "No songs match “\(searchText)”",
+            message: message,
+            systemImage: "magnifyingglass",
+            actionLabel: "Clear search",
+            actionStyle: .outline,
+            actionAccessibilityIdentifier: "noMatchesClearSearchButton",
+            onAction: onClearSearch
+        )
+        .frame(maxWidth: 620)
+        .frame(maxWidth: .infinity)
     }
 }

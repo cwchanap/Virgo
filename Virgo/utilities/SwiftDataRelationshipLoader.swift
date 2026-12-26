@@ -268,14 +268,9 @@ class ChartRelationshipLoader: BaseSwiftDataRelationshipLoader<Chart, ChartRelat
 // MARK: - Server Song Relationship Loader
 struct ServerSongRelationshipData {
     let totalSize: Int
-    let levelText: String?
-    let difficultyChips: [DifficultyChip]
+    let availableLevels: Set<Difficulty>
 
-    static let empty = ServerSongRelationshipData(
-        totalSize: 0,
-        levelText: nil,
-        difficultyChips: []
-    )
+    static let empty = ServerSongRelationshipData(totalSize: 0, availableLevels: [])
 }
 
 @MainActor
@@ -303,24 +298,12 @@ class ServerSongRelationshipLoader: BaseSwiftDataRelationshipLoader<ServerSong, 
         guard SongRelationshipLoader.isModelAvailable(serverSong) else { return .empty }
 
         let charts = serverSong.charts.filter { SongRelationshipLoader.isModelAvailable($0) }
-        let totalSize = charts.reduce(0) { $0 + $1.size }
-        let levelText: String?
-        if charts.count > 1 {
-            let levels = charts.map { String($0.level) }.joined(separator: ", ")
-            levelText = "Levels \(levels)"
-        } else if let chart = charts.first {
-            levelText = "Level \(chart.level)"
-        } else {
-            levelText = nil
-        }
-        let difficultyChips: [DifficultyChip] = charts.count > 1
-            ? charts.map { DifficultyChip(label: $0.difficultyLabel, level: $0.level) }
-            : []
-
+        let audioSize = (serverSong.hasBGM ? serverSong.bgmSize : 0)
+            + (serverSong.hasPreview ? serverSong.previewSize : 0)
+        let totalSize = charts.reduce(audioSize) { $0 + $1.size }
         return ServerSongRelationshipData(
             totalSize: totalSize,
-            levelText: levelText,
-            difficultyChips: difficultyChips
+            availableLevels: Set(charts.map { ServerSongDownloader.appDifficulty($0.difficulty) })
         )
     }
 }
