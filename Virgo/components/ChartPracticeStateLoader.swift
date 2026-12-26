@@ -10,10 +10,12 @@ final class ChartPracticeStateLoader: ObservableObject {
     private var loadedChartID: PersistentIdentifier?
     private var loadedFingerprint: ChartTimingFingerprint?
     private let resolver: Resolver
+    private let wait: () async -> Void
 
     init(
         initialState: ChartPracticeState? = nil,
-        resolver: Resolver? = nil
+        resolver: Resolver? = nil,
+        wait: (() async -> Void)? = nil
     ) {
         // Resolve defaults inside the initializer body rather than as default
         // argument expressions. Under Swift 6, default arguments are evaluated
@@ -24,6 +26,10 @@ final class ChartPracticeStateLoader: ObservableObject {
         // which is implicitly escaping, so no `@escaping` annotation is needed.
         self.state = initialState ?? .loading
         self.resolver = resolver ?? { ChartPracticeState.resolve(chart: $0) }
+        // `wait` is load's single suspension point between its two existence
+        // checks; the default yields once. Tests inject a gate here to land
+        // their deletion strictly between the checks.
+        self.wait = wait ?? { await Task.yield() }
     }
 
     func load(chart: Chart) async {
@@ -48,7 +54,7 @@ final class ChartPracticeStateLoader: ObservableObject {
         }
 
         state = .loading
-        await Task.yield()
+        await wait()
         guard !Task.isCancelled, Self.chartIsUsable(chart) else { return }
 
         let resolvedState = resolver(chart)
@@ -65,8 +71,10 @@ final class ChartPracticeStateLoader: ObservableObject {
     /// `ModelContext(container)` and saves — the retained instance then keeps
     /// reporting `isDeleted == false`, so the store itself is asked instead.
     /// A context fetch includes pending changes, so never-inserted charts
-    /// (mock/preview, no context) and not-yet-saved charts stay usable — only
-    /// deletion skips the load.
+    /// (mock/preview, no context) and not-yet-saved charts stay usable.
+    /// Deletion skips the load, and so does a store probe that throws: the
+    /// `try? … ?? 0` below counts zero rows, failing closed on purpose — a
+    /// failed probe must not lead to reading a possibly deleted model.
     private static func chartIsUsable(_ chart: Chart) -> Bool {
         guard !chart.isDeleted else { return false }
         guard let context = chart.modelContext else { return true }
