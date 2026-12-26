@@ -157,7 +157,7 @@ struct ServerSongDownloadStateTests {
             #expect(progress.state.finishedParts == [.charts, .preview])
             #expect(rig.service.notices.map(\.title) == ["Partial was downloaded with problems."])
             #expect(rig.service.notices.first?.message ==
-                    "The Hard chart could not be imported. The BGM is missing. "
+                    "The Hard chart (HARD) could not be imported. The BGM is missing. "
                     + "To get it, delete the song in Scores and download it again. "
                     + "Deleting it also erases its scores.")
         }

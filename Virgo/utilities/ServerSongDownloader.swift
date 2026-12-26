@@ -141,9 +141,11 @@ class ServerSongDownloader {
             } catch {
                 Logger.warning("Failed to process chart \(chartSnapshot.filename): \(error.localizedDescription)")
                 failedCharts.append(chartSnapshot.filename)
-                warnings.append(
-                    "The \(Self.appDifficulty(chartSnapshot.difficulty).rawValue) chart could not be imported."
-                )
+                // Two charts can share a level (MASTER and REAL are both Expert), so name this one too.
+                let level = Self.appDifficulty(chartSnapshot.difficulty).rawValue
+                let name = chartSnapshot.difficultyLabel.isEmpty
+                    ? chartSnapshot.filename : chartSnapshot.difficultyLabel
+                warnings.append("The \(level) chart (\(name)) could not be imported.")
             }
         }
         if successCount == 0, !snapshot.charts.isEmpty {

@@ -202,7 +202,7 @@ struct ServerSongDownloaderTests {
 
             let result = await downloader.downloadAndImportSong(serverSong, container: container)
             #expect(result == .imported(
-                chartWarnings: ["The Hard chart could not be imported."], missingAudio: []
+                chartWarnings: ["The Hard chart (Hard) could not be imported."], missingAudio: []
             ))
 
             // The valid chart should be persisted; the broken chart should be skipped.
@@ -501,6 +501,33 @@ struct ServerSongDownloaderTests {
             let verificationContext = ModelContext(container)
             let songs = try verificationContext.fetch(FetchDescriptor<Song>())
             #expect(songs.contains { $0.serverSongId == "current-server-id" })
+        }
+    }
+
+    @Test("The warning names the chart that failed when another shares its level",
+          arguments: [("REAL", "REAL"), ("", "real.dtx")])
+    func testFailedChartIsNamed(label: String, name: String) async throws {
+        let mock = MockFileDownloader()
+        // Only MASTER is served; the other Expert chart fails to download.
+        mock.responses["\(r2Base)/two-experts/master.dtx"] =
+            dtxData("#TITLE: Two\n#ARTIST: Tester\n#BPM: 150\n#DLEVEL: 80\n#03113: 01000000")
+        let config = makeConfig("ServerSongDownloaderTests.experts.\(UUID().uuidString)", withR2: false)
+        let downloader = ServerSongDownloader(downloader: mock, fileManager: ServerSongFileManager(), config: config)
+
+        try await TestSetup.withTestSetup {
+            let serverSong = ServerSong(
+                songId: "two-experts", title: "Two Experts", artist: "Tester", bpm: 150.0,
+                charts: [
+                    chart("expert", label: "MASTER", level: 80, file: "master.dtx", songId: "two-experts"),
+                    chart("expert", label: label, level: 90, file: "real.dtx", songId: "two-experts")
+                ]
+            )
+
+            let result = await downloader.downloadAndImportSong(serverSong, container: TestContainer.shared.container)
+
+            #expect(result == .imported(
+                chartWarnings: ["The Expert chart (\(name)) could not be imported."], missingAudio: []
+            ))
         }
     }
 
