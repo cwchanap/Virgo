@@ -48,7 +48,7 @@ private final class ScreenModel: ObservableObject {
 /// The Songs screen fed from the test's store, as `ContentView` feeds it.
 private struct Screen: View {
     @ObservedObject var model: ScreenModel
-    @Query(sort: \ServerSong.title) private var serverSongs: [ServerSong]
+    @Query(sort: ContentView.serverSongSort) private var serverSongs: [ServerSong]
 
     var body: some View {
         SongsTabView(
@@ -145,6 +145,22 @@ struct ServerCatalogScreenTests {
 
             let shown = spoken(session).filter(titles.contains)
             #expect(shown == ["Alpha", "Delta", "Mike", "yankee", "Zulu"], "got \(shown)")
+        }
+    }
+
+    @Test("Songs with the same title keep one order across catalog refreshes")
+    func equalTitlesKeepTheirOrder() async throws {
+        try await TestSetup.withTestSetup {
+            let ids = ["e", "b", "f", "a", "d", "c"]
+            let cache = ServerSongCache(fetcher: MockSimfileFetcher(all: ids.map { .stub(id: $0, title: "Same") }))
+            let context = TestContainer.shared.context
+
+            // A refresh reinserts every row, so without a tie-breaker the order is arbitrary.
+            for _ in 0..<4 {
+                try await cache.refreshCatalog(modelContext: context)
+                let listed = try context.fetch(FetchDescriptor(sortBy: ContentView.serverSongSort))
+                #expect(listed.map(\.songId) == ids.sorted())
+            }
         }
     }
 

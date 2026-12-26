@@ -12,8 +12,13 @@ struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var metronome: MetronomeEngine
     @Query private var allSongs: [Song]
-    @Query(sort: [SortDescriptor(\ServerSong.title, comparator: .localizedStandard)])
-    private var serverSongs: [ServerSong]
+    /// The Server list's order. `songId` breaks ties: a refresh reinserts every row, so equal
+    /// titles would otherwise change places.
+    static let serverSongSort = [
+        SortDescriptor(\ServerSong.title, comparator: .localizedStandard),
+        SortDescriptor(\ServerSong.songId)
+    ]
+    @Query(sort: ContentView.serverSongSort) private var serverSongs: [ServerSong]
     @StateObject private var serverSongService = ServerSongService()
     @StateObject private var audioPlaybackService = AudioPlaybackService()
     @State private var searchText = ""

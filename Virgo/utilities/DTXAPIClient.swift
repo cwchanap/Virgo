@@ -61,7 +61,7 @@ extension DTXAPIClient: FileDownloading {
         do {
             return try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { continuation in
-                    collector.continuation = continuation
+                    collector.deliver(to: continuation)
                     task.resume()
                 }
             } onCancel: {
@@ -76,15 +76,27 @@ extension DTXAPIClient: FileDownloading {
 }
 
 /// Collects one data task's body and reports its size as the chunks arrive.
-/// The session calls a task's delegate serially, so the state needs no lock.
+/// The session calls a task's delegate serially, so only the hand-off to the caller needs the lock:
+/// an already cancelled caller's task can end before the caller is registered.
 private final class DownloadCollector: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    var continuation: CheckedContinuation<Data, Error>?
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Data, Error>?
+    private var result: Result<Data, Error>?
     private let onBytesReceived: @Sendable (Int64) -> Void
     private var body = Data()
     private var hasBadStatus = false
 
     init(onBytesReceived: @escaping @Sendable (Int64) -> Void) {
         self.onBytesReceived = onBytesReceived
+    }
+
+    /// Resumes the caller with the task's result, now or when the task ends.
+    func deliver(to caller: CheckedContinuation<Data, Error>) {
+        let ended = lock.withLock {
+            if result == nil { continuation = caller }
+            return result
+        }
+        if let ended { caller.resume(with: ended) }
     }
 
     func urlSession(
@@ -101,14 +113,19 @@ private final class DownloadCollector: NSObject, URLSessionDataDelegate, @unchec
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let ended: Result<Data, Error>
         if hasBadStatus {
             // The cancellation above stands for the status, not for a cancelled download.
-            continuation?.resume(throwing: DTXAPIError.networkError(URLError(.badServerResponse)))
+            ended = .failure(DTXAPIError.networkError(URLError(.badServerResponse)))
         } else if let error {
-            continuation?.resume(throwing: error)
+            ended = .failure(error)
         } else {
-            continuation?.resume(returning: body)
+            ended = .success(body)
         }
-        continuation = nil
+        let caller = lock.withLock {
+            result = ended
+            return continuation
+        }
+        caller?.resume(with: ended)
     }
 }
