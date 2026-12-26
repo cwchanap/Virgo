@@ -161,36 +161,67 @@ struct ToyboxDrumRingTests {
         let frames = hostedAccessibilityFramesAndWindow(of: canvas, viewport: viewport).frames
 
         // The plain large ring exposes itself as one "140 BPM" element whose
-        // frame is the ring's 104pt bounds.
+        // frame is the ring's bounds — asserted as the raw spec numbers
+        // (VIRGO-39 header: 104pt outer) so a drifting constant cannot
+        // approve itself.
         let plain = try #require(frames.first { $0.label == "140 BPM" }, "no plain large ring element")
-        #expect(abs(plain.frame.width - ToyboxMetrics.drumRingLargeOuter) <= 0.5, "got \(plain.frame.width)")
-        #expect(abs(plain.frame.height - ToyboxMetrics.drumRingLargeOuter) <= 0.5, "got \(plain.frame.height)")
+        #expect(abs(plain.frame.width - 104) <= 0.5, "got \(plain.frame.width)")
+        #expect(abs(plain.frame.height - 104) <= 0.5, "got \(plain.frame.height)")
 
         // The preview Button is the honest hit region: ring outer + 6pt badge
-        // overhang on both axes (110×110 for the large ring).
+        // overhang on both axes (110×110 for the large ring, again literal).
         let preview = try #require(frames.first { $0.label == "Preview of Large Ring" }, "no large preview button")
-        let expectedBox = ToyboxMetrics.drumRingLargeOuter + 6
-        #expect(abs(preview.frame.width - expectedBox) <= 0.5, "got \(preview.frame.width)")
-        #expect(abs(preview.frame.height - expectedBox) <= 0.5, "got \(preview.frame.height)")
+        #expect(abs(preview.frame.width - 110) <= 0.5, "got \(preview.frame.width)")
+        #expect(abs(preview.frame.height - 110) <= 0.5, "got \(preview.frame.height)")
     }
 
     @MainActor
-    @Test("large ring's preview badge paints a 38pt circle")
+    @Test("compact preview ring's hit box is its own 56pt ring + 6pt overhang")
+    func compactPreviewHitBoxMatchesItsRingDiameter() throws {
+        let viewport = CGSize(width: 160, height: 120)
+        let canvas = ToyboxDrumRing(
+            bpm: 140,
+            tint: .sky,
+            size: .compact,
+            preview: ToyboxPreviewAction(
+                state: .idle,
+                accessibilityLabel: "Preview of Small Ring",
+                action: {}
+            )
+        )
+        .frame(width: viewport.width, height: viewport.height)
+        let frames = hostedAccessibilityFramesAndWindow(of: canvas, viewport: viewport).frames
+        let button = try #require(frames.first { $0.label == "Preview of Small Ring" }, "no compact preview button")
+        // 56pt ring + 6pt badge overhang = an honest 62×62 box (spec literals).
+        #expect(abs(button.frame.width - 62) <= 0.5, "got \(button.frame.width)")
+        #expect(abs(button.frame.height - 62) <= 0.5, "got \(button.frame.height)")
+    }
+
+    @MainActor
+    @Test("large ring's playing badge paints a 38pt circle inside the real ring")
     func largeBadgePaintsThirtyEightPoints() throws {
         // The badge is accessibility-hidden and hit-test-inert, so its size is
-        // measured in pixels: the playing fill (ink) on light ground yields a
-        // crisp bounding box of the badge diameter.
-        let size = CGSize(width: 80, height: 80)
+        // measured in pixels: in the real 110×110 large preview box (mounted
+        // at the canvas origin) the playing badge's dark ink — selectedFill +
+        // outline on light ground — fills the bottom-trailing quadrant from
+        // (72, 72). The BPM text sits above it, and the ring rim's own dark
+        // outline is excluded by radius, so a dark-pixel bbox in that quadrant
+        // isolates the badge.
+        let size = CGSize(width: 120, height: 120)
         let bitmap = try rasterizeHostedView(
-            ToyboxPreviewBadge(state: .playing, diameter: ToyboxMetrics.previewBadgeLargeDiameter)
-                .frame(width: size.width, height: size.height),
+            ToyboxDrumRing(
+                bpm: 140,
+                tint: .tomato,
+                size: .large,
+                preview: ToyboxPreviewAction(state: .playing, accessibilityLabel: "Preview", action: {})
+            )
+            .frame(width: size.width, height: size.height, alignment: .topLeading),
             size: size,
             colorScheme: .light
         )
-        let ground = bitmap.pixel(at: 0)
-        let bounds = try #require(inkBoundingBox(of: bitmap, background: ground), "badge drew no ink")
-        #expect(abs(bounds.width - ToyboxMetrics.previewBadgeLargeDiameter) <= 1, "got \(bounds.width)")
-        #expect(abs(bounds.height - ToyboxMetrics.previewBadgeLargeDiameter) <= 1, "got \(bounds.height)")
+        let (width, height) = try largeBadgeInkBBox(bitmap)
+        #expect(abs(Double(width) - 38) <= 1.5, "got \(width)")
+        #expect(abs(Double(height) - 38) <= 1.5, "got \(height)")
     }
 
     @MainActor
@@ -333,6 +364,30 @@ struct ToyboxDrumRingTests {
 #if os(macOS)
 // MARK: - Pixel comparison helpers (file-private)
 
+/// Dark-ink bounding box (in points) of the bottom-trailing quadrant of a
+/// rendered 110×110 large preview box mounted at the canvas origin — the
+/// playing badge's `selectedFill` + outline on light ground. Opaque pixels
+/// only (the canvas outside the box is unpainted, premultiplied black); the
+/// 3pt outline band of the 104pt ring around center (52,52) is excluded by
+/// radius. Throws when the quadrant holds no badge ink at all.
+private func largeBadgeInkBBox(_ bitmap: RasterBitmap) throws -> (width: Int, height: Int) {
+    var minX = Int.max, minY = Int.max
+    var maxX = -1, maxY = -1
+    for y in 70..<bitmap.height {
+        for x in 70..<bitmap.width {
+            let pixel = bitmap.pixel(at: y * bitmap.width + x)
+            let isDark = pixel.alpha > 200
+                && pixel.red < 100 && pixel.green < 100 && pixel.blue < 100
+            let radius = ((Double(x - 52) * Double(x - 52)) + (Double(y - 52) * Double(y - 52))).squareRoot()
+            guard isDark, !(48...54).contains(radius) else { continue }
+            minX = min(minX, x); maxX = max(maxX, x)
+            minY = min(minY, y); maxY = max(maxY, y)
+        }
+    }
+    try #require(maxX >= minX, "no badge ink in the bottom-trailing quadrant")
+    return (width: maxX - minX + 1, height: maxY - minY + 1)
+}
+
 private func channelDelta(_ a: RasterPixel, _ b: RasterPixel) -> Int {
     abs(Int(a.red) - Int(b.red))
         + abs(Int(a.green) - Int(b.green))
@@ -343,21 +398,6 @@ private func differingPixelFraction(_ a: RasterBitmap, _ b: RasterBitmap) -> Dou
     guard a.pixelCount == b.pixelCount, a.pixelCount > 0 else { return 1 }
     let differing = (0..<a.pixelCount).filter { channelDelta(a.pixel(at: $0), b.pixel(at: $0)) > 24 }.count
     return Double(differing) / Double(a.pixelCount)
-}
-
-/// Bounding box (in points) of all pixels that differ from `background` by
-/// more than the rasterization tolerance, or nil when nothing differs.
-private func inkBoundingBox(of bitmap: RasterBitmap, background: RasterPixel, tolerance: Int = 12) -> CGRect? {
-    var minX = Int.max, minY = Int.max
-    var maxX = -1, maxY = -1
-    for y in 0..<bitmap.height {
-        for x in 0..<bitmap.width where channelDelta(bitmap.pixel(at: y * bitmap.width + x), background) > tolerance {
-            minX = min(minX, x); maxX = max(maxX, x)
-            minY = min(minY, y); maxY = max(maxY, y)
-        }
-    }
-    guard maxX >= minX else { return nil }
-    return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
 }
 
 /// Tomato candy rim (#FF6B4A) with rasterization tolerance.
