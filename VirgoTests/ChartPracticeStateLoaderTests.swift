@@ -203,26 +203,185 @@ struct ChartPracticeStateLoaderTests {
         #expect(resolutionCount == 0)
     }
 
-    @Test("a chart deleted while load is waiting is never resolved")
-    func loadSkipsChartDeletedDuringWait() async throws {
-        let context = TestContainer.isolatedContainer().context
-        let chart = Chart(difficulty: .easy)
-        context.insert(chart)
+    // FIX ROUND 1 REPRODUCTION, made permanent: production delete does NOT
+    // call delete on the main-context chart a row holds — it deletes the Song
+    // on a background ModelContext(container) and saves. After that save the
+    // retained Chart still reports isDeleted == false (pinned below), so the
+    // loader must consult the store to see the deletion.
+    @Test("a chart deleted by a background context before load is never resolved")
+    func loadSkipsChartBackgroundDeletedBeforeLoad() async throws {
+        let testContainer = TestContainer.isolatedContainer()
+        let context = testContainer.context
+        let song = Song(
+            title: "Background Delete Evidence",
+            artist: "Test",
+            bpm: 120.0,
+            duration: "1:00",
+            genre: "Test",
+            timeSignature: .fourFour
+        )
+        let chart = Chart(difficulty: .easy, song: song)
+        song.charts = [chart]
+        context.insert(song)
         try context.save()
+        let chartID = chart.persistentModelID
+        let songID = song.persistentModelID
+        // Capture before the detached task: `container` access is main-actor bound.
+        let container = testContainer.container
         var resolutionCount = 0
         let loader = ChartPracticeStateLoader { _ in
             resolutionCount += 1
             return .loading
         }
 
-        // load runs first on the main actor and suspends at its Task.yield();
-        // the enqueued delete runs before load resumes for its second check.
+        // Production path: ServerSongStatusManager.deleteLocalSong's detached task.
+        let deleted = await Task.detached {
+            deleteSongInBackgroundContext(songID: songID, container: container)
+        }.value
+        #expect(deleted)
+
+        // Let the main context see the change the way the app's run loop would.
+        await Task.yield()
+        context.processPendingChanges()
+
+        // Pin the evidence behind the chosen existence check: the retained
+        // instance does not report the deletion, its store row is gone.
+        #expect(chart.isDeleted == false)
+        #expect(chart.modelContext != nil)
+        #expect(
+            (try context.fetchCount(
+                FetchDescriptor<Chart>(
+                    predicate: #Predicate<Chart> { $0.persistentModelID == chartID }
+                )
+            )) == 0
+        )
+
+        await loader.load(chart: chart)
+        #expect(resolutionCount == 0)
+        #expect(loader.state.isResolved == false)
+    }
+
+    @Test("a chart deleted while load is waiting is never resolved")
+    func loadSkipsChartDeletedDuringWait() async throws {
+        let context = TestContainer.isolatedContainer().context
+        let chart = Chart(difficulty: .easy)
+        context.insert(chart)
+        try context.save()
+        let resolvedInitial = ChartPracticeState.resolve(chart: chart)
+        try #require(resolvedInitial.isResolved)
+        var resolutionCount = 0
+        let loader = ChartPracticeStateLoader(initialState: resolvedInitial) { _ in
+            resolutionCount += 1
+            return .loading
+        }
+
         let loadTask = Task { await loader.load(chart: chart) }
-        let deleteTask = Task { context.delete(chart) }
+        // load sets `.loading` immediately before its only suspension point;
+        // the resolved→loading transition proves the first existence check
+        // passed and the wait has begun. If the deletion had landed before
+        // the first check, the state would stay resolved and this bounded
+        // loop would exhaust, failing the require below.
+        var spins = 0
+        while loader.state.isResolved && spins < 1_000 {
+            spins += 1
+            await Task.yield()
+        }
+        try #require(loader.state.isResolved == false, "load never began its wait")
+
+        context.delete(chart)
         await loadTask.value
-        await deleteTask.value
 
         #expect(resolutionCount == 0)
         #expect(loader.state.isResolved == false)
+    }
+
+    @Test("a chart deleted by a background context while load is waiting is never resolved")
+    func loadSkipsChartBackgroundDeletedDuringWait() async throws {
+        let testContainer = TestContainer.isolatedContainer()
+        let context = testContainer.context
+        let song = Song(
+            title: "Background Delete During Wait",
+            artist: "Test",
+            bpm: 120.0,
+            duration: "1:00",
+            genre: "Test",
+            timeSignature: .fourFour
+        )
+        let chart = Chart(difficulty: .easy, song: song)
+        song.charts = [chart]
+        context.insert(song)
+        try context.save()
+        let songID = song.persistentModelID
+        let container = testContainer.container
+        let resolvedInitial = ChartPracticeState.resolve(chart: chart)
+        try #require(resolvedInitial.isResolved)
+        var resolutionCount = 0
+        let loader = ChartPracticeStateLoader(initialState: resolvedInitial) { _ in
+            resolutionCount += 1
+            return .loading
+        }
+
+        let loadTask = Task { await loader.load(chart: chart) }
+        // Same proof as the same-context case: reaching `.loading` means the
+        // first existence check passed and load is suspended in its wait.
+        var spins = 0
+        while loader.state.isResolved && spins < 1_000 {
+            spins += 1
+            await Task.yield()
+        }
+        try #require(loader.state.isResolved == false, "load never began its wait")
+
+        // The test still holds the main actor here (no suspension since the
+        // loop observed the transition), so this synchronous background-
+        // context delete+save lands strictly between load's two checks — the
+        // detached-task variant cannot guarantee that ordering.
+        #expect(deleteSongInBackgroundContext(songID: songID, container: container))
+
+        await loadTask.value
+
+        #expect(resolutionCount == 0)
+        #expect(loader.state.isResolved == false)
+    }
+
+    @Test("a never-inserted chart still resolves")
+    func loadResolvesNeverInsertedChart() async {
+        // Mock/preview charts have a temporary persistent ID and no context;
+        // the loader must treat them as usable so gameplay preparation for
+        // mock charts keeps working.
+        let chart = Chart(difficulty: .easy)
+        var resolutionCount = 0
+        let loader = ChartPracticeStateLoader { _ in
+            resolutionCount += 1
+            return .loading
+        }
+
+        await loader.load(chart: chart)
+
+        #expect(resolutionCount == 1)
+    }
+}
+
+/// Mirrors production `ServerSongStatusManager.deleteLocalSong`: a separate
+/// `ModelContext(container)` fetches the Song by `PersistentIdentifier` and
+/// deletes it (charts cascade). Nonisolated so it can run inline on the main
+/// actor or inside a `Task.detached` like production does.
+private func deleteSongInBackgroundContext(
+    songID: PersistentIdentifier,
+    container: ModelContainer
+) -> Bool {
+    let backgroundContext = ModelContext(container)
+    do {
+        let descriptor = FetchDescriptor<Song>(
+            predicate: #Predicate<Song> { $0.persistentModelID == songID }
+        )
+        guard let songToDelete = try backgroundContext.fetch(descriptor).first else {
+            return false
+        }
+        backgroundContext.delete(songToDelete)
+        try backgroundContext.save()
+        return true
+    } catch {
+        backgroundContext.rollback()
+        return false
     }
 }
