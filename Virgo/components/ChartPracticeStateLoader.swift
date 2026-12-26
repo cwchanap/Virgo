@@ -33,7 +33,7 @@ final class ChartPracticeStateLoader: ObservableObject {
         // chart whose context was torn down first (CI host crash in
         // testChartSelectionCard: mock chart, temporary ID, discarded
         // with its per-test container before this task ran).
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, Self.chartIsUsable(chart) else { return }
 
         let chartID = chart.persistentModelID
         let fingerprint = chart.timingFingerprint
@@ -49,7 +49,7 @@ final class ChartPracticeStateLoader: ObservableObject {
 
         state = .loading
         await Task.yield()
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, Self.chartIsUsable(chart) else { return }
 
         let resolvedState = resolver(chart)
         guard !Task.isCancelled else { return }
@@ -57,5 +57,11 @@ final class ChartPracticeStateLoader: ObservableObject {
         state = resolvedState
         loadedChartID = chartID
         loadedFingerprint = fingerprint
+    }
+
+    /// Delete (step 4) can remove a chart while a row's timing check is still
+    /// waiting; reading a deleted or detached SwiftData model traps.
+    private static func chartIsUsable(_ chart: Chart) -> Bool {
+        chart.modelContext != nil && !chart.isDeleted
     }
 }
