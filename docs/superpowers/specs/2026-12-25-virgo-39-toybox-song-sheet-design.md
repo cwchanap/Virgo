@@ -2,7 +2,7 @@
 
 2026-12-25 · Proposed · [VIRGO-39](https://app.plane.so/cwchanap/browse/VIRGO-39/) (was HPA-1017) · Roadmap VIRGO-34 · [Implementation plan](../plans/2026-12-25-virgo-39-toybox-song-sheet.md)
 
-Baseline: main **after VIRGO-38 (PR 79) is merged**. The only formal blocker, VIRGO-37, is done. VIRGO-38 rewrites the notices, the alert bar and `SongsTabView`, which this ticket builds on, so the code starts once PR 79 is in.
+Baseline: main at `b34bf31`, with VIRGO-37 and VIRGO-38 (PR 79) merged. Nothing blocks this ticket.
 
 Design source, all attached to the ticket:
 
