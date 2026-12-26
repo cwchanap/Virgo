@@ -184,4 +184,45 @@ struct ChartPracticeStateLoaderTests {
         #expect(afterSongMutation == beforeSongMutation,
                 "Fingerprint must not change when only the Song relationship changes")
     }
+
+    @Test("a chart deleted before load is never resolved")
+    func loadSkipsChartDeletedBeforeLoad() async throws {
+        let context = TestContainer.isolatedContainer().context
+        let chart = Chart(difficulty: .easy)
+        context.insert(chart)
+        try context.save()
+        var resolutionCount = 0
+        let loader = ChartPracticeStateLoader { _ in
+            resolutionCount += 1
+            return .loading
+        }
+
+        context.delete(chart)
+        await loader.load(chart: chart)
+
+        #expect(resolutionCount == 0)
+    }
+
+    @Test("a chart deleted while load is waiting is never resolved")
+    func loadSkipsChartDeletedDuringWait() async throws {
+        let context = TestContainer.isolatedContainer().context
+        let chart = Chart(difficulty: .easy)
+        context.insert(chart)
+        try context.save()
+        var resolutionCount = 0
+        let loader = ChartPracticeStateLoader { _ in
+            resolutionCount += 1
+            return .loading
+        }
+
+        // load runs first on the main actor and suspends at its Task.yield();
+        // the enqueued delete runs before load resumes for its second check.
+        let loadTask = Task { await loader.load(chart: chart) }
+        let deleteTask = Task { context.delete(chart) }
+        await loadTask.value
+        await deleteTask.value
+
+        #expect(resolutionCount == 0)
+        #expect(loader.state.isResolved == false)
+    }
 }
