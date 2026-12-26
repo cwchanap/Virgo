@@ -1,6 +1,6 @@
 # VIRGO-39 — Toybox song sheet: implementation plan
 
-2026-12-25 · [VIRGO-39](https://app.plane.so/cwchanap/browse/VIRGO-39/) (was HPA-1017) · [Design spec](../specs/2026-12-25-virgo-39-toybox-song-sheet-design.md) · Base: main after VIRGO-38 (PR 79)
+2026-12-25 · [VIRGO-39](https://app.plane.so/cwchanap/browse/VIRGO-39/) (was HPA-1017) · [Design spec](../specs/2026-12-25-virgo-39-toybox-song-sheet-design.md) · Base: main at `b34bf31`, with VIRGO-38 (PR 79) merged
 
 One PR for the whole ticket. The spec owns the design values and decisions. This file owns the order and the checks. Tests change in the same step as the code they cover, and after each step the app builds and `VirgoTests` passes.
 
