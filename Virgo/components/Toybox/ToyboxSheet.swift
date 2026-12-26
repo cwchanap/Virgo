@@ -14,14 +14,19 @@ enum ToyboxSheetStyle: Equatable, Sendable {
     /// Whether this platform draws a `.sheet` with a truly clear background,
     /// so a card's outline and its whole hard shadow show with no opaque
     /// system panel behind or around the card (a soft system shadow is not a
-    /// panel). Set by the VIRGO-39 real-sheet probe, not by taste: iPadOS 26.5
-    /// verified floating 2026-12-26 (`probe/sheet-ipad.png`: outline and whole
-    /// hard shadow visible over the dimmed app, nothing clipped). macOS keeps
-    /// floating by the same rule — its probe run is blocked by a wedged GUI
-    /// session on the dev host (WindowServer denies front rights to newly
-    /// launched apps, so the app cannot open a window; task-1 report), not by
-    /// any observed sheet behaviour.
-    static let platformDrawsClearSheet: Bool = true
+    /// panel). Set by the VIRGO-39 real-sheet probes, not by taste. iOS: no —
+    /// real iPadOS 26.5 sheet probe on 2026-12-26: system panel behind a clear-background sheet
+    /// (`probe/sheet-ipad-floating-attempt.png`), so iPadOS resolves filled at
+    /// every width. macOS keeps floating, explicitly NOT yet screenshot-verified:
+    /// the dev host's GUI session blocks every macOS UI test, and the rule
+    /// flips to filled if the macOS probe shows a panel.
+    static var platformDrawsClearSheet: Bool {
+        #if os(iOS)
+        false
+        #else
+        true
+        #endif
+    }
 
     /// "Compact → filled, otherwise platform rule." Pure so tests can pin the
     /// rule without presenting; `nil` size class (macOS) follows the platform.
@@ -56,30 +61,40 @@ struct ToyboxSheetModifier<SheetContent: View>: ViewModifier {
         base
             .sheet(isPresented: $isPresented) {
                 let style = ToyboxSheetStyle.current(horizontalSizeClass: horizontalSizeClass)
-                ToyboxSheetChrome(style: style, content: { self.content(style) })
+                ToyboxSheetChrome(
+                    style: style,
+                    isCompactWidth: horizontalSizeClass == .compact,
+                    content: { self.content(style) }
+                )
             }
     }
 }
 
-/// Layout chrome inside the sheet: floating gives the card up to 680pt and a
-/// 26pt margin so the whole hard shadow stays inside the sheet bounds;
-/// filled lets the card colour fill the sheet with 16pt side padding. The
-/// content scrolls when it does not fit.
-private struct ToyboxSheetChrome<Content: View>: View {
+/// Layout chrome inside the sheet: regular width (floating or filled) gives
+/// 26pt padding on all sides and caps the card at 680pt so the whole 10pt
+/// hard shadow stays inside the sheet bounds; filled at compact width gives
+/// 16pt padding and lets the card colour span the sheet. The content scrolls
+/// when it does not fit.
+struct ToyboxSheetChrome<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let style: ToyboxSheetStyle
+    /// Compact width: padding drops to 16pt and the 680pt max width goes.
+    let isCompactWidth: Bool
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         let theme = ToyboxTheme.resolve(colorScheme)
         ScrollView {
             content()
-                .frame(maxWidth: style == .floating ? ToyboxMetrics.sheetMaxCardWidth : nil)
+                .frame(maxWidth: isCompactWidth ? nil : ToyboxMetrics.sheetMaxCardWidth)
                 .frame(maxWidth: .infinity)
-                .padding(style == .floating ? ToyboxMetrics.sheetPadding : 0)
-                .padding(.horizontal, style == .filled ? ToyboxMetrics.sheetCompactSidePadding : 0)
+                .padding(isCompactWidth ? ToyboxMetrics.sheetCompactPadding : ToyboxMetrics.sheetPadding)
         }
+        // Hosted renders/tests read this paint (`presentationBackground` is
+        // inert outside a real sheet); inside the sheet it also paints the
+        // card colour over the system background behind safe areas.
+        .background(style == .filled ? theme.card : Color.clear)
         .presentationBackground(style == .floating ? Color.clear : theme.card)
         .modifier(ToyboxSheetFittedSizing())
     }
