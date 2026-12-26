@@ -51,6 +51,16 @@ struct ToyboxSongPiecesGallerySection: View {
                         action: {}
                     )
                 )
+                ToyboxDrumRing(
+                    bpm: 112,
+                    tint: .grape,
+                    size: .large,
+                    preview: ToyboxPreviewAction(
+                        state: .idle,
+                        accessibilityLabel: "Preview of Midnight Parade",
+                        action: {}
+                    )
+                )
                 ToyboxDrumRing(bpm: 120, tint: .sun, size: .compact)
             }
         }

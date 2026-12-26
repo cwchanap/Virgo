@@ -10,6 +10,10 @@ enum ToyboxMetrics {
     static let sliderTrackOutlineWidth: CGFloat = 2.5
     static let previewBadgeOutlineWidth: CGFloat = 2.5
     static let dashedOutlineWidth: CGFloat = 2
+    /// The regular badge on the 84pt song-card ring; the large ring's badge is
+    /// `previewBadgeLargeDiameter` (VIRGO-39 header).
+    static let previewBadgeDiameter: CGFloat = 31
+    static let previewBadgeLargeDiameter: CGFloat = 38
 
     // MARK: Radii
 
@@ -23,6 +27,8 @@ enum ToyboxMetrics {
     static let statTileRadius: CGFloat = 16
     static let confirmCardRadius: CGFloat = 28
     static let swatchRadius: CGFloat = 18
+    /// The shared Toybox sheet's card radius (VIRGO-39).
+    static let sheetRadius: CGFloat = 32
 
     // MARK: Heights / sizes
 
@@ -44,6 +50,10 @@ enum ToyboxMetrics {
     static let difficultyPadCompactSize: CGFloat = 30
     static let drumRingOuter: CGFloat = 84
     static let drumRingInner: CGFloat = 53
+    /// Large song-sheet header ring (VIRGO-39): opt-in; compact width keeps
+    /// the regular 84pt ring.
+    static let drumRingLargeOuter: CGFloat = 104
+    static let drumRingLargeInner: CGFloat = 66
     static let drumRingCompactOuter: CGFloat = 56
     static let drumRingCompactInner: CGFloat = 35
     static let drumRingRowOuter: CGFloat = 48
@@ -64,6 +74,12 @@ enum ToyboxMetrics {
     static let splitBreakpoint: CGFloat = 800
     static let defaultListWidth: CGFloat = 392
     static let defaultColumnSpacing: CGFloat = 26
+    /// Shared sheet layout (VIRGO-39): floating card caps at 680pt wide with
+    /// 26pt margin (enough for the whole 10pt shadow); filled (compact) gives
+    /// 16pt side padding.
+    static let sheetMaxCardWidth: CGFloat = 680
+    static let sheetPadding: CGFloat = 26
+    static let sheetCompactSidePadding: CGFloat = 16
 
     // MARK: Dock (HPA-1014 shell reference board)
 
