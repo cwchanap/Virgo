@@ -114,6 +114,86 @@ struct ToyboxDrumRingTests {
     // MARK: - Hosted accessibility
 
     @MainActor
+    @Test("large ring idle, playing and disabled render distinct bitmaps")
+    func largePreviewStatesRenderDistinctBitmaps() throws {
+        let size = CGSize(width: 170, height: 170)
+        func ring(state: ToyboxPreviewState) -> some View {
+            ToyboxDrumRing(
+                bpm: 140,
+                tint: .tomato,
+                size: .large,
+                preview: ToyboxPreviewAction(
+                    state: state,
+                    accessibilityLabel: "Preview",
+                    action: {}
+                )
+            )
+            .padding(24) // badge overflow clearance
+            .frame(width: size.width, height: size.height)
+            .toyboxSurface()
+        }
+        let idle = try rasterizeHostedView(ring(state: .idle), size: size, colorScheme: .light)
+        let playing = try rasterizeHostedView(ring(state: .playing), size: size, colorScheme: .light)
+        let disabled = try rasterizeHostedView(ring(state: .disabled), size: size, colorScheme: .light)
+        #expect(differingPixelFraction(idle, playing) > 0.005, "large idle and playing badges must differ")
+        #expect(differingPixelFraction(idle, disabled) > 0.005, "large idle and disabled badges must differ")
+        #expect(differingPixelFraction(playing, disabled) > 0.005, "large playing and disabled badges must differ")
+    }
+
+    @MainActor
+    @Test("large plain ring paints 104 and its preview layout box is honestly 110")
+    func largeRingGeometry() throws {
+        let viewport = CGSize(width: 360, height: 180)
+        let canvas = HStack(spacing: 40) {
+            ToyboxDrumRing(bpm: 140, tint: .tomato, size: .large)
+            ToyboxDrumRing(
+                bpm: 140,
+                tint: .sky,
+                size: .large,
+                preview: ToyboxPreviewAction(
+                    state: .idle,
+                    accessibilityLabel: "Preview of Large Ring",
+                    action: {}
+                )
+            )
+        }
+        .frame(width: viewport.width, height: viewport.height)
+        let frames = hostedAccessibilityFramesAndWindow(of: canvas, viewport: viewport).frames
+
+        // The plain large ring exposes itself as one "140 BPM" element whose
+        // frame is the ring's 104pt bounds.
+        let plain = try #require(frames.first { $0.label == "140 BPM" }, "no plain large ring element")
+        #expect(abs(plain.frame.width - ToyboxMetrics.drumRingLargeOuter) <= 0.5, "got \(plain.frame.width)")
+        #expect(abs(plain.frame.height - ToyboxMetrics.drumRingLargeOuter) <= 0.5, "got \(plain.frame.height)")
+
+        // The preview Button is the honest hit region: ring outer + 6pt badge
+        // overhang on both axes (110×110 for the large ring).
+        let preview = try #require(frames.first { $0.label == "Preview of Large Ring" }, "no large preview button")
+        let expectedBox = ToyboxMetrics.drumRingLargeOuter + 6
+        #expect(abs(preview.frame.width - expectedBox) <= 0.5, "got \(preview.frame.width)")
+        #expect(abs(preview.frame.height - expectedBox) <= 0.5, "got \(preview.frame.height)")
+    }
+
+    @MainActor
+    @Test("large ring's preview badge paints a 38pt circle")
+    func largeBadgePaintsThirtyEightPoints() throws {
+        // The badge is accessibility-hidden and hit-test-inert, so its size is
+        // measured in pixels: the playing fill (ink) on light ground yields a
+        // crisp bounding box of the badge diameter.
+        let size = CGSize(width: 80, height: 80)
+        let bitmap = try rasterizeHostedView(
+            ToyboxPreviewBadge(state: .playing, diameter: ToyboxMetrics.previewBadgeLargeDiameter)
+                .frame(width: size.width, height: size.height),
+            size: size,
+            colorScheme: .light
+        )
+        let ground = bitmap.pixel(at: 0)
+        let bounds = try #require(inkBoundingBox(of: bitmap, background: ground), "badge drew no ink")
+        #expect(abs(bounds.width - ToyboxMetrics.previewBadgeLargeDiameter) <= 1, "got \(bounds.width)")
+        #expect(abs(bounds.height - ToyboxMetrics.previewBadgeLargeDiameter) <= 1, "got \(bounds.height)")
+    }
+
+    @MainActor
     @Test("preview button keeps label and exposes BPM value in every preview state")
     func previewButtonExposesBPMValue() throws {
         let viewport = CGSize(width: 200, height: 200)
@@ -263,6 +343,21 @@ private func differingPixelFraction(_ a: RasterBitmap, _ b: RasterBitmap) -> Dou
     guard a.pixelCount == b.pixelCount, a.pixelCount > 0 else { return 1 }
     let differing = (0..<a.pixelCount).filter { channelDelta(a.pixel(at: $0), b.pixel(at: $0)) > 24 }.count
     return Double(differing) / Double(a.pixelCount)
+}
+
+/// Bounding box (in points) of all pixels that differ from `background` by
+/// more than the rasterization tolerance, or nil when nothing differs.
+private func inkBoundingBox(of bitmap: RasterBitmap, background: RasterPixel, tolerance: Int = 12) -> CGRect? {
+    var minX = Int.max, minY = Int.max
+    var maxX = -1, maxY = -1
+    for y in 0..<bitmap.height {
+        for x in 0..<bitmap.width where channelDelta(bitmap.pixel(at: y * bitmap.width + x), background) > tolerance {
+            minX = min(minX, x); maxX = max(maxX, x)
+            minY = min(minY, y); maxY = max(maxY, y)
+        }
+    }
+    guard maxX >= minX else { return nil }
+    return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
 }
 
 /// Tomato candy rim (#FF6B4A) with rasterization tolerance.
