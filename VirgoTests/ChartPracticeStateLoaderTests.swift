@@ -270,17 +270,25 @@ struct ChartPracticeStateLoaderTests {
         let resolvedInitial = ChartPracticeState.resolve(chart: chart)
         try #require(resolvedInitial.isResolved)
         var resolutionCount = 0
-        let loader = ChartPracticeStateLoader(initialState: resolvedInitial) { _ in
-            resolutionCount += 1
-            return .loading
-        }
+        let gate = WaitGate()
+        let loader = ChartPracticeStateLoader(
+            initialState: resolvedInitial,
+            resolver: { _ in
+                resolutionCount += 1
+                return .loading
+            },
+            wait: { await gate.wait() }
+        )
 
         let loadTask = Task { await loader.load(chart: chart) }
         // load sets `.loading` immediately before its only suspension point;
         // the resolved→loading transition proves the first existence check
-        // passed and the wait has begun. If the deletion had landed before
-        // the first check, the state would stay resolved and this bounded
-        // loop would exhaust, failing the require below.
+        // passed and the wait has begun: the loader is parked in the gate
+        // and cannot reach its second check until `open()` below, so no
+        // scheduling order can move the deletion out of the between-checks
+        // window. If the first check had rejected the chart, the state would
+        // stay resolved and this bounded loop would exhaust, failing the
+        // require below.
         var spins = 0
         while loader.state.isResolved && spins < 1_000 {
             spins += 1
@@ -289,6 +297,7 @@ struct ChartPracticeStateLoaderTests {
         try #require(loader.state.isResolved == false, "load never began its wait")
 
         context.delete(chart)
+        gate.open()
         await loadTask.value
 
         #expect(resolutionCount == 0)
@@ -316,14 +325,21 @@ struct ChartPracticeStateLoaderTests {
         let resolvedInitial = ChartPracticeState.resolve(chart: chart)
         try #require(resolvedInitial.isResolved)
         var resolutionCount = 0
-        let loader = ChartPracticeStateLoader(initialState: resolvedInitial) { _ in
-            resolutionCount += 1
-            return .loading
-        }
+        let gate = WaitGate()
+        let loader = ChartPracticeStateLoader(
+            initialState: resolvedInitial,
+            resolver: { _ in
+                resolutionCount += 1
+                return .loading
+            },
+            wait: { await gate.wait() }
+        )
 
         let loadTask = Task { await loader.load(chart: chart) }
         // Same proof as the same-context case: reaching `.loading` means the
-        // first existence check passed and load is suspended in its wait.
+        // first existence check passed, and the loader stays parked in the
+        // gate until `open()` — the background delete below always lands
+        // strictly between load's two checks, whatever the scheduling order.
         var spins = 0
         while loader.state.isResolved && spins < 1_000 {
             spins += 1
@@ -331,12 +347,8 @@ struct ChartPracticeStateLoaderTests {
         }
         try #require(loader.state.isResolved == false, "load never began its wait")
 
-        // The test still holds the main actor here (no suspension since the
-        // loop observed the transition), so this synchronous background-
-        // context delete+save lands strictly between load's two checks — the
-        // detached-task variant cannot guarantee that ordering.
         #expect(deleteSongInBackgroundContext(songID: songID, container: container))
-
+        gate.open()
         await loadTask.value
 
         #expect(resolutionCount == 0)
@@ -358,6 +370,30 @@ struct ChartPracticeStateLoaderTests {
         await loader.load(chart: chart)
 
         #expect(resolutionCount == 1)
+    }
+}
+
+/// Test-owned gate standing in for the loader's injected wait: `wait()`
+/// parks on a continuation until the test calls `open()` once, so the test
+/// controls exactly when the loader resumes past its between-checks wait.
+/// If `open()` runs before the loader enters `wait()` (the spin can observe
+/// `.loading` first), the flag releases the parked call immediately.
+@MainActor
+private final class WaitGate {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var opened = false
+
+    func wait() async {
+        if opened { return }
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+        }
+    }
+
+    func open() {
+        opened = true
+        continuation?.resume()
+        continuation = nil
     }
 }
 
