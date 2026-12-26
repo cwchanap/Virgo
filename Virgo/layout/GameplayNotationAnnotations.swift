@@ -177,6 +177,29 @@ struct RhythmDiagnosticPresentation: Hashable, Sendable {
         }
     }
 
+    /// Plain-words reason for the song-sheet chip — one entry per code and no
+    /// catch-all, so adding a `RhythmDiagnosticCode` fails to compile until it
+    /// has a reason here.
+    var shortReason: String {
+        switch code {
+        case .unsupportedTimeSignature: return String(localized: "odd time signature")
+        case .malformedTimeSignature: return String(localized: "unreadable time signature")
+        case .conflictingTimeSignature: return String(localized: "conflicting time signatures")
+        case .malformedFeel, .unsupportedFeel, .conflictingFeel:
+            return String(localized: "unknown rhythm feel")
+        case .malformedMeasureLength, .nonpositiveMeasureLength, .conflictingMeasureLength:
+            return String(localized: "wrong bar length")
+        case .measureLimitExceeded: return String(localized: "too many bars")
+        case .arithmeticOverflow, .resolutionLimitExceeded, .rhythmMaterializationLimitExceeded:
+            return String(localized: "timing too complex")
+        case .unsupportedMetadataVersion, .inexactGridProjection, .inconsistentPersistedTiming,
+                .unsupportedTupletRatio, .unsupportedDotCount, .incompleteTuplet,
+                .ambiguousBeatGrouping, .indeterminateTerminalDuration, .manualDurationOffGrid,
+                .manualTimelineUnavailable:
+            return String(localized: "unreadable timing")
+        }
+    }
+
     func logMessage(sourceMeasureIndex: Int?, sourceLineNumber: Int?) -> String {
         var fields = ["rhythmDiagnostic", "code=\(code.rawValue)"]
         if let sourceMeasureIndex { fields.append("measureIndex=\(sourceMeasureIndex)") }
