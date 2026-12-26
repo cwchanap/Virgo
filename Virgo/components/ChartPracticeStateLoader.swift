@@ -59,9 +59,10 @@ final class ChartPracticeStateLoader: ObservableObject {
         loadedFingerprint = fingerprint
     }
 
-    /// Delete (step 4) can remove a chart while a row's timing check is still
-    /// waiting; reading a deleted or detached SwiftData model traps.
+    /// Delete can remove a chart while a row's timing check is still waiting;
+    /// reading a deleted SwiftData model traps. Context-less charts (mock and
+    /// preview charts) stay resolvable — only deletion skips the load.
     private static func chartIsUsable(_ chart: Chart) -> Bool {
-        chart.modelContext != nil && !chart.isDeleted
+        !chart.isDeleted
     }
 }
