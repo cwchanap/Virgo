@@ -41,6 +41,8 @@ struct ToyboxConfirmationGuard: Sendable {
 /// Toybox confirmation dialog card: title, muted message, and a trailing
 /// cancel/confirm row. Stored properties stay internal — `@testable` tests
 /// read them to verify what `toyboxConfirmation(...)` forwards.
+/// `drawsOutlineAndShadow` is false in the shared sheet's filled style, where
+/// the card colour already fills the sheet (VIRGO-39).
 struct ToyboxConfirmationCard: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -50,6 +52,7 @@ struct ToyboxConfirmationCard: View {
     let cancelLabel: String
     let confirmSystemImage: String?
     let isConfirmDisabled: Bool
+    let drawsOutlineAndShadow: Bool
     let onCancel: () -> Void
     let onConfirm: () -> Void
 
@@ -60,6 +63,7 @@ struct ToyboxConfirmationCard: View {
         cancelLabel: String = "Cancel",
         confirmSystemImage: String? = "trash",
         isConfirmDisabled: Bool = false,
+        drawsOutlineAndShadow: Bool = true,
         onCancel: @escaping () -> Void,
         onConfirm: @escaping () -> Void
     ) {
@@ -69,6 +73,7 @@ struct ToyboxConfirmationCard: View {
         self.cancelLabel = cancelLabel
         self.confirmSystemImage = confirmSystemImage
         self.isConfirmDisabled = isConfirmDisabled
+        self.drawsOutlineAndShadow = drawsOutlineAndShadow
         self.onCancel = onCancel
         self.onConfirm = onConfirm
     }
@@ -104,9 +109,9 @@ struct ToyboxConfirmationCard: View {
         .toyboxSlab(
             fill: theme.card,
             outlineColor: theme.outline,
-            outlineWidth: ToyboxMetrics.outlineWidth,
+            outlineWidth: drawsOutlineAndShadow ? ToyboxMetrics.outlineWidth : ToyboxMetrics.noShadow,
             cornerRadius: ToyboxMetrics.confirmCardRadius,
-            shadowOffset: ToyboxMetrics.confirmShadow
+            shadowOffset: drawsOutlineAndShadow ? ToyboxMetrics.confirmShadow : ToyboxMetrics.noShadow
         )
     }
 }
@@ -130,8 +135,9 @@ struct ToyboxConfirmationModifier: ViewModifier {
 
     /// The exact card the sheet presents — also the seam tests use to verify
     /// verbatim forwarding of `cancelLabel` / `confirmSystemImage` /
-    /// `isConfirmDisabled`.
-    func confirmationCard() -> ToyboxConfirmationCard {
+    /// `isConfirmDisabled`. The default keeps the floating chrome (outline +
+    /// hard shadow) callers saw before the shared sheet presentation.
+    func confirmationCard(style: ToyboxSheetStyle = .floating) -> ToyboxConfirmationCard {
         ToyboxConfirmationCard(
             title: title,
             message: message,
@@ -139,6 +145,7 @@ struct ToyboxConfirmationModifier: ViewModifier {
             cancelLabel: cancelLabel,
             confirmSystemImage: confirmSystemImage,
             isConfirmDisabled: isConfirmDisabled,
+            drawsOutlineAndShadow: style == .floating,
             onCancel: { guardState.cancel { isPresented = false } },
             onConfirm: {
                 guardState.attemptConfirm(
@@ -152,9 +159,8 @@ struct ToyboxConfirmationModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $isPresented) {
-                confirmationCard()
-                    .padding(16)
+            .toyboxSheet(isPresented: $isPresented) { style in
+                confirmationCard(style: style)
                     .onAppear { guardState.reset() }
             }
             // Re-presenting must always allow a fresh confirmation, even when

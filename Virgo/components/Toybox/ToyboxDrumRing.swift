@@ -3,10 +3,12 @@ import SwiftUI
 // MARK: - Ring size
 
 /// `ToyboxDrumRing` variants: the song-card ring (optional preview badge),
-/// the compact summary ring (always noninteractive), and the 48/30 row ring
+/// the large song-sheet header ring (VIRGO-39, optional preview badge), the
+/// compact summary ring (always noninteractive), and the 48/30 row ring
 /// inside 68pt selectable rows (`toybox-09-scores.html`).
 enum ToyboxDrumRingSize: Equatable, Sendable {
     case regular
+    case large
     case compact
     case row
 }
@@ -34,19 +36,24 @@ struct ToyboxPreviewAction {
 
 // MARK: - Preview badge
 
-/// The 31pt circular badge overlaid bottom-trailing on a regular
+/// The circular badge overlaid bottom-trailing on a preview
 /// `ToyboxDrumRing`: an outlined circle whose fill/symbol/opacity encode the
 /// preview state (`toybox-01-foundations.html`, `toybox-03-songs.html`).
+/// The regular 31pt badge rides the 84pt ring; the large song-sheet header
+/// ring draws a 38pt badge so it stays legible next to its 104pt rim.
 struct ToyboxPreviewBadge: View {
     @Environment(\.colorScheme) private var colorScheme
 
-    private static let diameter: CGFloat = 31
-    private static let symbolSize: CGFloat = 14
+    /// Scales the symbol with the diameter so it stays centred and legible
+    /// at any size (14pt in the regular 31pt badge).
+    private static let symbolScale: CGFloat = 14 / 31
 
     private let state: ToyboxPreviewState
+    private let diameter: CGFloat
 
-    init(state: ToyboxPreviewState) {
+    init(state: ToyboxPreviewState, diameter: CGFloat = ToyboxMetrics.previewBadgeDiameter) {
         self.state = state
+        self.diameter = diameter
     }
 
     var body: some View {
@@ -71,9 +78,9 @@ struct ToyboxPreviewBadge: View {
         return ZStack {
             Circle().fill(fill)
             Image(systemName: symbol)
-                .font(.system(size: Self.symbolSize, weight: .bold))
+                .font(.system(size: diameter * Self.symbolScale, weight: .bold))
         }
-        .frame(width: Self.diameter, height: Self.diameter)
+        .frame(width: diameter, height: diameter)
         .foregroundStyle(foreground)
         .overlay(
             Circle().strokeBorder(theme.outline, lineWidth: ToyboxMetrics.previewBadgeOutlineWidth)
@@ -121,18 +128,29 @@ struct ToyboxDrumRing: View {
         self.decorativeDiameter = nil
     }
 
-    /// Regular ring with the bottom-trailing preview badge. ONE native Button
-    /// wraps ring + badge (no nested controls). Compact rings cannot carry a
-    /// preview because only this init accepts a `ToyboxPreviewAction`.
-    init(bpm: Int, tint: ToyboxCandy, preview: ToyboxPreviewAction) {
-        self.init(bpmText: String(bpm), tint: tint, preview: preview)
+    /// Ring with the bottom-trailing preview badge. ONE native Button
+    /// wraps ring + badge (no nested controls). Compact/row rings cannot
+    /// carry a preview because only these inits accept a
+    /// `ToyboxPreviewAction`; the song sheet opts into `.large` (VIRGO-39).
+    init(
+        bpm: Int,
+        tint: ToyboxCandy,
+        size: ToyboxDrumRingSize = .regular,
+        preview: ToyboxPreviewAction
+    ) {
+        self.init(bpmText: String(bpm), tint: tint, size: size, preview: preview)
     }
 
     /// The preview ring with a caller-formatted BPM label, like the plain ring.
-    init(bpmText: String, tint: ToyboxCandy, preview: ToyboxPreviewAction) {
+    init(
+        bpmText: String,
+        tint: ToyboxCandy,
+        size: ToyboxDrumRingSize = .regular,
+        preview: ToyboxPreviewAction
+    ) {
         self.bpmText = bpmText
         self.tint = tint
-        self.size = .regular
+        self.size = size
         self.preview = preview
         self.decorativeDiameter = nil
     }
@@ -161,15 +179,19 @@ struct ToyboxDrumRing: View {
             // disabled (inert) semantics and the single preview label.
             let isDisabled = preview.state == .disabled
             // Top-leading anchor: the Button's hit region extends past the
-            // ring's bottom-trailing edge to cover the badge overhang
-            // (through 90×90), so the layout box is honestly 90×90 while
-            // the ring itself stays put at the origin.
+            // ring's bottom-trailing edge to cover the badge overhang, so the
+            // layout box is honestly `outer + 6` square (90×90 regular,
+            // 110×110 large) while the ring itself stays put at the origin.
+            let outer: CGFloat = switch size {
+            case .large: ToyboxMetrics.drumRingLargeOuter
+            default: ToyboxMetrics.drumRingOuter
+            }
             ZStack(alignment: .topLeading) {
                 ring
                     .accessibilityHidden(true)
                 Button(action: preview.action) {
                     Color.clear
-                        .frame(width: ToyboxMetrics.drumRingOuter, height: ToyboxMetrics.drumRingOuter)
+                        .frame(width: outer, height: outer)
                         .padding(.trailing, Self.badgeOffset)
                         .padding(.bottom, Self.badgeOffset)
                         // Rectangular hit region — circular artwork alone leaves
@@ -190,9 +212,14 @@ struct ToyboxDrumRing: View {
                 #endif
             }
             .overlay(alignment: .bottomTrailing) {
-                // No offset: the 90×90 layout box already ends where the
-                // badge's bottom-trailing corner lands (84 ring + 6 overhang).
-                ToyboxPreviewBadge(state: preview.state)
+                // No offset: the layout box already ends where the badge's
+                // bottom-trailing corner lands (ring outer + 6pt overhang).
+                ToyboxPreviewBadge(
+                    state: preview.state,
+                    diameter: size == .large
+                        ? ToyboxMetrics.previewBadgeLargeDiameter
+                        : ToyboxMetrics.previewBadgeDiameter
+                )
                     // Decorative only — the opaque badge must never intercept
                     // pointer clicks aimed at the preview Button underneath.
                     .allowsHitTesting(false)
@@ -227,6 +254,10 @@ struct ToyboxDrumRing: View {
             outer = ToyboxMetrics.drumRingOuter
             inner = ToyboxMetrics.drumRingInner
             bpmFont = ToyboxType.rubik(18, weight: .extraBold)
+        case .large:
+            outer = ToyboxMetrics.drumRingLargeOuter
+            inner = ToyboxMetrics.drumRingLargeInner
+            bpmFont = ToyboxType.rubik(23, weight: .extraBold)
         case .compact:
             outer = ToyboxMetrics.drumRingCompactOuter
             inner = ToyboxMetrics.drumRingCompactInner
