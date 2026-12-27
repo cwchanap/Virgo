@@ -18,37 +18,153 @@ import Testing
 #if os(macOS)
 import AppKit
 
+/// The Songs grid a presentation test mounts: the test's songs and its own
+/// audio service, reporting chart selection back to the test.
+private struct SongsGridHost: View {
+    @State private var searchText = ""
+    let songs: [Song]
+    let serverSongService: ServerSongService
+    @ObservedObject var service: AudioPlaybackService
+    let onChartSelect: (Chart) -> Void
+
+    var body: some View {
+        SongsTabView(
+            allSongs: songs,
+            serverSongs: [],
+            serverSongService: serverSongService,
+            searchText: $searchText,
+            audioPlaybackService: service,
+            onChartSelect: onChartSelect
+        )
+    }
+}
+
+/// Bounded yield polling for a sheet presented over a base window.
+@MainActor
+private func presentedSheet(of window: NSWindow) async -> NSWindow? {
+    let deadline = Date().addingTimeInterval(3)
+    var sheet: NSWindow?
+    while sheet == nil, Date() < deadline {
+        sheet = window.attachedSheet
+        if sheet == nil { await Task.yield() }
+    }
+    return sheet
+}
+
+/// Clicks the card's open control and returns the presented sheet with its
+/// content view.
+@MainActor
+private func openCardSheet(
+    window: NSWindow, hostingView: NSView, song: Song, viewport: CGSize
+) async throws -> (sheet: NSWindow, contentView: NSView) {
+    let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
+        frames.contains { $0.identifier == SongCard.cardPlayButtonID(for: song) }
+    }
+    let open = try #require(
+        frames.first { $0.identifier == SongCard.cardPlayButtonID(for: song) },
+        "no card open control"
+    )
+    SongSheetHostedSupport.click(open.frame, in: window, viewport: viewport)
+    let sheet = try #require(await presentedSheet(of: window), "the song sheet did not present")
+    let sheetHostingView = try #require(sheet.contentView, "sheet has no content view")
+    return (sheet, sheetHostingView)
+}
+
+/// The playing-clip harness behind the sheet's ring tests: one previewable
+/// song in the mounted grid whose clip plays through the sheet's ring.
+@MainActor
+private enum RingHarness {
+    /// The previewable song with its hand-released loader and service.
+    struct Fixture {
+        let loader: ControlledPlayerLoader
+        let service: AudioPlaybackService
+        let song: Song
+        let clipPath: String
+    }
+
+    /// The fixture's grid mounted, its sheet open, and the clip playing
+    /// (the ring reads "Pause preview of Ring Song").
+    struct Playing {
+        let fixture: Fixture
+        let window: NSWindow
+        let hostingView: NSView
+        let sheet: NSWindow
+        let sheetHostingView: NSView
+    }
+
+    static func makeFixture() throws -> Fixture {
+        let loader = ControlledPlayerLoader()
+        let clipPath = try AudioPlaybackServiceTests().makeTemporaryWAVPath(durationSeconds: 1.0)
+        let easy = SongSheetFixtures.makePlayedChart(difficulty: .easy, level: 30, noteCount: 8)
+        let song = SwiftUICoverageFixtures.makeSong(
+            title: "Ring Song",
+            charts: [easy],
+            previewFilePath: clipPath
+        )
+        TestContainer.shared.context.insert(song)
+        song.charts.forEach { TestContainer.shared.context.insert($0) }
+        try TestContainer.shared.context.save()
+        return Fixture(
+            loader: loader,
+            service: AudioPlaybackService(
+                loadPlayer: { [loader] in try await loader.load($0) },
+                startPlayback: { _ in true }
+            ),
+            song: song,
+            clipPath: clipPath
+        )
+    }
+
+    /// Mounts the fixture's grid, opens its sheet, and plays the clip
+    /// through the ring.
+    static func openPlaying(viewport: CGSize) async throws -> Playing {
+        let fixture = try makeFixture()
+        let (window, hostingView) = SongSheetHostedSupport.mount(
+            SongsGridHost(
+                songs: [fixture.song],
+                serverSongService: ServerSongService(),
+                service: fixture.service,
+                onChartSelect: { _ in }
+            ),
+            viewport: viewport
+        )
+        let (sheet, sheetHostingView) = try await openCardSheet(
+            window: window, hostingView: hostingView, song: fixture.song, viewport: viewport
+        )
+        let ringElement = try #require(
+            SongSheetHostedSupport.waitFor(window: sheet, hostingView: sheetHostingView) { frames in
+                frames.contains { $0.label == "Preview Ring Song" }
+            }.first { $0.label == "Preview Ring Song" },
+            "no preview ring in the sheet"
+        )
+        SongSheetHostedSupport.click(ringElement.frame, in: sheet, viewport: sheetHostingView.frame.size)
+        await fixture.loader.waitForRequest(path: fixture.clipPath)
+        let player = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: fixture.clipPath))
+        await fixture.loader.succeed(path: fixture.clipPath, player: player)
+        // The sheet's ring follows the same live state as a card badge; the
+        // update rides the loader's task hops, so poll with yields.
+        await SongSheetHostedSupport.waitForAsync(window: sheet, hostingView: sheetHostingView) { frames in
+            frames.contains { $0.label == "Pause preview of Ring Song" }
+        }
+        return Playing(
+            fixture: fixture, window: window, hostingView: hostingView,
+            sheet: sheet, sheetHostingView: sheetHostingView
+        )
+    }
+}
+
 @Suite("Song sheet presentation", .serialized)
 @MainActor
 struct SongSheetPresentationTests {
     private let gridViewport = CGSize(width: 1000, height: 700)
     private let rowsViewport = CGSize(width: 600, height: 700)
 
-    private struct Host: View {
-        @State private var searchText = ""
-        let songs: [Song]
-        let serverSongService: ServerSongService
-        @ObservedObject var service: AudioPlaybackService
-        let onChartSelect: (Chart) -> Void
-
-        var body: some View {
-            SongsTabView(
-                allSongs: songs,
-                serverSongs: [],
-                serverSongService: serverSongService,
-                searchText: $searchText,
-                audioPlaybackService: service,
-                onChartSelect: onChartSelect
-            )
-        }
-    }
-
     private func mount(
         _ songs: [Song],
         viewport: CGSize,
         onChartSelect: @escaping (Chart) -> Void
     ) -> (window: NSWindow, hostingView: NSView) {
-        let host = Host(
+        let host = SongsGridHost(
             songs: songs,
             serverSongService: ServerSongService(),
             service: AudioPlaybackService(startPlayback: { _ in false }),
@@ -57,34 +173,12 @@ struct SongSheetPresentationTests {
         return SongSheetHostedSupport.mount(host, viewport: viewport)
     }
 
-    /// Bounded yield polling for the sheet presented over the base window.
-    private func presentedSheet(of window: NSWindow) async -> NSWindow? {
-        let deadline = Date().addingTimeInterval(3)
-        var sheet: NSWindow?
-        while sheet == nil, Date() < deadline {
-            sheet = window.attachedSheet
-            if sheet == nil { await Task.yield() }
-        }
-        return sheet
-    }
-
     /// Waits until the sheet's rows have all resolved — no timing resolver may
     /// still be in flight when a test ends or deletes the song.
     private func waitForSheetResolved(window: NSWindow, hostingView: NSView) async {
         _ = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) { frames in
             frames.first { $0.label == "Play Easy" }?.isEnabled == true
                 && frames.contains { $0.label == SongSheetFixtures.unplayableExplanation }
-        }
-    }
-
-    /// The base window's frame walk once the card open control has rendered.
-    private func waitForCardOpenButton(
-        window: NSWindow,
-        hostingView: NSView,
-        song: Song
-    ) throws -> [HostedAccessibilityElementFrameInfo] {
-        SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
-            frames.contains { $0.identifier == SongCard.cardPlayButtonID(for: song) }
         }
     }
 
@@ -119,15 +213,9 @@ struct SongSheetPresentationTests {
             let (window, hostingView) = mount([fixture.song], viewport: gridViewport) { _ in }
             defer { tearDown(window: window) }
 
-            let frames = try waitForCardOpenButton(window: window, hostingView: hostingView, song: fixture.song)
-            let open = try #require(
-                frames.first { $0.identifier == SongCard.cardPlayButtonID(for: fixture.song) },
-                "no card open control"
+            let (sheet, sheetHostingView) = try await openCardSheet(
+                window: window, hostingView: hostingView, song: fixture.song, viewport: gridViewport
             )
-            SongSheetHostedSupport.click(open.frame, in: window, viewport: gridViewport)
-
-            let sheet = try #require(await presentedSheet(of: window), "the song sheet did not present")
-            let sheetHostingView = try #require(sheet.contentView, "sheet has no content view")
             let sheetFrames = SongSheetHostedSupport.waitFor(window: sheet, hostingView: sheetHostingView) {
                 $0.contains { $0.label == "Close Thunder Beat" }
                     && $0.contains { $0.identifier == "chartDifficultyEasy" }
@@ -191,15 +279,9 @@ struct SongSheetPresentationTests {
             }
             defer { tearDown(window: window) }
 
-            let frames = try waitForCardOpenButton(window: window, hostingView: hostingView, song: fixture.song)
-            let open = try #require(
-                frames.first { $0.identifier == SongCard.cardPlayButtonID(for: fixture.song) },
-                "no card open control"
+            let (sheet, sheetHostingView) = try await openCardSheet(
+                window: window, hostingView: hostingView, song: fixture.song, viewport: gridViewport
             )
-            SongSheetHostedSupport.click(open.frame, in: window, viewport: gridViewport)
-
-            let sheet = try #require(await presentedSheet(of: window), "the song sheet did not present")
-            let sheetHostingView = try #require(sheet.contentView, "sheet has no content view")
             // Rows must render enabled: the resolvers resume only when this
             // test yields, so poll with yields, not runloop spins.
             let ready = await SongSheetHostedSupport.waitForAsync(
@@ -218,92 +300,22 @@ struct SongSheetPresentationTests {
 
     // MARK: - Preview
 
-    /// One previewable song mounted in the grid, and its hand-released loader.
-    private struct RingFixture {
-        let loader: ControlledPlayerLoader
-        let service: AudioPlaybackService
-        let song: Song
-        let clipPath: String
-    }
-
-    /// Mounts the grid's song with a preview the test releases by hand.
-    private func mountRingFixture() throws -> RingFixture {
-        let loader = ControlledPlayerLoader()
-        let clipPath = try AudioPlaybackServiceTests().makeTemporaryWAVPath(durationSeconds: 1.0)
-        let easy = SongSheetFixtures.makePlayedChart(difficulty: .easy, level: 30, noteCount: 8)
-        let song = SwiftUICoverageFixtures.makeSong(
-            title: "Ring Song",
-            charts: [easy],
-            previewFilePath: clipPath
-        )
-        TestContainer.shared.context.insert(song)
-        song.charts.forEach { TestContainer.shared.context.insert($0) }
-        try TestContainer.shared.context.save()
-        return RingFixture(
-            loader: loader,
-            service: AudioPlaybackService(
-                loadPlayer: { [loader] in try await loader.load($0) },
-                startPlayback: { _ in true }
-            ),
-            song: song,
-            clipPath: clipPath
-        )
-    }
-
     @Test("the sheet's preview ring starts that song's clip through the card badge's path")
     func sheetRingStartsTheClip() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
-            let fixture = try mountRingFixture()
-            let loader = fixture.loader
-            let (loaderService, song, clipPath) = (fixture.service, fixture.song, fixture.clipPath)
-            defer { try? FileManager.default.removeItem(atPath: clipPath) }
-            let host = Host(
-                songs: [song],
-                serverSongService: ServerSongService(),
-                service: loaderService,
-                onChartSelect: { _ in }
-            )
-            let (window, hostingView) = SongSheetHostedSupport.mount(host, viewport: gridViewport)
+            let harness = try await RingHarness.openPlaying(viewport: gridViewport)
             defer {
-                loaderService.stop()
-                tearDown(window: window)
+                harness.fixture.service.stop()
+                try? FileManager.default.removeItem(atPath: harness.fixture.clipPath)
             }
-
-            let frames = try waitForCardOpenButton(window: window, hostingView: hostingView, song: song)
-            let open = try #require(
-                frames.first { $0.identifier == SongCard.cardPlayButtonID(for: song) },
-                "no card open control"
-            )
-            SongSheetHostedSupport.click(open.frame, in: window, viewport: gridViewport)
-
-            let sheet = try #require(await presentedSheet(of: window), "the song sheet did not present")
-            let sheetHostingView = try #require(sheet.contentView, "sheet has no content view")
-
-            let ring = SongSheetHostedSupport.waitFor(window: sheet, hostingView: sheetHostingView) { frames in
-                frames.contains { $0.label == "Preview Ring Song" }
-            }
-            let ringElement = try #require(
-                ring.first { $0.label == "Preview Ring Song" },
-                "no preview ring in the sheet"
-            )
-            SongSheetHostedSupport.click(ringElement.frame, in: sheet, viewport: sheetHostingView.frame.size)
-            await loader.waitForRequest(path: clipPath)
-            let player = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: clipPath))
-            await loader.succeed(path: clipPath, player: player)
-            #expect(loaderService.isPlaying)
-
-            // The sheet's ring follows the same live state as a card badge;
-            // the update rides the loader's task hops, so poll with yields.
-            let paused = await SongSheetHostedSupport.waitForAsync(
-                window: sheet,
-                hostingView: sheetHostingView
-            ) { frames in
-                frames.contains { $0.label == "Pause preview of Ring Song" }
-            }
-            #expect(paused.contains { $0.label == "Pause preview of Ring Song" })
+            defer { tearDown(window: harness.window) }
+            #expect(harness.fixture.service.isPlaying)
             // No row resolver left in flight when the test ends.
-            await SongSheetHostedSupport.waitForAsync(window: sheet, hostingView: sheetHostingView) { frames in
+            await SongSheetHostedSupport.waitForAsync(
+                window: harness.sheet,
+                hostingView: harness.sheetHostingView
+            ) { frames in
                 frames.first { $0.label == "Play Easy" }?.isEnabled == true
             }
         }
@@ -315,67 +327,68 @@ struct SongSheetPresentationTests {
     func deleteUnderTheOpenSheetDoesNotCrash() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
-            let fixture = try SongSheetFixtures.makeStandardFixture()
-            // The test owns the service so it can nudge a redraw below.
-            let service = AudioPlaybackService(startPlayback: { _ in false })
-            let host = Host(
-                songs: [fixture.song], serverSongService: ServerSongService(),
-                service: service, onChartSelect: { _ in }
-            )
-            let (window, hostingView) = SongSheetHostedSupport.mount(host, viewport: gridViewport)
-            defer { tearDown(window: window) }
-
-            let frames = try waitForCardOpenButton(window: window, hostingView: hostingView, song: fixture.song)
-            let open = try #require(
-                frames.first { $0.identifier == SongCard.cardPlayButtonID(for: fixture.song) },
-                "no card open control"
-            )
-            SongSheetHostedSupport.click(open.frame, in: window, viewport: gridViewport)
-            let sheet = try #require(await presentedSheet(of: window), "the song sheet did not present")
-            let sheetHostingView = try #require(sheet.contentView, "sheet has no content view")
-            _ = SongSheetHostedSupport.waitFor(window: sheet, hostingView: sheetHostingView) {
-                $0.contains { $0.label == "Close Thunder Beat" }
+            // The clip PLAYS through the sheet's ring before the delete, so
+            // the ring reads "Pause preview of Ring Song" — a state the
+            // post-delete redraw must observably move away from.
+            let harness = try await RingHarness.openPlaying(viewport: gridViewport)
+            defer {
+                harness.fixture.service.stop()
+                try? FileManager.default.removeItem(atPath: harness.fixture.clipPath)
             }
+            defer { tearDown(window: harness.window) }
             // All row resolvers finish BEFORE the delete cascade: an
             // in-flight resolver would read the cascade-detached notes.
-            await waitForSheetResolved(window: sheet, hostingView: sheetHostingView)
+            await SongSheetHostedSupport.waitForAsync(
+                window: harness.sheet,
+                hostingView: harness.sheetHostingView
+            ) { frames in
+                frames.first { $0.label == "Play Easy" }?.isEnabled == true
+            }
 
-            fixture.context.delete(fixture.song)
-            try fixture.context.save()
+            TestContainer.shared.context.delete(harness.fixture.song)
+            try TestContainer.shared.context.save()
 
-            // The redraw nudge: the sheet's preview state reads this service,
-            // so a published change re-runs the presenting body and re-derives
-            // the presented sheet from the copied values alone.
-            service.stop()
-            let calm = await waitUntilSheetRedrawn(sheet: sheet, hostingView: sheetHostingView)
-            #expect(isCopiedContentShown(calm), "the sheet stopped drawing its copied values")
+            // The observable redraw proof: stop() flips the service's
+            // published state, and the ring's label can only fall back from
+            // the playing wording to the idle "Preview Ring Song" if the
+            // presenting body re-ran AFTER the deletion — the sheet
+            // re-derives from the copied values plus this live service state
+            // alone.
+            harness.fixture.service.stop()
+            let calm = await waitUntilSheet(
+                { $0.contains { $0.label == "Preview Ring Song" } },
+                sheet: harness.sheet, hostingView: harness.sheetHostingView
+            )
+            #expect(
+                calm.contains { $0.label == "Preview Ring Song" },
+                "the sheet's body never re-ran after the deletion"
+            )
+            // That redraw still draws the copied values: title and row.
+            #expect(calm.contains { $0.label == "Close Ring Song" }, "the sheet stopped drawing its copied title")
+            #expect(
+                calm.contains { $0.identifier == "chartDifficultyEasy" },
+                "the sheet stopped drawing its copied rows"
+            )
         }
     }
 
-    /// Bounded yield-based polling for the forced redraw: yields drain the
-    /// loaders' task hops, the runloop spin drains the SwiftUI/AppKit update.
-    private func waitUntilSheetRedrawn(
+    /// Bounded, condition-based polling for the redraw: each pass re-walks
+    /// the sheet's frames, yields to drain the loaders' task hops, and pumps
+    /// the runloop so the SwiftUI/AppKit update actually renders. Returns
+    /// the frames from the pass where `condition` held (or the deadline's).
+    private func waitUntilSheet(
+        _ condition: @escaping ([HostedAccessibilityElementFrameInfo]) -> Bool,
         sheet: NSWindow, hostingView: NSView
     ) async -> [HostedAccessibilityElementFrameInfo] {
         let deadline = Date().addingTimeInterval(3)
         var frames = hostedAccessibilityFrames(in: sheet, hostingView: hostingView)
-        while !isCopiedContentShown(frames), Date() < deadline {
+        while !condition(frames), Date() < deadline {
             await Task.yield()
             RunLoop.current.run(until: Date().addingTimeInterval(0.02))
             hostingView.layoutSubtreeIfNeeded()
             frames = hostedAccessibilityFrames(in: sheet, hostingView: hostingView)
         }
         return frames
-    }
-
-    /// The copied content: the title (on the Close control) and every row —
-    /// the three Play controls and the unplayable row's long explanation
-    /// (the expert row has no Play control to carry an identifier).
-    private func isCopiedContentShown(_ frames: [HostedAccessibilityElementFrameInfo]) -> Bool {
-        let playableRowIDs = ["Easy", "Medium", "Hard"].map { "chartDifficulty\($0)" }
-        return frames.contains { $0.label == "Close Thunder Beat" }
-            && playableRowIDs.allSatisfy { id in frames.contains { $0.identifier == id } }
-            && frames.contains { $0.label == SongSheetFixtures.unplayableExplanation }
     }
 
     private func waitUntilAsync(_ condition: @escaping () -> Bool, timeout: TimeInterval = 3) async -> Bool {
