@@ -285,17 +285,31 @@ final class HostedAccessibilitySession {
         return firstFrame(labeled: label, roots: newWindows) != nil
     }
 
-    /// Writes what the host shows now as a PNG, for a person to compare with the boards.
-    func snapshot(to url: URL, colorScheme: ColorScheme) throws {
+    /// The live host cached into a bitmap rep after one layout pass in
+    /// `colorScheme` — the shared primitive behind `snapshot` and `bitmap`.
+    private func cachedRep(colorScheme: ColorScheme) throws -> NSBitmapImageRep {
         hostingView.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
         pump()
         hostingView.displayIfNeeded()
         let rep = try #require(hostingView.bitmapImageRepForCachingDisplay(in: hostingView.bounds))
         hostingView.cacheDisplay(in: hostingView.bounds, to: rep)
+        return rep
+    }
+
+    /// Writes what the host shows now as a PNG, for a person to compare with the boards.
+    func snapshot(to url: URL, colorScheme: ColorScheme) throws {
+        let rep = try cachedRep(colorScheme: colorScheme)
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true
         )
         try #require(rep.representation(using: .png, properties: [:])).write(to: url)
+    }
+
+    /// The live host as a scale-1 raster bitmap — the snapshot's pixels
+    /// without the file, for in-test pixel probes.
+    func bitmap(colorScheme: ColorScheme) throws -> RasterBitmap {
+        let cgImage = try #require(cachedRep(colorScheme: colorScheme).cgImage, "no cached CGImage")
+        return try rasterBitmap(from: cgImage, size: hostingView.bounds.size)
     }
 
     /// Orders the window out and restores the prior enhanced-UI value.

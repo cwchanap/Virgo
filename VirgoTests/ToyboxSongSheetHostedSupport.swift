@@ -251,6 +251,10 @@ enum SongSheetFixtures {
         private var continuation: CheckedContinuation<Void, Never>?
         private var opened = false
 
+        /// True while a caller is parked in `wait()` — the direct proof a
+        /// test's gated loader actually entered its wait.
+        var isParked: Bool { continuation != nil }
+
         func wait() async {
             if opened { return }
             await withCheckedContinuation { continuation = $0 }
