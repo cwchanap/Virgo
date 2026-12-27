@@ -84,7 +84,7 @@ struct SessionResultsContentTests {
     @Test("header texts")
     func headerTexts() {
         let practice = Outcome.practice(best: nil, saved: true)
-        #expect(content().songText == "Thunder Beat • Rock Masters")
+        #expect(content().songText == "Thunder Beat · Rock Masters")
         #expect(content().levelText == "Medium 50")
         #expect(content().speedText == "100% speed")
         #expect(content(speed: 0.75, outcome: practice).speedText == "75% speed · 105 BPM")

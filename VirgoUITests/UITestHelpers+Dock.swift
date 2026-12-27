@@ -316,7 +316,7 @@ extension XCTestCase {
         )
     }
 
-    /// Waits for the session-results sheet's Done button. Deterministic
+    /// Waits for the session-results Done button. Deterministic
     /// for the seeded Thunder Beat Easy chart: 4 measures at 140 BPM is
     /// ~7s of playback at 1x, so results presentation follows completion
     /// without any gameplay-logic change. The generous timeout covers
