@@ -2,7 +2,7 @@
 //  SongRow.swift
 //  Virgo
 //
-//  Downloaded song as a narrow row. The whole row opens the difficulty picker.
+//  Downloaded song as a narrow row. The whole row reports the opened song.
 //  It has no preview control: preview at this width comes with the song sheet.
 //
 

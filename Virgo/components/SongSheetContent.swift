@@ -172,9 +172,14 @@ struct SongSheetContent: Equatable {
 struct SongSheetPrepared {
     let content: SongSheetContent
     let charts: [Chart]
+    /// The tapped song, for actions only (the sheet's preview toggle reads it
+    /// to start the clip) — never to draw. Closing the sheet drops the whole
+    /// prepared value, so nothing retains model references once it is gone.
+    let song: Song
 
     init(song: Song) {
         self.content = SongSheetContent(song: song)
+        self.song = song
         let chartsByID = Dictionary(
             SongRelationshipLoader.relationshipData(for: song).charts.map {
                 ($0.persistentModelID, $0)

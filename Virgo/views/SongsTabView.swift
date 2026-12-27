@@ -21,7 +21,12 @@ struct SongsTabView: View {
     /// The song whose preview badge was tapped last. The service names a song
     /// only once it plays, which is too late for a clip that is still loading.
     @State private var previewedSongID: PersistentIdentifier?
+    /// The open song sheet: values copied once in the tap action, outside
+    /// rendering. `nil` means no sheet; closing drops the whole value, so
+    /// nothing retains model references once the sheet is gone.
+    @State private var openSong: SongSheetPrepared?
     @Environment(\.isDestinationActive) private var isDestinationActive
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     // Computed property for filtered songs
     var songs: [Song] {
@@ -47,13 +52,42 @@ struct SongsTabView: View {
         }
     }
 
-    /// True once the screen no longer offers the last tapped preview badge. A clip
-    /// must not start or keep playing without it. Scrolling past it does not count.
-    private func previewBadgeIsGone(layoutMode: SongsLayoutMode) -> Bool {
+    // swiftlint:disable function_parameter_count
+    /// The pure preview-stop rule (VIRGO-39): a clip must not keep playing
+    /// without its badge. Gone when the badge's context vanished — server
+    /// source, inactive destination, the song no longer listed — or when the
+    /// layout is the narrow list and the open sheet is not the previewed
+    /// song's: the open sheet counts as a badge for its own song only. (Grid:
+    /// the card's badge stays, so the sheet is irrelevant.)
+    static func previewBadgeIsGone(
+        layoutMode: SongsLayoutMode,
+        source: SongsSource,
+        isDestinationActive: Bool,
+        isPreviewedSongListed: Bool,
+        openSheetSongID: PersistentIdentifier?,
+        previewedSongID: PersistentIdentifier?
+    ) -> Bool {
         guard let previewedSongID else { return false }
-        return layoutMode == .rows || source == .server || !isDestinationActive
-            || !DownloadedSongsView.downloadedSongs(from: songs)
-                .contains { $0.persistentModelID == previewedSongID }
+        return source == .server
+            || !isDestinationActive
+            || !isPreviewedSongListed
+            || (layoutMode == .rows && openSheetSongID != previewedSongID)
+    }
+    // swiftlint:enable function_parameter_count
+
+    /// True once the screen no longer offers the last tapped preview badge. A
+    /// clip must not start or keep playing without it. Scrolling past it does
+    /// not count.
+    private func previewBadgeIsGone(layoutMode: SongsLayoutMode) -> Bool {
+        Self.previewBadgeIsGone(
+            layoutMode: layoutMode,
+            source: source,
+            isDestinationActive: isDestinationActive,
+            isPreviewedSongListed: DownloadedSongsView.downloadedSongs(from: songs)
+                .contains { $0.persistentModelID == previewedSongID },
+            openSheetSongID: openSong?.content.songID,
+            previewedSongID: previewedSongID
+        )
     }
 
     /// First run, no matches, or the downloaded songs.
@@ -69,7 +103,11 @@ struct SongsTabView: View {
                 serverSongService: serverSongService,
                 audioPlaybackService: audioPlaybackService,
                 layoutMode: layoutMode,
-                onChartSelect: onChartSelect,
+                onOpen: { song in
+                    // Copied here, in the tap action — nothing that draws
+                    // reads a `Song` or `Chart`.
+                    openSong = SongSheetPrepared(song: song)
+                },
                 onPreviewTap: { song in
                     previewedSongID = song.persistentModelID
                     audioPlaybackService.togglePlayback(for: song)
@@ -135,7 +173,47 @@ struct SongsTabView: View {
                 previewedSongID = nil
             }
         }
+        // Attached at this view's root: `SongsTabView` stays mounted across
+        // layout switches and list/grid rebuilds, so the sheet survives them.
+        .toyboxSheet(isPresented: isSheetPresented) { style in
+            if let prepared = openSong {
+                SongSheet(
+                    prepared: prepared,
+                    previewState: sheetPreviewState(for: prepared),
+                    style: style,
+                    isCompactWidth: horizontalSizeClass == .compact,
+                    onPlay: { chart in
+                        openSong = nil
+                        onChartSelect(chart)
+                    },
+                    onPreviewTap: {
+                        previewedSongID = prepared.content.songID
+                        audioPlaybackService.togglePlayback(for: prepared.song)
+                    },
+                    onClose: { openSong = nil },
+                    // The confirm/deleting/failure flow arrives with delete.
+                    onDelete: {}
+                )
+            }
+        }
         .toyboxSurface()
+    }
+
+    /// Swipe-down and Escape dismiss through the same binding as the Close
+    /// button: both just drop the open song.
+    private var isSheetPresented: Binding<Bool> {
+        Binding(
+            get: { openSong != nil },
+            set: { if !$0 { openSong = nil } }
+        )
+    }
+
+    /// The sheet ring's state from the copied `hasPreview` — no model read to
+    /// draw. Same rule as the card's badge (`DownloadedSongsView.previewState`).
+    private func sheetPreviewState(for prepared: SongSheetPrepared) -> ToyboxPreviewState {
+        guard prepared.content.hasPreview else { return .disabled }
+        let playing = audioPlaybackService.isPlaying ? audioPlaybackService.currentlyPlaying : nil
+        return playing == prepared.content.songID ? .playing : .idle
     }
 }
 
