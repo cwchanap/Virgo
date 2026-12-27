@@ -63,7 +63,7 @@ struct RasterBitmap {
 
 /// Draws `cgImage` into a flat premultiplied-RGBA buffer of `size` points.
 /// Shared by both probe paths; pixel coordinates stay point-aligned (scale 1).
-private func rasterBitmap(from cgImage: CGImage, size: CGSize) throws -> RasterBitmap {
+func rasterBitmap(from cgImage: CGImage, size: CGSize) throws -> RasterBitmap {
     let width = Int(size.width)
     let height = Int(size.height)
     let bytesPerRow = width * RasterBitmap.bytesPerPixel

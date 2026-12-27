@@ -6,8 +6,10 @@
 //  (VIRGO-39): the confirm and its cancel, the delete's success and failure,
 //  the deleting state that blocks every close — including Escape — and a
 //  gated timing check that outlives its song's deletion without crashing.
+//  The mount/store harness lives in `ToyboxSongSheetDeleteHarness.swift`.
 //
 
+import AVFoundation
 import SwiftUI
 import SwiftData
 import Testing
@@ -16,314 +18,142 @@ import Testing
 #if os(macOS)
 import AppKit
 
-/// `SongsTabView` mounted with the test's own service, so the sheet's delete
-/// closure is the real one: stop the clip, then `deleteLocalSong`. The songs
-/// stand in for the live `@Query`: updating them after a delete re-derives
-/// the screen exactly as the query would.
-private final class DeleteHostModel: ObservableObject {
-    @Published var songs: [Song]
-    let serverSongService: ServerSongService
-
-    init(songs: [Song], serverSongService: ServerSongService) {
-        self.songs = songs
-        self.serverSongService = serverSongService
-    }
+/// Reference-type outcome probe: the sheet's closures mutate it, so the
+/// inert-control presses are observed through live state, not a stale copy.
+/// Every access stays on the main thread; `@unchecked Sendable` only lets the
+/// playback closure capture it.
+private final class InertProbe: @unchecked Sendable {
+    var played: [Chart] = []
+    var previewStarts = 0
 }
 
-private struct DeleteSheetHost: View {
-    @ObservedObject var model: DeleteHostModel
-    @ObservedObject var service: AudioPlaybackService
-    let onChartSelect: (Chart) -> Void
-    @State private var searchText = ""
-
-    var body: some View {
-        SongsTabView(
-            allSongs: model.songs,
-            serverSongs: [],
-            serverSongService: model.serverSongService,
-            searchText: $searchText,
-            audioPlaybackService: service,
-            onChartSelect: onChartSelect
-        )
-    }
+/// Records that the gated loader got past the gate — set inside the loader's
+/// own wait closure and read by the test. The loader's post-wait path is
+/// synchronous, so observing the resumption proves the post-wait check has
+/// run to completion.
+private final class LoaderProbe: @unchecked Sendable {
+    var resumed = false
 }
 
-/// Counts `deleteLocalSong` calls and forwards to the real manager, so the
-/// tests prove the delete ran exactly once while the store really changes.
+private let confirmMessage =
+    "This removes the song’s charts and audio from this device and permanently deletes its scores."
+
+private func tearDown(_ window: NSWindow) {
+    window.attachedSheet?.orderOut(nil)
+    window.orderOut(nil)
+}
+
+/// Waits until the sheet's rows have resolved before a delete runs.
 @MainActor
-private final class CountingStatusManager: ServerSongStatusManager {
-    private(set) var deleteCalls = 0
-
-    override func deleteLocalSong(_ song: Song, container: ModelContainer) async -> Bool {
-        deleteCalls += 1
-        return await super.deleteLocalSong(song, container: container)
+private func waitForRowsResolved(_ opened: OpenedSheet) async {
+    await SongSheetHostedSupport.waitForAsync(window: opened.sheet, hostingView: opened.sheetHostingView) {
+        $0.first { $0.label == "Play Easy" }?.isEnabled == true
     }
 }
 
-private struct DeleteSaveFailed: Error {}
-
-/// What the service's save hook does: normal, throwing (failed delete), or
-/// blocking on a semaphore the test releases (held delete).
-private final class SaveBehavior: @unchecked Sendable {
-    enum Mode {
-        case normal
-        case failing
-        case blocking(DispatchSemaphore)
-    }
-
-    private let lock = NSLock()
-    private var mode: Mode = .normal
-
-    func set(_ newMode: Mode) {
-        lock.lock()
-        mode = newMode
-        lock.unlock()
-    }
-
-    func perform(_ context: ModelContext) throws {
-        lock.lock()
-        let current = mode
-        lock.unlock()
-        switch current {
-        case .normal:
-            try context.save()
-        case .failing:
-            throw DeleteSaveFailed()
-        case .blocking(let semaphore):
-            // Capped so a test failing before its release cannot pin the
-            // detached delete thread forever.
-            _ = semaphore.wait(timeout: .now() + 60)
-            try context.save()
-        }
-    }
+private func alertTitle(for song: Song) -> String {
+    "Couldn’t delete \(song.title)."
 }
 
-/// One scored fixture song: best-score Easy, plain Medium, one saved attempt.
+/// One mounted delete-state canvas: its window, hosting view and the
+/// opened-sheet record over the canvas window (the sheet's own close logic
+/// observable through `log.closes`).
 @MainActor
-private enum DeleteFixture {
-    struct Scored {
-        let song: Song
-        let easy: Chart
-    }
-
-    static func makeScored(withPreview: Bool = false) throws -> Scored {
-        let easy = SongSheetFixtures.makePlayedChart(difficulty: .easy, level: 30, noteCount: 8)
-        let medium = SongSheetFixtures.makePlayedChart(difficulty: .medium, level: 50, noteCount: 12)
-        let song = SwiftUICoverageFixtures.makeSong(
-            title: "Thunder Beat",
-            charts: [easy, medium],
-            previewFilePath: withPreview ? "/tmp/clip.m4a" : nil
-        )
-        let context = TestContainer.shared.context
-        context.insert(song)
-        song.charts.forEach { context.insert($0) }
-        easy.bestScore = 204310
-        context.insert(makeAttempt(speed: 0.75, chart: easy))
-        try context.save()
-        return Scored(song: song, easy: easy)
-    }
-
-    static func makeAttempt(speed: Double, chart: Chart) -> ScoreRecord {
-        ScoreRecord(
-            score: 1500, maxCombo: 12, accuracy: 90, speedMultiplier: speed,
-            playedAt: Date(), chart: chart
-        )
-    }
-}
-
-/// The sheet opened from the grid card, with everything needed to drive it.
-@MainActor
-private struct OpenedSheet {
+private struct MountedDeleteCanvas {
     let window: NSWindow
     let hostingView: NSView
-    let sheet: NSWindow
-    let sheetHostingView: NSView
-    /// The host model (nil for a bare canvas mount) — its `songs` stand in
-    /// for the live `@Query`.
-    let model: DeleteHostModel?
-
-    var isPresented: Bool { window.attachedSheet === sheet }
-}
-
-// MARK: - Harness
-
-@MainActor
-private func waitUntil(_ condition: @escaping () -> Bool, timeout: TimeInterval = 3) async -> Bool {
-    let deadline = Date().addingTimeInterval(timeout)
-    var done = condition()
-    while !done, Date() < deadline {
-        await Task.yield()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        done = condition()
-    }
-    return done
+    let opened: OpenedSheet
 }
 
 @MainActor
-private func sheetFrames(of window: NSWindow) -> [HostedAccessibilityElementFrameInfo] {
-    guard let view = window.contentView else { return [] }
-    return hostedAccessibilityFrames(in: window, hostingView: view)
-}
-
-@MainActor
-private func waitUntilSheet(
-    _ condition: @escaping ([HostedAccessibilityElementFrameInfo]) -> Bool,
-    window: NSWindow
-) async -> [HostedAccessibilityElementFrameInfo] {
-    let deadline = Date().addingTimeInterval(3)
-    var frames = sheetFrames(of: window)
-    while !condition(frames), Date() < deadline {
-        await Task.yield()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        frames = sheetFrames(of: window)
-    }
-    return frames
-}
-
-@MainActor
-private func makeService(
-    manager: CountingStatusManager,
-    behavior: SaveBehavior
-) -> ServerSongService {
-    let service = ServerSongService(
-        statusManager: manager,
-        saveModelContext: { try behavior.perform($0) }
-    )
-    service.setModelContext(TestContainer.shared.context)
-    return service
-}
-
-@MainActor
-private func openSheet(
-    songs: [Song],
+private func mountCanvasSheet(
+    prepared: SongSheetPrepared,
     service: ServerSongService,
-    viewport: CGSize,
-    onChartSelect: @escaping (Chart) -> Void = { _ in }
-) async throws -> OpenedSheet {
-    let model = DeleteHostModel(songs: songs, serverSongService: service)
-    let audio = AudioPlaybackService(startPlayback: { _ in false })
-    let host = DeleteSheetHost(model: model, service: audio, onChartSelect: onChartSelect)
-    let (window, hostingView) = SongSheetHostedSupport.mount(host, viewport: viewport)
-    let cardID = SongCard.cardPlayButtonID(for: songs[0])
-    let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) {
-        $0.contains { $0.identifier == cardID }
+    song: Song,
+    onCloseLog log: SongSheetFixtures.HitLog,
+    rowLoaderOverride: ((Chart) -> ChartPracticeStateLoader?)? = nil
+) -> MountedDeleteCanvas {
+    let canvas = ToyboxSheetChrome(style: .floating, isCompactWidth: false) {
+        SongSheet(
+            prepared: prepared,
+            previewState: .idle,
+            style: .floating,
+            isCompactWidth: false,
+            onPlay: { log.played.append($0) },
+            onPreviewTap: {},
+            onClose: { log.closes += 1 },
+            onDelete: { await service.deleteLocalSong(song) },
+            rowLoaderOverride: rowLoaderOverride
+        )
     }
-    let open = try #require(frames.first { $0.identifier == cardID }, "no card open control")
-    SongSheetHostedSupport.click(open.frame, in: window, viewport: viewport)
-    let deadline = Date().addingTimeInterval(3)
-    var sheet: NSWindow?
-    while sheet == nil, Date() < deadline {
-        sheet = window.attachedSheet
-        if sheet == nil { await Task.yield() }
-    }
-    let presented = try #require(sheet, "the song sheet did not present")
-    let sheetHostingView = try #require(presented.contentView, "sheet has no content view")
-    return OpenedSheet(
-        window: window, hostingView: hostingView, sheet: presented,
-        sheetHostingView: sheetHostingView, model: model
+    .toyboxSurface()
+    let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: CGSize(width: 760, height: 900))
+    let opened = OpenedSheet(
+        window: window, hostingView: hostingView, sheet: window, sheetHostingView: hostingView
     )
+    return MountedDeleteCanvas(window: window, hostingView: hostingView, opened: opened)
 }
 
-/// Taps "Delete song…" until the confirm presents — after a failed delete
-/// the alert bar shifts the layout and the sheet may be mid-transition, so
-/// each attempt walks fresh frames and falls back from the accessibility
-/// press to a coordinate click.
+/// Precondition: every control reads disabled. Then Close, Play, the
+/// preview ring and the trophy chip are all pressed while the delete is
+/// held, and the live probes prove none of them acted.
 @MainActor
-private func tapDeleteSong(_ opened: OpenedSheet) async throws -> NSWindow {
-    let deadline = Date().addingTimeInterval(3)
-    while opened.sheet.attachedSheet == nil, Date() < deadline {
-        if sheetFrames(of: opened.sheet).contains(where: {
-            $0.identifier == "songSheetDeleteButton"
-        }) {
-            let ax = pressLabeledElement(roots: [opened.sheet], targetLabel: "Delete song…")
-            if !ax.accepted, let button = sheetFrames(of: opened.sheet).first(where: {
-                $0.identifier == "songSheetDeleteButton"
-            }) {
-                SongSheetHostedSupport.click(
-                    button.frame, in: opened.sheet, viewport: opened.sheetHostingView.frame.size
-                )
-            }
+private func assertAllInert(
+    _ frames: [HostedAccessibilityElementFrameInfo],
+    opened: OpenedSheet,
+    probe: InertProbe,
+    audio: AudioPlaybackService,
+    manager: CountingStatusManager
+) async throws {
+    let inert = [
+        "Close Thunder Beat",
+        "Play Easy",
+        "Best score 204,310. Show scores for Easy.",
+        "Preview Thunder Beat"
+    ]
+    for label in inert {
+        let element = try #require(frames.first { $0.label == label }, "missing \(label)")
+        #expect(element.isEnabled == false, "\(label) stayed enabled while deleting")
+        #expect(
+            !pressLabeledElement(roots: [opened.sheet], targetLabel: label).accepted,
+            "\(label) accepted an accessibility press while deleting"
+        )
+    }
+    // Coordinate clicks land on the disabled Close and ring: both swallowed.
+    for match in [inert[0], inert[3]] {
+        if let element = frames.first(where: { $0.label == match }) {
+            SongSheetHostedSupport.click(
+                element.frame, in: opened.sheet, viewport: opened.sheetHostingView.frame.size
+            )
         }
-        await Task.yield()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.02))
     }
-    return try #require(opened.sheet.attachedSheet, "the confirm did not present")
-}
-
-@MainActor
-private func pressInWindow(_ label: String, in window: NSWindow, timeout: TimeInterval = 2) -> Bool {
-    let deadline = Date().addingTimeInterval(timeout)
-    var accepted = false
-    repeat {
-        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-        accepted = pressLabeledElement(roots: [window], targetLabel: label).accepted
-    } while !accepted && Date() < deadline
-    return accepted
-}
-
-@MainActor
-private func confirmDelete(_ confirm: NSWindow) throws {
-    try #require(pressInWindow("Delete", in: confirm), "confirm Delete refused")
-}
-
-/// Sends the macOS Escape (cancel) command into the sheet's responder chain —
-/// the entry point a physical Escape reaches first.
-@MainActor
-private func sendEscape(to window: NSWindow) {
-    window.firstResponder?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
-    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-}
-
-/// Fresh-context store counts — a background-context delete is only visible
-/// to a new read.
-@MainActor
-private struct StoreCounts {
-    let songs: Int, charts: Int, attempts: Int
-}
-
-@MainActor
-private func storeCounts() throws -> StoreCounts {
-    let fresh = ModelContext(TestContainer.shared.container)
-    return StoreCounts(
-        songs: try fresh.fetchCount(FetchDescriptor<Song>()),
-        charts: try fresh.fetchCount(FetchDescriptor<Chart>()),
-        attempts: try fresh.fetchCount(FetchDescriptor<ScoreRecord>())
+    // Pump the attempts through while the gate is still held — none of
+    // them may act.
+    let closedWhileHeld = await waitUntil({ !opened.isPresented }, timeout: 0.75)
+    #expect(!closedWhileHeld, "the sheet closed while deleting")
+    #expect(
+        sheetFrames(of: opened.sheet).contains { $0.label == "Preview Thunder Beat" },
+        "the pressed ring left the idle preview state"
     )
+    #expect(opened.sheet.attachedSheet == nil, "the pressed trophy chip opened scores")
+    #expect(!audio.isPlaying, "the pressed ring started the clip")
+    #expect(probe.played.isEmpty, "a pressed Play acted")
+    #expect(probe.previewStarts == 0, "a pressed ring reached playback")
+    #expect(manager.deleteCalls == 1)
 }
-
-// MARK: - Tests
 
 @Suite("Toybox song sheet delete", .serialized)
 @MainActor
 struct ToyboxSongSheetDeleteTests {
     private let gridViewport = CGSize(width: 1000, height: 700)
-    private let canvasViewport = CGSize(width: 760, height: 900)
-
-    static let confirmMessage =
-        "This removes the song’s charts and audio from this device and permanently deletes its scores."
-
-    private func tearDown(_ window: NSWindow) {
-        window.attachedSheet?.orderOut(nil)
-        window.orderOut(nil)
-    }
-
-    /// Waits until the sheet's rows have resolved before a delete runs.
-    private func waitForRowsResolved(_ opened: OpenedSheet) async {
-        await SongSheetHostedSupport.waitForAsync(window: opened.sheet, hostingView: opened.sheetHostingView) {
-            $0.first { $0.label == "Play Easy" }?.isEnabled == true
-        }
-    }
-
-    private func alertTitle(for song: Song) -> String {
-        "Couldn’t delete \(song.title)."
-    }
 
     @Test("the confirm names the cost exactly and Cancel never deletes")
     func confirmNamesTheCostAndCancelNeverDeletes() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
             let fixture = try DeleteFixture.makeScored()
-            let service = makeService(manager: CountingStatusManager(), behavior: SaveBehavior())
+            let manager = CountingStatusManager()
+            let service = makeService(manager: manager, behavior: SaveBehavior())
             let opened = try await openSheet(songs: [fixture.song], service: service, viewport: gridViewport)
             defer { tearDown(opened.window) }
 
@@ -331,12 +161,12 @@ struct ToyboxSongSheetDeleteTests {
             let confirmView = try #require(confirm.contentView, "confirm has no content view")
             let frames = SongSheetHostedSupport.waitFor(window: confirm, hostingView: confirmView) {
                 $0.contains { $0.label == "Delete Thunder Beat?" }
-                    && $0.contains { $0.label == Self.confirmMessage }
+                    && $0.contains { $0.label == confirmMessage }
                     && $0.contains { $0.identifier == "songSheetDeleteConfirmButton" }
                     && $0.contains { $0.identifier == "songSheetDeleteCancelButton" }
             }
             #expect(frames.contains { $0.label == "Delete Thunder Beat?" })
-            #expect(frames.contains { $0.label == Self.confirmMessage })
+            #expect(frames.contains { $0.label == confirmMessage })
 
             #expect(pressInWindow("Cancel", in: confirm))
             #expect(await waitUntil { opened.sheet.attachedSheet == nil }, "the confirm did not dismiss")
@@ -348,38 +178,66 @@ struct ToyboxSongSheetDeleteTests {
             let counts = try storeCounts()
             #expect(counts.songs == 1 && counts.charts == 2 && counts.attempts == 1)
             #expect(fixture.easy.bestScore == 204310)
+            #expect(manager.deleteCalls == 0, "Cancel ran a delete")
+
+            // Positive control: the counting manager is wired to the real
+            // delete — a later real confirm counts exactly one and empties
+            // the store.
+            try confirmDelete(await tapDeleteSong(opened))
+            #expect(await waitUntil { !opened.isPresented }, "the sheet did not close")
+            #expect(manager.deleteCalls == 1)
+            #expect(try storeCounts().songs == 0)
         }
     }
 
-    @Test("delete succeeds: one call, the sheet closes, the store empties, first-run shows")
+    @Test("delete succeeds: the store empties and the live query ends on the first-run screen")
     func deleteSucceedsAndLeavesFirstRun() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
+            // The production mount: `ContentView` feeds `SongsTabView` from
+            // its live `@Query` over the in-memory container (the existing
+            // `ServerCatalogScreenTests` pattern) — no stand-in song array.
+            let app = ContentView()
+                .modelContainer(TestContainer.shared.container)
+                .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
+                .environmentObject(PracticeSettingsService())
+            let session = HostedAccessibilitySession(of: app, viewport: gridViewport)
+            defer { session.close() }
+
+            // The startup seeds the bundled DTX fixture once; let that
+            // settle, then clear the store so the delete below ends on an
+            // EMPTY list (the store, not the host's array, is edited).
+            let context = TestContainer.shared.context
+            #expect(
+                await waitUntil { ((try? context.fetchCount(FetchDescriptor<Song>())) ?? 0) > 0 },
+                "the startup seed never landed"
+            )
+            for song in try context.fetch(FetchDescriptor<Song>()) { context.delete(song) }
+            try context.save()
+
             let fixture = try DeleteFixture.makeScored()
-            let manager = CountingStatusManager()
-            let service = makeService(manager: manager, behavior: SaveBehavior())
-            var selected: [Chart] = []
-            let opened = try await openSheet(
-                songs: [fixture.song], service: service, viewport: gridViewport,
-                onChartSelect: { selected.append($0) }
-            )
-            defer { tearDown(opened.window) }
-            await waitForRowsResolved(opened)
+            let cardID = SongCard.cardPlayButtonID(for: fixture.song)
+            let deadline = Date().addingTimeInterval(5)
+            while !session.frames().contains(where: { $0.identifier == cardID }), Date() < deadline {
+                await Task.yield()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            }
+            try #require(session.frames().contains { $0.identifier == cardID }, "the card never appeared")
+            #expect(session.press(targetLabel: "Play \(fixture.song.title)").accepted, "no card open control")
 
-            try confirmDelete(await tapDeleteSong(opened))
-            #expect(await waitUntil { !opened.isPresented }, "the sheet did not close")
-            let counts = try storeCounts()
-            #expect(counts.songs == 0 && counts.charts == 0)
-            #expect(manager.deleteCalls == 1)
-            #expect(selected.isEmpty)
+            #expect(session.pressInPresentedSheet(targetLabel: "Delete song…").accepted, "no Delete song… control")
+            #expect(session.pressInPresentedSheet(targetLabel: "Delete").accepted, "no confirm Delete")
+            #expect(await session.waitUntilSheetsDismissed(), "the sheet did not close after the delete")
+            #expect(await waitUntil { (try? storeCounts())?.songs == 0 }, "the store never emptied")
 
-            // The live query equivalent: the song is gone from the list, so
-            // the existing empty-state logic ends on the first-run screen.
-            opened.model?.songs = []
-            let base = await waitUntilSheet(
-                { $0.contains { $0.label == "No songs yet" } }, window: opened.window
-            )
-            #expect(base.contains { $0.label == "No songs yet" })
+            // The live @Query re-derives the screen with no manual array
+            // edit: the existing empty-state logic ends on the first run.
+            let deadline2 = Date().addingTimeInterval(3)
+            while !session.labels().labels.contains("No songs yet"), Date() < deadline2 {
+                await Task.yield()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            }
+            #expect(session.labels().labels.contains("No songs yet"), "the first-run screen never appeared")
         }
     }
 
@@ -391,48 +249,45 @@ struct ToyboxSongSheetDeleteTests {
             let manager = CountingStatusManager()
             let service = makeService(manager: manager, behavior: SaveBehavior())
             let gate = SongSheetFixtures.Gate()
+            let loaderProbe = LoaderProbe()
             let others = await SongSheetFixtures.preloadedLoaders(for: [fixture.easy, fixture.medium, fixture.expert])
-            let gatedLoader = ChartPracticeStateLoader(wait: { await gate.wait() })
+            let gatedLoader = ChartPracticeStateLoader(wait: {
+                await gate.wait()
+                loaderProbe.resumed = true
+            })
             let override: (Chart) -> ChartPracticeStateLoader? = { chart in
                 chart.persistentModelID == fixture.hard.persistentModelID
                     ? gatedLoader
                     : others[chart.persistentModelID]
             }
             let log = SongSheetFixtures.HitLog()
-            let canvas = ToyboxSheetChrome(style: .floating, isCompactWidth: false) {
-                SongSheet(
-                    prepared: fixture.prepared,
-                    previewState: .idle,
-                    style: .floating,
-                    isCompactWidth: false,
-                    onPlay: { log.played.append($0) },
-                    onPreviewTap: {},
-                    onClose: { log.closes += 1 },
-                    onDelete: { await service.deleteLocalSong(fixture.song) },
-                    rowLoaderOverride: override
-                )
-            }
-            .toyboxSurface()
-            let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: canvasViewport)
-            defer { window.orderOut(nil) }
-            _ = SongSheetHostedSupport.waitForSheetReady(window: window, hostingView: hostingView)
-
-            let opened = OpenedSheet(
-                window: window, hostingView: hostingView, sheet: window,
-                sheetHostingView: try #require(hostingView), model: nil
+            let mounted = mountCanvasSheet(
+                prepared: fixture.prepared,
+                service: service,
+                song: fixture.song,
+                onCloseLog: log,
+                rowLoaderOverride: override
             )
+            let window = mounted.window
+            defer { window.orderOut(nil) }
+            _ = SongSheetHostedSupport.waitForSheetReady(window: window, hostingView: mounted.hostingView)
+            let opened = mounted.opened
+
+            // Precondition: the gated row is parked in its timing check.
+            #expect(await waitUntil { gate.isParked }, "the gated row's loader never parked")
+            #expect(sheetFrames(of: window).contains { $0.label == "Play Hard" }, "the gated row vanished mid-wait")
+
             try confirmDelete(await tapDeleteSong(opened))
-            #expect(await waitUntil { manager.deleteCalls == 1 }, "the delete did not complete")
+            #expect(await waitUntil { manager.deleteCalls == 1 }, "the delete did not run")
+            // The delete ran to completion: the store is empty of the song.
+            #expect(await waitUntil { (try? storeCounts())?.songs == 0 }, "the store never emptied")
             let during = sheetFrames(of: window)
             #expect(during.contains { $0.label == "Thunder Beat: choose difficulty" })
             #expect(during.contains { $0.label == "Play Hard" }, "the gated row vanished mid-wait")
 
             // The waiting resolver wakes on a deleted chart: it must skip.
             gate.open()
-            for _ in 0..<10 {
-                await Task.yield()
-                RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-            }
+            #expect(await waitUntil { loaderProbe.resumed }, "the resumed loader never finished")
             let after = sheetFrames(of: window)
             #expect(after.contains { $0.label == "Thunder Beat: choose difficulty" })
             #expect(after.contains { $0.label == "Play Hard" }, "the gated row crashed after the gate")
@@ -487,10 +342,22 @@ struct ToyboxSongSheetDeleteTests {
             let behavior = SaveBehavior()
             let manager = CountingStatusManager(saveContext: { try behavior.perform($0) })
             let service = makeService(manager: manager, behavior: behavior)
-            var selected: [Chart] = []
+            // A loadable clip, so a pressed ring would observably reach
+            // playback — and the probe would catch it.
+            let clipPath = try AudioPlaybackServiceTests().makeTemporaryWAVPath(durationSeconds: 1.0)
+            defer { try? FileManager.default.removeItem(atPath: clipPath) }
+            let probe = InertProbe()
+            let audio = AudioPlaybackService(
+                loadPlayer: { _ in try AVAudioPlayer(contentsOf: URL(fileURLWithPath: clipPath)) },
+                startPlayback: { _ in
+                    probe.previewStarts += 1
+                    return true
+                }
+            )
             let opened = try await openSheet(
                 songs: [fixture.song], service: service, viewport: gridViewport,
-                onChartSelect: { selected.append($0) }
+                onChartSelect: { probe.played.append($0) },
+                audio: audio
             )
             defer { tearDown(opened.window) }
             await waitForRowsResolved(opened)
@@ -503,43 +370,14 @@ struct ToyboxSongSheetDeleteTests {
             )
             #expect(deleting.contains { $0.label == "Deleting…" })
             #expect(!deleting.contains { $0.identifier == "songSheetDeleteButton" })
-            try await assertAllInert(deleting, opened: opened, selected: selected, manager: manager)
+            try await assertAllInert(deleting, opened: opened, probe: probe, audio: audio, manager: manager)
 
             semaphore.signal()
             #expect(await waitUntil { !opened.isPresented })
             #expect(manager.deleteCalls == 1)
+            #expect(probe.played.isEmpty)
+            #expect(probe.previewStarts == 0)
         }
-    }
-
-    private func assertAllInert(
-        _ frames: [HostedAccessibilityElementFrameInfo],
-        opened: OpenedSheet,
-        selected: [Chart],
-        manager: CountingStatusManager
-    ) async throws {
-        let inert = [
-            "Close Thunder Beat",
-            "Play Easy",
-            "Best score 204,310. Show scores for Easy.",
-            "Preview Thunder Beat"
-        ]
-        for label in inert {
-            let element = try #require(frames.first { $0.label == label }, "missing \(label)")
-            #expect(element.isEnabled == false, "\(label) stayed enabled while deleting")
-        }
-        // Pressing Close does nothing: the sheet keeps its deleting state.
-        if let close = frames.first(where: { $0.identifier == "songSheetCloseButton" }) {
-            SongSheetHostedSupport.click(
-                close.frame, in: opened.sheet, viewport: opened.sheetHostingView.frame.size
-            )
-        }
-        #expect(await waitUntil({ opened.isPresented }, timeout: 1), "the sheet closed while deleting")
-        #expect(
-            !pressLabeledElement(roots: [opened.sheet], targetLabel: "Play Easy").accepted,
-            "a disabled Play accepted an accessibility press"
-        )
-        #expect(selected.isEmpty)
-        #expect(manager.deleteCalls == 1)
     }
 
     @Test("Escape does not close the sheet while it deletes")
@@ -562,11 +400,16 @@ struct ToyboxSongSheetDeleteTests {
             )
 
             sendEscape(to: opened.sheet)
-            #expect(await waitUntil({ opened.isPresented }, timeout: 1), "Escape closed the sheet while deleting")
+            // Pump until the attempt has been processed: still presented
+            // while the gate is held.
+            let closedWhileHeld = await waitUntil({ !opened.isPresented }, timeout: 0.75)
+            #expect(!closedWhileHeld, "Escape closed the sheet while deleting")
             #expect(manager.deleteCalls == 1)
 
+            // Positive control: releasing the gate closes the sheet — the
+            // same observation provably detects a real dismissal.
             semaphore.signal()
-            #expect(await waitUntil { !opened.isPresented })
+            #expect(await waitUntil { !opened.isPresented }, "the sheet did not close after the gate opened")
         }
     }
 
@@ -593,6 +436,49 @@ struct ToyboxSongSheetDeleteTests {
             sendEscape(to: opened.sheet)
             #expect(await waitUntil({ !opened.isPresented }), "Escape did not close the failed sheet")
             #expect(try storeCounts().songs == 1)
+        }
+    }
+
+    /// Escape with the confirm open: the confirm's own Cancel semantics take
+    /// the key (`.cancelAction`, consumed here by the key-equivalent walk —
+    /// the path a physical Escape takes in the key window), the confirm
+    /// alone dismisses, and the sheet's close logic never runs — so no close
+    /// and no delete happen. Content level is where the sheet can prove it:
+    /// the headless real-sheet stack drops both windows on the confirm's
+    /// system dismissal whatever the app code does (no window is key here),
+    /// so the window-attachment claim is not observable in this harness.
+    @Test("Escape with the confirm open closes only the confirm, and no delete runs")
+    func escapeWithConfirmOpenClosesOnlyTheConfirm() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let fixture = try SongSheetFixtures.makeStandardFixture()
+            let manager = CountingStatusManager()
+            let service = makeService(manager: manager, behavior: SaveBehavior())
+            let log = SongSheetFixtures.HitLog()
+            let mounted = mountCanvasSheet(
+                prepared: fixture.prepared,
+                service: service,
+                song: fixture.song,
+                onCloseLog: log
+            )
+            let window = mounted.window
+            defer { window.orderOut(nil) }
+            _ = SongSheetHostedSupport.waitForSheetReady(window: window, hostingView: mounted.hostingView)
+            let opened = mounted.opened
+
+            let confirm = try await tapDeleteSong(opened)
+            try sendEscapeKey(to: confirm)
+            #expect(await waitUntil { opened.sheet.attachedSheet == nil }, "the confirm did not dismiss")
+
+            // The confirm took the whole Escape: the sheet's close path and
+            // the delete never run, and the sheet keeps rendering.
+            #expect(log.closes == 0, "the Escape ran the song sheet's close path")
+            #expect(manager.deleteCalls == 0, "Escape with the confirm open ran a delete")
+            #expect(try storeCounts().songs == 1)
+            let sheet = await waitUntilSheet(
+                { $0.contains { $0.identifier == "songSheetDeleteButton" } }, window: opened.sheet
+            )
+            #expect(sheet.contains { $0.identifier == "songSheetCloseButton" }, "the song sheet stopped rendering")
         }
     }
 }
