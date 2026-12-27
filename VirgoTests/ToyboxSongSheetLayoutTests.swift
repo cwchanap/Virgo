@@ -60,7 +60,13 @@ struct ToyboxSongSheetLayoutTests {
                 rowLoaderOverride: SongSheetFixtures.overrideLoaders(loaders)
             )
             let bitmaps = try SongSheetHostedSupport.renderBothColorSchemes(
-                canvas, size: fullViewport, filePrefix: "song-sheet-full",
+                canvas.frame(
+                    minWidth: fullViewport.width,
+                    minHeight: fullViewport.height,
+                    alignment: .top
+                )
+                .toyboxSurface(),
+                size: fullViewport, filePrefix: "song-sheet-full",
                 directory: SongSheetHostedSupport.artifactDirectory()
             )
 
@@ -76,6 +82,22 @@ struct ToyboxSongSheetLayoutTests {
                     windowFrame: windowFrame, scheme: scheme
                 )
             }
+
+            // The card hugs its content when everything fits: its height
+            // equals the content span (Close top → Delete bottom) plus the
+            // 26pt chrome padding on each side, with no surplus — it no
+            // longer accepts the whole proposed viewport height.
+            let sheetContainer = try #require(
+                frames.first { $0.label == "Thunder Beat: choose difficulty" },
+                "no sheet container element"
+            )
+            let delete = try #require(frames.first { $0.label == "Delete song…" }, "no Delete button")
+            let contentSpan = SongSheetHostedSupport.viewportRect(delete.frame, windowFrame: windowFrame).maxY
+                - SongSheetHostedSupport.viewportRect(close.frame, windowFrame: windowFrame).minY
+            #expect(
+                abs(sheetContainer.frame.height - (contentSpan + 2 * ToyboxMetrics.sheetPadding)) <= 1,
+                "card \(sheetContainer.frame.height) vs content \(contentSpan) + 2 × \(ToyboxMetrics.sheetPadding)"
+            )
             #expect(
                 SongSheetHostedSupport.differingPixelFraction(bitmaps[.light]!, bitmaps[.dark]!) > 0.02,
                 "light and dark full-width renders must differ"
