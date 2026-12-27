@@ -102,8 +102,8 @@ struct SongSheet: View {
 
     /// Floating keeps the card chrome (outline + hard shadow) and caps at the
     /// shared sheet width; filled spans the sheet with no card at all. The
-    /// content scrolls INSIDE the card (or directly, when filled), so the
-    /// outline and shadow stay put.
+    /// content hugs the card when it fits and scrolls INSIDE it when it does
+    /// not (or directly, when filled), so the outline and shadow stay put.
     @ViewBuilder
     private func card() -> some View {
         if style == .floating {
@@ -112,8 +112,11 @@ struct SongSheet: View {
                 shadowOffset: ToyboxMetrics.sheetShadow,
                 padding: ToyboxMetrics.sheetPadding
             ) {
-                ScrollView {
-                    sheetContent
+                ViewThatFits(in: .vertical) {
+                    sheetContent.fixedSize(horizontal: false, vertical: true)
+                    ScrollView {
+                        sheetContent
+                    }
                 }
             }
             .frame(maxWidth: ToyboxMetrics.sheetMaxCardWidth)
