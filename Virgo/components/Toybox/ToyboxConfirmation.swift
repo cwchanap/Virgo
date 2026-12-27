@@ -205,6 +205,12 @@ struct ToyboxConfirmationModifier: ViewModifier {
                 confirmationCard(style: style)
             }
         }
+        // A cancel that reaches the confirm's own content — macOS Escape —
+        // is consumed HERE with the Cancel semantics: it dismisses only this
+        // confirm and never confirms. Left unconsumed it bubbles out of the
+        // confirm's window into the presenting sheet's responder chain, and
+        // the same keypress would take the presenting sheet down with it.
+        .onExitCommand { guardState.cancel { isPresented = false } }
         .onAppear { guardState.reset() }
     }
 

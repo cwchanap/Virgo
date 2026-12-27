@@ -108,11 +108,13 @@ struct SongSheet: View {
             // inert (the content is disabled below) and the system's own
             // dismissal — swipe down, macOS Escape — is blocked; the macOS
             // Escape hook closes through the normal path only when not
-            // deleting.
-            .interactiveDismissDisabled(isDeleting)
+            // deleting. While the confirm is up, Escape belongs to the
+            // confirm: its dismissal bubbles here from the confirm's window
+            // and must only dismiss that confirm, not the sheet with it.
+            .interactiveDismissDisabled(isDeleting || isConfirmPresented)
             #if os(macOS)
             .onExitCommand {
-                guard !isDeleting else { return }
+                guard !isDeleting, !isConfirmPresented else { return }
                 onClose()
             }
             #endif
@@ -186,6 +188,7 @@ struct SongSheet: View {
                 content: prepared.content,
                 previewState: previewState,
                 isCompactWidth: isCompactWidth,
+                isDeleting: isDeleting,
                 onPreviewTap: onPreviewTap,
                 onClose: onClose
             )
@@ -217,6 +220,9 @@ struct SongSheet: View {
             HStack(spacing: 8) {
                 ProgressView()
                     .controlSize(.regular)
+                    // The system accent washes into the dark card — the theme
+                    // ink keeps the spinner visible in both schemes.
+                    .tint(theme.ink)
                 Text("Deleting…")
                     .font(ToyboxType.rubik(14, weight: .extraBold))
                     .foregroundStyle(theme.ink)
@@ -257,6 +263,8 @@ struct SongSheetHeader: View {
     let content: SongSheetContent
     let previewState: ToyboxPreviewState
     let isCompactWidth: Bool
+    /// While deleting the sheet's content is disabled; the ring must look it.
+    let isDeleting: Bool
     let onPreviewTap: () -> Void
     let onClose: () -> Void
 
@@ -285,6 +293,10 @@ struct SongSheetHeader: View {
                     action: onPreviewTap
                 )
             )
+            // The ring keeps its rim at full colour through its own disabled
+            // Button by design, so while deleting it gets the same 0.45 dim a
+            // disabled row gets (`SongRowButtonStyle`) — ring and badge.
+            .opacity(isDeleting ? 0.45 : 1)
             VStack(alignment: .leading, spacing: 8) {
                 Text(content.title)
                     .font(ToyboxType.rubik(isCompactWidth ? 26 : 36, weight: .black))
