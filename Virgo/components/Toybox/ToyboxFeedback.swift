@@ -3,12 +3,16 @@ import SwiftUI
 
 // MARK: - Chip
 
-/// Fill style for `ToyboxChip`: theme-neutral, theme card (header tempo chip)
-/// or a fixed candy hue.
+/// Fill style for `ToyboxChip`: theme-neutral, theme card (header tempo chip),
+/// a fixed candy hue, or the alert pink (VIRGO-39 row reason chip).
 enum ToyboxChipStyle: Equatable {
     case neutral
     case card
     case candy(ToyboxCandy)
+    /// Alert/conflict pink: `theme.alert` fill with `textOnCandy` text, and the
+    /// warning icon is forced — pink always signals a conflict and never shows
+    /// without it (design rule, same as `ToyboxAlertBar`).
+    case alert
 }
 
 /// Toybox flat chip: rounded fill, NO outline, NO shadow — chips never look
@@ -16,20 +20,34 @@ enum ToyboxChipStyle: Equatable {
 struct ToyboxChip: View {
     @Environment(\.colorScheme) private var colorScheme
 
+    private static let warningSymbol = "exclamationmark.triangle.fill"
+
     private let title: String
     private let systemImage: String?
     private let style: ToyboxChipStyle
+    /// Minimum height; the default 32pt chip grows with scaled text, and the
+    /// 44pt song-sheet trophy chip (VIRGO-39) opts into the touch target.
+    private let minHeight: CGFloat
 
-    init(_ title: String, systemImage: String? = nil, style: ToyboxChipStyle = .neutral) {
+    init(
+        _ title: String,
+        systemImage: String? = nil,
+        style: ToyboxChipStyle = .neutral,
+        minHeight: CGFloat = ToyboxMetrics.chipHeight
+    ) {
         self.title = title
         self.systemImage = systemImage
         self.style = style
+        self.minHeight = minHeight
     }
 
     var body: some View {
         let theme = ToyboxTheme.resolve(colorScheme)
         HStack(spacing: 6) {
-            if let systemImage {
+            if style == .alert {
+                Image(systemName: Self.warningSymbol)
+                    .accessibilityHidden(true)
+            } else if let systemImage {
                 Image(systemName: systemImage)
             }
             Text(title)
@@ -40,7 +58,7 @@ struct ToyboxChip: View {
         // minHeight, not fixed height: 32pt at default sizes, growing with
         // scaled text instead of clipping it.
         .padding(.vertical, 6)
-        .frame(minHeight: ToyboxMetrics.chipHeight)
+        .frame(minHeight: minHeight)
         .background(
             RoundedRectangle(cornerRadius: ToyboxMetrics.chipRadius)
                 .fill(Self.background(style, theme: theme))
@@ -52,14 +70,15 @@ struct ToyboxChip: View {
         case .neutral: return theme.neutralChip
         case .card: return theme.card
         case .candy(let candy): return candy.color
+        case .alert: return theme.alert
         }
     }
 
     private static func foreground(_ style: ToyboxChipStyle, theme: ToyboxTheme) -> Color {
         switch style {
         case .neutral, .card: return theme.ink
-        // Candy fills take dark ink in BOTH color schemes.
-        case .candy: return theme.textOnCandy
+        // Candy and alert fills take dark ink in BOTH color schemes.
+        case .candy, .alert: return theme.textOnCandy
         }
     }
 }
