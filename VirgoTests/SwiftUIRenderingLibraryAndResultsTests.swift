@@ -285,50 +285,6 @@ struct SwiftUIRenderingLibraryAndResultsTests {
         }
     }
 
-    @Test("SessionResultsView renders a verified new high score state")
-    func testSessionResultsViewRenderingForNewRecord() async throws {
-        try await TestSetup.withTestSetup {
-            let scoreEngine = makeScoreEngineForResults()
-            let expectedScore = scoreEngine.score.formatted()
-            let view = SessionResultsView(
-                highScore: 2450,
-                recordResult: .newBest,
-                scoreSnapshot: LiveScoreSnapshot(scoreEngine: scoreEngine),
-                onPlayAgain: {},
-                onDone: {}
-            )
-
-            SwiftUITestUtilities.assertView(
-                view,
-                containsStrings: [expectedScore, "QUALITY"],
-                size: CGSize(width: 900, height: 900)
-            )
-        }
-    }
-
-    @Test("SessionResultsView renders non-record results without the badge path")
-    func testSessionResultsViewRenderingWithoutRecordBadge() async throws {
-        try await TestSetup.withTestSetup {
-            var scoreEngine = ScoreEngine()
-            scoreEngine.processHit(accuracy: .great, timingError: 12.0)
-            scoreEngine.processHit(accuracy: .miss)
-
-            let view = SessionResultsView(
-                highScore: 900,
-                recordResult: .recorded,
-                scoreSnapshot: LiveScoreSnapshot(scoreEngine: scoreEngine),
-                onPlayAgain: {},
-                onDone: {}
-            )
-
-            SwiftUITestUtilities.assertView(
-                view,
-                containsStrings: ["QUALITY", "40%"],
-                size: CGSize(width: 900, height: 900)
-            )
-        }
-    }
-
     private func makeDownloadedSong(title: String) -> Song {
         let notes = [
             Note(interval: .quarter, noteType: .bass, measureNumber: 1, measureOffset: 0.0),
@@ -395,15 +351,6 @@ struct SwiftUIRenderingLibraryAndResultsTests {
 
         charts.forEach { $0.serverSong = song }
         return song
-    }
-
-    private func makeScoreEngineForResults() -> ScoreEngine {
-        var engine = ScoreEngine()
-        for _ in 0..<15 { engine.processHit(accuracy: .perfect, timingError: -8.0) }
-        for _ in 0..<5 { engine.processHit(accuracy: .great, timingError: 15.0) }
-        for _ in 0..<2 { engine.processHit(accuracy: .good, timingError: 45.0) }
-        for _ in 0..<3 { engine.processHit(accuracy: .miss) }
-        return engine
     }
 }
 

@@ -13,9 +13,6 @@ struct LiveScoreSnapshot: Equatable {
     let averageTimingDeviation: Double?
     let earlyCount: Int
     let lateCount: Int
-    let earlyPercentage: Double
-    let latePercentage: Double
-    let timingTendency: TimingTendency
 
     static let empty = LiveScoreSnapshot(scoreEngine: ScoreEngine())
 
@@ -37,9 +34,6 @@ struct LiveScoreSnapshot: Equatable {
         self.averageTimingDeviation = scoreEngine.averageTimingDeviation
         self.earlyCount = scoreEngine.earlyCount
         self.lateCount = scoreEngine.lateCount
-        self.earlyPercentage = scoreEngine.earlyPercentage
-        self.latePercentage = scoreEngine.latePercentage
-        self.timingTendency = scoreEngine.timingTendency
     }
 
     var judgedNoteCount: Int {

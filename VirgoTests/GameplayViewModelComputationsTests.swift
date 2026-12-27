@@ -203,7 +203,7 @@ struct GameplayViewModelComputationsTests {
             measureNumber: note.measureNumber, measureOffset: note.measureOffset))
         vm.showMilestoneAnimation = true
         vm.showComboBreakFeedback = true
-        vm.isShowingSessionResults = true
+        vm.sessionResults = .sample(outcome: .standard(best: nil, saved: true))
         vm.scoredNoteIDs.insert(ObjectIdentifier(note))
         vm.legacyMissedNoteScanCursor = 5
         vm.lastScannedTimePosition = 3.0
@@ -213,9 +213,7 @@ struct GameplayViewModelComputationsTests {
 
         #expect(vm.scoreEngine.score == 0)
         #expect(vm.scoreEngine.combo == 0)
-        #expect(vm.sessionScoreSnapshot == .empty)
-        #expect(vm.sessionRecordResult == .recorded)
-        #expect(vm.isShowingSessionResults == false)
+        #expect(vm.sessionResults == nil)
         #expect(vm.showMilestoneAnimation == false)
         #expect(vm.showComboBreakFeedback == false)
         #expect(vm.scoredNoteIDs.isEmpty)

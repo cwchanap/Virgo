@@ -8,37 +8,6 @@
 
 import Foundation
 
-// MARK: - TimingTendency
-
-/// Player's overall timing direction across a session.
-enum TimingTendency: Equatable {
-    case early     // average deviation < -5ms
-    case late      // average deviation > +5ms
-    case balanced  // -5ms to +5ms
-}
-
-// MARK: - SessionResult
-
-/// Immutable snapshot of a completed gameplay session's results.
-struct SessionResult: Equatable {
-    let finalScore: Int
-    let maxCombo: Int
-    let perfectCount: Int
-    let greatCount: Int
-    let goodCount: Int
-    let missCount: Int
-    let totalNotes: Int
-    let isNewHighScore: Bool
-    let previousHighScore: Int
-    // Timing statistics
-    let accuracyPercentage: Double
-    let averageTimingDeviation: Double?
-    let earlyCount: Int
-    let lateCount: Int
-    let timingTendency: TimingTendency
-    let timingDeviations: [Double]
-}
-
 // MARK: - ScoreEngine
 
 /// Stateful scoring engine tracking combo, score, and accuracy counts.
@@ -75,28 +44,6 @@ struct ScoreEngine {
     var averageTimingDeviation: Double? {
         guard !timingDeviations.isEmpty else { return nil }
         return timingDeviationSum / Double(timingDeviations.count)
-    }
-
-    /// Early hit share as a percentage (0–100). Returns 0 when no timing data.
-    /// O(1) — uses a running counter maintained in `processHit`.
-    var earlyPercentage: Double {
-        guard !timingDeviations.isEmpty else { return 0.0 }
-        return Double(earlyCount) / Double(timingDeviations.count) * 100.0
-    }
-
-    /// Late hit share as a percentage (0–100). Returns 0 when no timing data.
-    /// O(1) — uses a running counter maintained in `processHit`.
-    var latePercentage: Double {
-        guard !timingDeviations.isEmpty else { return 0.0 }
-        return Double(lateCount) / Double(timingDeviations.count) * 100.0
-    }
-
-    /// Player's overall timing tendency for this session.
-    var timingTendency: TimingTendency {
-        guard let avg = averageTimingDeviation else { return .balanced }
-        if avg < -5.0 { return .early }
-        if avg > 5.0 { return .late }
-        return .balanced
     }
 
     // MARK: - Mutating API
@@ -147,29 +94,6 @@ struct ScoreEngine {
         earlyCount = 0
         lateCount = 0
         timingDeviationSum = 0.0
-    }
-
-    // MARK: - Session Result
-
-    /// Snapshot results at the end of a session.
-    func sessionResult(totalNotes: Int, previousHighScore: Int) -> SessionResult {
-        SessionResult(
-            finalScore: score,
-            maxCombo: maxCombo,
-            perfectCount: perfectCount,
-            greatCount: greatCount,
-            goodCount: goodCount,
-            missCount: missCount,
-            totalNotes: totalNotes,
-            isNewHighScore: score > previousHighScore,
-            previousHighScore: previousHighScore,
-            accuracyPercentage: accuracyPercentage,
-            averageTimingDeviation: averageTimingDeviation,
-            earlyCount: earlyCount,
-            lateCount: lateCount,
-            timingTendency: timingTendency,
-            timingDeviations: timingDeviations
-        )
     }
 
     // MARK: - Pure Static Helpers

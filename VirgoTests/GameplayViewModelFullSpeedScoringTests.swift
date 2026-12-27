@@ -51,7 +51,7 @@ struct GameplayViewModelFullSpeedScoringTests {
 
             vm.handlePlaybackCompletion()
 
-            #expect(vm.sessionRecordResult == .newBest)
+            #expect(vm.sessionResults?.outcome == .newBest(previousBest: nil))
             #expect(service.bestScore(for: chart) > 0)
             #expect(chart.scoreRecords.count == 1)
         }
@@ -75,7 +75,7 @@ struct GameplayViewModelFullSpeedScoringTests {
 
             vm.handlePlaybackCompletion()
 
-            #expect(vm.sessionRecordResult == .recorded)
+            #expect(vm.sessionResults?.outcome == .practice(best: nil, saved: true))
             #expect(service.bestScore(for: chart) == 0)
             #expect(chart.scoreRecords.count == 1)
         }

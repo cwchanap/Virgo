@@ -232,10 +232,17 @@ extension GameplayViewModel {
         }
     }
 
+    /// Leaves the results for a new run. The restart comes first because
+    /// `startPlayback()` stops before it resets the position when the MIDI kit is missing.
+    func playAgain() {
+        restartPlayback()
+        startPlayback()
+    }
+
     func skipToEnd() {
         // Only process a skip when actively playing; calling this on an idle or paused
         // session would run scanForMissedNotes + handlePlaybackCompletion with a
-        // zero/partial score and open the results sheet unintentionally.
+        // zero/partial score and open the results unintentionally.
         guard isPlaying else { return }
         playbackTimer?.invalidate()
         playbackTimer = nil
@@ -246,8 +253,7 @@ extension GameplayViewModel {
         // Capture the full position snapshot BEFORE handlePlaybackCompletion()
         // calls resetPlaybackState(), which zeros every field. Restoring all of
         // them keeps the frozen-at-end UI consistent (progress bar, purple bar,
-        // beat/measure position all agree) whether or not the results sheet is
-        // visible.
+        // beat/measure position all agree) under the results.
         let endBeat = currentBeat
         let endQNPosition = currentQuarterNotePosition
         let endTotalBeats = totalBeatsElapsed

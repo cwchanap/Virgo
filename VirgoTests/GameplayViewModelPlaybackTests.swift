@@ -212,7 +212,7 @@ struct GameplayViewModelPlaybackTests {
 
     @Test func testSkipToEndWhenNotPlayingIsNoOp() async throws {
         // Regression guard: skipToEnd() must not trigger scoring or show the results
-        // sheet when playback has not been started (or has been paused/stopped).
+        // when playback has not been started (or has been paused/stopped).
         let chart = GameplayViewModelTestHarness.createTestChart()
         let metronome = GameplayViewModelTestHarness.createTestMetronome()
 
@@ -224,7 +224,7 @@ struct GameplayViewModelPlaybackTests {
         viewModel.skipToEnd()
 
         #expect(viewModel.isPlaying == false)
-        #expect(viewModel.isShowingSessionResults == false)
+        #expect(viewModel.sessionResults == nil)
         #expect(viewModel.playbackProgress == 0.0)
     }
 

@@ -414,26 +414,36 @@ extension GameplayViewModel {
         inputManager.stopListening()
         playbackTimer?.invalidate()
         playbackTimer = nil
-        // Capture final score and snapshot scoreEngine before reset clears them
-        let finalScore = scoreEngine.score
-        let finalSnapshot = LiveScoreSnapshot(scoreEngine: scoreEngine)
+        // Captured before the reset below clears them, and read once so that the
+        // results cannot disagree with the saved attempt.
+        let score = liveScoreSnapshot
+        let atFullSpeed = sessionAtFullSpeed
+        let speed = lastAppliedSpeedMultiplier
+        let bestBefore = scorePersistence.bestScore(for: chart)
         let recordResult = scorePersistence.recordAttempt(
-            finalSnapshot,
+            score,
             for: chart,
-            atFullSpeed: sessionAtFullSpeed,
-            speedMultiplier: lastAppliedSpeedMultiplier
+            atFullSpeed: atFullSpeed,
+            speedMultiplier: speed
         )
-        sessionScoreEngine = scoreEngine
         resetPlaybackState()
         playbackStartTime = nil
         pausedElapsedTime = 0.0
         bgmPlayer?.stop()
-        // Set session result after reset
-        sessionScoreSnapshot = finalSnapshot
-        sessionRecordResult = recordResult
-        isShowingSessionResults = true
+        // Set after the reset, which clears it
+        sessionResults = SessionResultsContent(
+            title: chart.title,
+            artist: chart.artist,
+            serverSongId: chart.song?.serverSongId,
+            difficulty: chart.difficulty,
+            level: chart.level,
+            bpm: chart.bpm,
+            speed: speed,
+            score: score,
+            outcome: .init(result: recordResult, bestBefore: bestBefore, atFullSpeed: atFullSpeed)
+        )
         Logger.audioPlayback(
-            "Playback finished. Score: \(finalScore)\(recordResult == .newBest ? " (new high score!)" : "")"
+            "Playback finished. Score: \(score.score)\(recordResult == .newBest ? " (new high score!)" : "")"
         )
     }
 }
