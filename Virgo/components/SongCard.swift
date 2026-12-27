@@ -3,7 +3,7 @@
 //  Virgo
 //
 //  Downloaded-song card for the wide-width grid. Preview, title and Play are
-//  separate controls; title and Play both open the difficulty picker.
+//  separate controls; title and Play both report the opened song.
 //
 
 import SwiftUI

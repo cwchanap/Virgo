@@ -22,16 +22,9 @@ struct DownloadedSongsView: View {
     @ObservedObject var serverSongService: ServerSongService
     @ObservedObject var audioPlaybackService: AudioPlaybackService
     let layoutMode: SongsLayoutMode
-    let onChartSelect: (Chart) -> Void
+    /// Reports which song a card or row opened; `SongsTabView` owns the sheet.
+    let onOpen: (Song) -> Void
     let onPreviewTap: (Song) -> Void
-
-    // Sheet target for the grid's difficulty picker. Identifiable wrapper keeps
-    // `.sheet(item:)` independent of Song's own Identifiable conformance.
-    private struct PickerTarget: Identifiable {
-        let song: Song
-        var id: PersistentIdentifier { song.persistentModelID }
-    }
-    @State private var pickerTarget: PickerTarget?
 
     // Filter to show only downloaded songs (server-imported)
     var downloadedSongs: [Song] {
@@ -59,17 +52,7 @@ struct DownloadedSongsView: View {
     }
 
     var body: some View {
-        // A stable container, so switching layouts does not dismiss the sheet.
-        ZStack {
-            layout(for: layoutMode)
-        }
-        .sheet(item: $pickerTarget) { target in
-            DifficultyPickerSheet(
-                song: target.song,
-                onChartSelect: onChartSelect,
-                onDismiss: { pickerTarget = nil }
-            )
-        }
+        layout(for: layoutMode)
     }
 
     @ViewBuilder
@@ -86,7 +69,7 @@ struct DownloadedSongsView: View {
                 SongRow(
                     song: song,
                     isDeleting: serverSongService.isDeleting(song),
-                    onOpen: { pickerTarget = PickerTarget(song: song) }
+                    onOpen: { onOpen(song) }
                 )
                 .accessibilityIdentifier(Self.rowViewID(for: song))
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
@@ -109,7 +92,7 @@ struct DownloadedSongsView: View {
                         clock: audioPlaybackService.clock,
                         clipDuration: audioPlaybackService.duration,
                         isDeleting: serverSongService.isDeleting(song),
-                        onOpen: { pickerTarget = PickerTarget(song: song) },
+                        onOpen: { onOpen(song) },
                         onPreviewTap: { onPreviewTap(song) }
                     )
                 }
