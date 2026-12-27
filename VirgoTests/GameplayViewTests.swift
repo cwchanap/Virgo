@@ -85,7 +85,7 @@ struct GameplayViewTests {
 
         let practiceState = ChartPracticeState(chart: chart)
         #expect(!practiceState.isPracticeEnabled)
-        #expect(practiceState.badgeTitle == "Timing issue")
+        #expect(practiceState.chipText?.hasPrefix("Can't play: ") == true)
         #expect(practiceState.reason?.contains("too many rhythm units") == true)
 
         let metronome = ScheduledMetronomeSpy()

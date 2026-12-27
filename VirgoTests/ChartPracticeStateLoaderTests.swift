@@ -27,7 +27,7 @@ struct ChartPracticeStateLoaderTests {
 
         #expect(state.isResolved)
         #expect(!state.isPracticeEnabled)
-        #expect(state.badgeTitle == "Timing issue")
+        #expect(state.chipText?.hasPrefix("Can't play: ") == true)
         #expect(
             state.reason
                 == "Unsupported chart timing: The saved chart timing is inconsistent."

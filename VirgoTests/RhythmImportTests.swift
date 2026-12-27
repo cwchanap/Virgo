@@ -186,7 +186,7 @@ struct RhythmImportTests {
     }
 
     @Test("malformed explicit feel remains visible but disables practice")
-    func malformedExplicitFeelDisablesPractice() throws {
+    func malformedExplicitFeelDisablesPractice() async throws {
         let chartData = try DTXFileParser.parseChartMetadata(from: """
         #TITLE: Malformed Feel
         #ARTIST: Tester
@@ -201,23 +201,59 @@ struct RhythmImportTests {
         try chart.setRhythmMetadata(projection.chartMetadata)
         chart.notes = projection.notes.map { $0.makeNote(for: chart) }
 
-        var selectionCount = 0
-        let card = ChartSelectionCard(chart: chart) { selectionCount += 1 }
-
         #expect(projection.timeline == nil)
         #expect(projection.chartMetadata.timingStatus == .fatal)
         #expect(projection.chartMetadata.diagnostics.map(\.code) == [.malformedFeel])
         #expect(projection.notes.first?.normalizedMeasureIndex == nil)
-        #expect(!card.practiceState.isPracticeEnabled)
-        #expect(card.practiceState.badgeTitle == "Timing issue")
-        #expect(card.practiceState.reason?.contains("feel declaration is malformed") == true)
-        card.attemptPractice()
-        #expect(selectionCount == 0)
-        SwiftUITestUtilities.assertView(
-            card,
-            containsStrings: ["Timing issue", "Level 70"]
-        )
+
+        // The imported chart reaches the song sheet as a row that cannot
+        // start: no Play action, the chip wording, the long reason unchanged.
+        let state = ChartPracticeState.resolve(chart: chart)
+        #expect(!state.isPracticeEnabled)
+        #expect(state.chipText?.hasPrefix("Can't play: ") == true)
+        #expect(state.reason?.contains("feel declaration is malformed") == true)
+        #expect(state.accessibilityExplanation.contains("Practice unavailable"))
+
+        #if os(macOS)
+        #expect(try await hostedRowCannotStart(chart: chart))
+        #endif
     }
+
+    #if os(macOS)
+    /// Mounts the sheet row for an unplayable chart and clicks everything
+    /// that is not Play; returns true when `onPlay` was never reached.
+    private func hostedRowCannotStart(chart: Chart) async throws -> Bool {
+        try await TestSetup.withTestSetup { () -> Bool in
+            TestContainer.keepActiveStoreAlive()
+            var played: [Chart] = []
+            let inserted = try SongSheetFixtures.insertSong(charts: [chart])
+            let content = SongSheetContent(song: inserted.song)
+            let entry = try #require(content.charts.first { $0.difficulty == .hard })
+            let viewport = CGSize(width: 560, height: 96)
+            let canvas = SongSheetChartRow(
+                entry: entry,
+                chart: chart,
+                onPlay: { played.append(chart) },
+                onScores: {}
+            )
+            .frame(width: viewport.width, height: viewport.height)
+            .toyboxSurface()
+            let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: viewport)
+            defer { window.orderOut(nil) }
+
+            let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
+                frames.contains { $0.label.hasPrefix("Can't play: ") }
+            }
+            #expect(!frames.contains { $0.label == "Play Hard" })
+            for label in ["Level 70", "Hard"] {
+                if let element = frames.first(where: { $0.label == label }) {
+                    SongSheetHostedSupport.click(element.frame, in: window, viewport: viewport)
+                }
+            }
+            return played.isEmpty
+        }
+    }
+    #endif
 
     private enum TestFailure: Error, Equatable {
         case saveFailed

@@ -116,7 +116,6 @@ struct ChartPracticeStateChipTextTests {
 
         #expect(state.isPracticeEnabled)
         #expect(state.chipText == nil)
-        #expect(state.badgeTitle == nil)
         #expect(state.reason == nil)
     }
 }

@@ -182,56 +182,6 @@ struct SwiftUIRenderingLibraryAndResultsTests {
         }
     }
 
-    @Test("DifficultyExpansionView renders sorted chart choices")
-    func testDifficultyExpansionViewRendering() async throws {
-        try await TestSetup.withTestSetup {
-            let hardChart = SwiftUICoverageFixtures.makeChart(
-                difficulty: .hard,
-                level: 70,
-                notes: [
-                    SwiftUICoverageFixtures.makeNote(measureNumber: 1),
-                    SwiftUICoverageFixtures.makeNote(noteType: .snare, measureNumber: 1)
-                ]
-            )
-            let easyChart = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 20)
-
-            SwiftUITestUtilities.assertView(
-                DifficultyExpansionView(charts: [hardChart, easyChart], onChartSelect: { _ in }),
-                containsStrings: ["Select Difficulty", "0 notes", "4 notes", "Level 20", "Level 70"],
-                size: CGSize(width: 900, height: 360)
-            )
-        }
-    }
-
-    @Test("ChartSelectionCard renders best score and scores button affordance")
-    func testChartSelectionCardRendersScoresAffordance() async throws {
-        try await TestSetup.withTestSetup {
-            let chart = SwiftUICoverageFixtures.makeChart(difficulty: .expert, level: 95)
-            chart.bestScore = 4321
-
-            SwiftUITestUtilities.assertView(
-                ChartSelectionCard(chart: chart, onSelect: {}),
-                containsStrings: ["4,321", "Level 95"],
-                size: CGSize(width: 900, height: 300)
-            )
-        }
-    }
-
-    @Test("ChartSelectionCard renders the difficulty play button content")
-    func testChartSelectionCardRendersDifficultyPlayButton() async throws {
-        try await TestSetup.withTestSetup {
-            let chart = SwiftUICoverageFixtures.makeChart(difficulty: .hard, level: 70)
-            chart.bestScore = 12_500
-            let card = ChartSelectionCard(chart: chart, onSelect: {})
-
-            SwiftUITestUtilities.assertView(
-                card,
-                containsStrings: ["Level 70", "HARD"],
-                size: CGSize(width: 360, height: 120)
-            )
-        }
-    }
-
     @Test("SavedSongRow renders metadata and delete states")
     func testSavedSongRowRenderingStates() async throws {
         try await TestSetup.withTestSetup {

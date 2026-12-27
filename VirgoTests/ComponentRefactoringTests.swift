@@ -7,94 +7,11 @@
 
 import Testing
 import SwiftUI
-import SwiftData
 @testable import Virgo
 
 @Suite("Component Refactoring Tests")
 @MainActor
 struct ComponentRefactoringTests {
-    
-    private var container: ModelContainer {
-        TestContainer.shared.container
-    }
-    
-    private var context: ModelContext {
-        TestContainer.shared.context
-    }
-
-    @Test("DifficultyExpansionView displays charts correctly")
-    func testDifficultyExpansionView() async throws {
-        try await TestSetup.withTestSetup {
-            let mockCharts = [
-                createMockChart(context: context, difficulty: .easy),
-                createMockChart(context: context, difficulty: .hard),
-                createMockChart(context: context, difficulty: .expert)
-            ]
-
-            let expansionView = DifficultyExpansionView(
-                charts: mockCharts,
-                onChartSelect: { _ in }
-            )
-
-            #expect(expansionView.charts.count == 3)
-            #expect(expansionView.charts[0].difficulty == .easy)
-            #expect(expansionView.charts[1].difficulty == .hard)
-            #expect(expansionView.charts[2].difficulty == .expert)
-            
-            // Test that view can be created with proper environment
-            SwiftUITestUtilities.assertViewWithEnvironment(expansionView)
-        }
-    }
-
-    @Test("ChartSelectionCard displays chart information")
-    func testChartSelectionCard() async throws {
-        try await TestSetup.withTestSetup {
-            let mockChart = createMockChart(context: context, difficulty: .hard)
-
-            let selectionCard = ChartSelectionCard(
-                chart: mockChart,
-                onSelect: {}
-            )
-
-            #expect(selectionCard.chart.difficulty == .hard)
-            #expect(selectionCard.chart.level == 50)
-            
-            // Test that view can be created with proper environment
-            SwiftUITestUtilities.assertViewWithEnvironment(selectionCard)
-        }
-    }
-
-    @Test("ChartSelectionCard renders notes, level, best score, and scores action")
-    func testChartSelectionCardRendersBestScoreAndScoresAction() async throws {
-        try await TestSetup.withTestSetup {
-            let notes = [
-                Note(interval: .quarter, noteType: .bass, measureNumber: 1, measureOffset: 0.0),
-                Note(interval: .quarter, noteType: .snare, measureNumber: 1, measureOffset: 0.25),
-                Note(interval: .quarter, noteType: .hiHat, measureNumber: 1, measureOffset: 0.5)
-            ]
-            let chart = Chart(difficulty: .expert, level: 85, notes: notes)
-            chart.bestScore = 4567
-
-            SwiftUITestUtilities.assertView(
-                ChartSelectionCard(chart: chart, onSelect: {}),
-                containsStrings: ["3 notes", "Level 85", "4,567"]
-            )
-        }
-    }
-
-    @Test("ChartSelectionCard omits best score when it is zero")
-    func testChartSelectionCardOmitsBestScoreWhenZero() async throws {
-        try await TestSetup.withTestSetup {
-            let chart = Chart(difficulty: .easy, level: 20)
-            chart.bestScore = 0
-
-            SwiftUITestUtilities.assertView(
-                ChartSelectionCard(chart: chart, onSelect: {}),
-                containsStrings: ["0 notes", "Level 20"]
-            )
-        }
-    }
-
     @Test("GameplayControlsView renders correctly")
     func testGameplayControlsViewRendering() async throws {
         try await TestSetup.withTestSetup {
@@ -186,30 +103,5 @@ struct ComponentRefactoringTests {
             #expect(texts.contains(expectedReadout), "Expected speed readout \(expectedReadout), got \(texts)")
             #endif
         }
-    }
-}
-
-// MARK: - Mock Data Helpers
-
-extension ComponentRefactoringTests {
-    private func createMockSong(context: ModelContext) -> Song {
-        return TestModelFactory.createSong(
-            in: context,
-            title: "Test Song",
-            artist: "Test Artist",
-            bpm: 120,
-            duration: "3:30",
-            genre: "Test Genre"
-        )
-    }
-
-    private func createMockChart(context: ModelContext, difficulty: Difficulty = .easy) -> Chart {
-        let song = createMockSong(context: context)
-        return TestModelFactory.createChart(
-            in: context,
-            difficulty: difficulty,
-            level: 50,
-            song: song
-        )
     }
 }

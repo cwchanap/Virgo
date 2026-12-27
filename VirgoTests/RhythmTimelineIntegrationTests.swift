@@ -460,7 +460,7 @@ struct RhythmTimelineIntegrationTests {
         #expect(viewModel.bgmPlayer == nil)
         #expect(!viewModel.rhythmFatalMessage.isEmpty)
         #expect(!practiceState.isPracticeEnabled)
-        #expect(practiceState.badgeTitle == "Timing issue")
+        #expect(practiceState.chipText?.hasPrefix("Can't play: ") == true)
         viewModel.cleanup()
     }
 }
