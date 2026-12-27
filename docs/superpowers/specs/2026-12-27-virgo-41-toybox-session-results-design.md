@@ -10,6 +10,8 @@ Design source, all attached to the ticket:
 - **States board (2026-12-27, `virgo-41-session-results-states`):** drawn for this plan. Best run, score not saved, no hits, 834pt, 390pt, and every line that can stand under the score.
 - **Earlier board (2026-12-12):** the origin of the best run and not-saved states, in older colours.
 
+The boards decide layout, colour and hierarchy, not numbers. The update board prints 92% accuracy and 87% timing for hits that the scoring engine counts as 98% and 93%, and both boards show best scores that those hits could not reach.
+
 ## Goal and scope
 
 Rebuild the results screen in Toybox, show it in the gameplay window instead of a sheet, and let it follow Light and Dark.
@@ -74,7 +76,7 @@ Removing it would be simpler to read but worse to use: Play again would have to 
 - VoiceOver focus moves to the "Results" title when it appears. The system did this for the sheet.
 - Results can no longer be swiped away. Done leaves gameplay and Play again starts a new run, so there is no state with a finished run and no results.
 - `playAgain()` calls `restartPlayback()` and then `startPlayback()`. The first resets the position, which the second does not reach when the MIDI kit is missing. Without it, a run ended with Skip to end would leave the playhead at the end.
-- If the MIDI kit is missing on Play again, gameplay shows with its existing alert bar.
+- If the MIDI kit is missing on Play again, gameplay shows with its existing alert bar. The sheet scrolls only during playback, so it would still show the last row. When results close without playback starting, the sheet's scroll reader therefore goes back to the first row, without animation.
 
 ### Removed
 
@@ -88,6 +90,8 @@ The Engraved button styles stay for VIRGO-39 and the closeout (VIRGO-46).
 ## What the screen shows
 
 **Header:** compact drum ring with the chart's own BPM and the song's tint, "Results", song and artist, level chip, speed chip. The speed chip reads "100% speed", "75% speed · 105 BPM" or "Speed changed". Its numbers come from the same formatting as the gameplay slider.
+
+The speed is the applied one (`lastAppliedSpeedMultiplier`), not the slider's setting, which runs ahead of it by the debounce. The view model reads the applied speed and `sessionAtFullSpeed` once at completion, and passes the same two values to `recordAttempt` and to the results. The chip can then never disagree with the saved attempt.
 
 **Under the score:**
 
