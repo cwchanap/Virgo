@@ -157,11 +157,25 @@ struct ToyboxConfirmationModifier: ViewModifier {
         )
     }
 
+    /// What the confirm sheet presents: the card hugging its content when it
+    /// fits, scrolling inside the sheet when it does not — so the buttons stay
+    /// reachable at accessibility Dynamic Type in a short window. The seam the
+    /// sheet presents and hosted tests mount.
+    func sheetContent(style: ToyboxSheetStyle) -> some View {
+        ViewThatFits(in: .vertical) {
+            confirmationCard(style: style)
+                .fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                confirmationCard(style: style)
+            }
+        }
+        .onAppear { guardState.reset() }
+    }
+
     func body(content: Content) -> some View {
         content
             .toyboxSheet(isPresented: $isPresented) { style in
-                confirmationCard(style: style)
-                    .onAppear { guardState.reset() }
+                sheetContent(style: style)
             }
             // Re-presenting must always allow a fresh confirmation, even when
             // the sheet is re-opened without `onAppear` firing again.
