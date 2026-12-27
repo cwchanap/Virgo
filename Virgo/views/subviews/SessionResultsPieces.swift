@@ -39,16 +39,20 @@ struct SessionResultsAccuracyRing: View {
                     .font(ToyboxType.rubik(diameter * 0.26, weight: .black))
                     .monospacedDigit()
                     .foregroundStyle(theme.ink)
+                    // It fills the hole already, so larger text settings only grow the label.
+                    .dynamicTypeSize(...DynamicTypeSize.large)
                 Text("Accuracy")
                     .toyboxUppercaseLabel(
                         ToyboxType.rubik(max(8, diameter * 0.052), weight: .extraBold),
                         tracking: ToyboxType.statLabelTracking
                     )
                     .foregroundStyle(theme.mutedText)
+                    // The hole is narrower at the label's height.
+                    .frame(maxWidth: diameter * 0.52)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.4)
-            .frame(width: diameter * 0.64, height: diameter * 0.5)
+            .frame(width: diameter * 0.6, height: diameter * 0.5)
         }
         .frame(width: diameter, height: diameter)
         .accessibilityElement(children: .ignore)
