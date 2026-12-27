@@ -118,8 +118,9 @@ final class PracticeSettingsService: ObservableObject {
         return String(format: "%.3g", locale: Locale(identifier: "en_US_POSIX"), rounded)
     }
 
-    /// Speed readout shared with results: `"100%"` at full speed, `"75% · 105 BPM"` otherwise.
-    nonisolated static func speedReadout(speed: Double, baseBPM: Double) -> String {
+    /// Percent shared by the slider's readout and the results' speed chip. Reads `"100%"`
+    /// at full speed only: a nearby speed keeps its decimals (`"99.6%"`).
+    nonisolated static func speedPercentText(_ speed: Double) -> String {
         if isFullSpeed(speed) {
             return "100%"
         }
@@ -134,7 +135,13 @@ final class PracticeSettingsService: ObservableObject {
             }
             percent = decimal
         }
-        return "\(percent)% · \(roundedBPMText(baseBPM * speed)) BPM"
+        return "\(percent)%"
+    }
+
+    /// Speed readout: `"100%"` at full speed, `"75% · 105 BPM"` otherwise.
+    nonisolated static func speedReadout(speed: Double, baseBPM: Double) -> String {
+        let percent = speedPercentText(speed)
+        return isFullSpeed(speed) ? percent : "\(percent) · \(roundedBPMText(baseBPM * speed)) BPM"
     }
 
     // MARK: - Persistence (SC-06: Remember last-used speed per chart)

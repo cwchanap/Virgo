@@ -11,6 +11,8 @@ struct LiveScoreSnapshot: Equatable {
     let hitAccuracy: Double
     let timingQuality: Double
     let averageTimingDeviation: Double?
+    let earlyCount: Int
+    let lateCount: Int
     let earlyPercentage: Double
     let latePercentage: Double
     let timingTendency: TimingTendency
@@ -33,6 +35,8 @@ struct LiveScoreSnapshot: Equatable {
             missCount: scoreEngine.missCount
         )
         self.averageTimingDeviation = scoreEngine.averageTimingDeviation
+        self.earlyCount = scoreEngine.earlyCount
+        self.lateCount = scoreEngine.lateCount
         self.earlyPercentage = scoreEngine.earlyPercentage
         self.latePercentage = scoreEngine.latePercentage
         self.timingTendency = scoreEngine.timingTendency
