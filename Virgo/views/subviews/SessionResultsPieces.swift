@@ -29,6 +29,7 @@ struct SessionResultsAccuracyRing: View {
                 .stroke(theme.progress, lineWidth: band)
                 .rotationEffect(.degrees(-90))
             Circle()
+                // Ink, not outline: the board draws the ring bright in Dark.
                 .strokeBorder(theme.ink, lineWidth: max(ToyboxMetrics.outlineWidth, diameter * 0.02))
             Circle()
                 .fill(theme.card)

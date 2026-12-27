@@ -62,6 +62,7 @@ struct GameplayViewModelSessionResultsTests {
     func newBest(best: Int, line: String?) async throws {
         try await TestSetup.withTestSetup {
             let viewModel = try await makeViewModel(best: best)
+            defer { viewModel.cleanup() }
             viewModel.startPlayback()
             let results = try finish(viewModel, hits: 20)
 
@@ -78,6 +79,7 @@ struct GameplayViewModelSessionResultsTests {
         try await TestSetup.withTestSetup {
             for (best, hits) in [(1_000, 4), (400, 4)] {
                 let viewModel = try await makeViewModel(best: best)
+                defer { viewModel.cleanup() }
                 viewModel.startPlayback()
                 let results = try finish(viewModel, hits: hits)
 
@@ -97,6 +99,7 @@ struct GameplayViewModelSessionResultsTests {
             let settings = GameplayViewModelTestSupport.makeSettings()
             settings.setSpeed(speed)
             let viewModel = try await makeViewModel(settings: settings)
+            defer { viewModel.cleanup() }
             viewModel.startPlayback()
             let results = try finish(viewModel, hits: 20)
 
@@ -114,6 +117,7 @@ struct GameplayViewModelSessionResultsTests {
             let settings = GameplayViewModelTestSupport.makeSettings()
             settings.setSpeed(0.75)
             let viewModel = try await makeViewModel(settings: settings)
+            defer { viewModel.cleanup() }
             viewModel.startPlayback()
             settings.setSpeed(1)
             viewModel.lastAppliedSpeedMultiplier = 1
@@ -130,6 +134,7 @@ struct GameplayViewModelSessionResultsTests {
             let settings = GameplayViewModelTestSupport.makeSettings()
             settings.setSpeed(0.75)
             let viewModel = try await makeViewModel(settings: settings)
+            defer { viewModel.cleanup() }
             viewModel.startPlayback()
             settings.setSpeed(1)
             #expect(viewModel.lastAppliedSpeedMultiplier == 0.75)
