@@ -209,6 +209,11 @@ struct SongSheet: View {
                 title: "Couldn’t delete \(prepared.content.title).",
                 message: "The song is still here. Try again."
             )
+            // Contained so the bar's own layout frame is queryable — the
+            // step-5 UI tests and the artifact geometry assert it by this
+            // identifier.
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("songSheetDeleteAlert")
         }
         deleteControl
     }
