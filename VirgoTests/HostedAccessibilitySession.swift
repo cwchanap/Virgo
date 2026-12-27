@@ -277,6 +277,14 @@ final class HostedAccessibilitySession {
         return outcome
     }
 
+    /// Whether some window this session presented currently shows an element
+    /// labeled `label`. One bounded check — poll with the established
+    /// yield/runloop idiom in the caller.
+    func presentedSheetShows(label: String) -> Bool {
+        pump()
+        return firstFrame(labeled: label, roots: newWindows) != nil
+    }
+
     /// Writes what the host shows now as a PNG, for a person to compare with the boards.
     func snapshot(to url: URL, colorScheme: ColorScheme) throws {
         hostingView.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)

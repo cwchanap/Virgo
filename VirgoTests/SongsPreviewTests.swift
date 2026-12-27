@@ -219,6 +219,43 @@ struct SongsPreviewTests {
             #expect(screen.starts == 1)
         }
     }
+
+    /// B.7: a clip, playing or still loading, stops as soon as its song's
+    /// delete starts — before the held delete finishes — and a stopped
+    /// pending clip never starts at all.
+    @Test(
+        "a clip stops as soon as its song's delete starts, before the delete finishes",
+        arguments: [false, true]
+    )
+    func deleteStartStopsTheClip(loaded: Bool) async throws {
+        try await TestSetup.withTestSetup {
+            let screen = try PreviewScreen(holdsDelete: true)
+            defer { screen.close() }
+            try screen.openSheetFromCard()
+            try await screen.tapPreviewInSheet()
+            if loaded {
+                await screen.loadClip()
+                #expect(screen.service.isPlaying)
+            }
+
+            try screen.startDelete()
+            #expect(await screen.waitUntilDeleting(), "the sheet never showed Deleting…")
+            #expect(!screen.service.isPlaying)
+            #expect(screen.service.currentlyPlaying == nil)
+            if loaded {
+                #expect(screen.starts == 1)
+            } else {
+                // The late success lands after the stop: refused.
+                await screen.loadClip()
+                #expect(screen.starts == 0)
+            }
+
+            screen.openDeleteGate()
+            #expect(await screen.waitUntilAllSheetsDismissed(), "the sheets did not dismiss")
+            #expect(screen.starts == (loaded ? 1 : 0))
+            #expect(!screen.service.isPlaying)
+        }
+    }
     #endif
 }
 
@@ -231,7 +268,11 @@ enum PreviewStopReason: CaseIterable {
 private final class PreviewScreenModel: ObservableObject {
     @Published var searchText = ""
     @Published var isActive = true
-    let serverSongService = ServerSongService()
+    let serverSongService: ServerSongService
+
+    init(serverSongService: ServerSongService) {
+        self.serverSongService = serverSongService
+    }
 }
 
 private struct PreviewScreenHost: View {
@@ -252,17 +293,34 @@ private struct PreviewScreenHost: View {
     }
 }
 
+/// Holds the delete's background save until the test releases it, so the
+/// sheet is observably in its "Deleting…" state while the assertions run.
+private final class DeleteHoldGate: @unchecked Sendable {
+    private let semaphore = DispatchSemaphore(value: 0)
+
+    /// Capped so a test failing before its release cannot pin the detached
+    /// delete thread forever.
+    func waitBounded() {
+        _ = semaphore.wait(timeout: .now() + 60)
+    }
+
+    func open() {
+        semaphore.signal()
+    }
+}
+
 /// A mounted Songs screen with one song whose clip the test releases by hand.
 @MainActor
 private final class PreviewScreen {
     private(set) var starts = 0
     private(set) var service: AudioPlaybackService!
     private let loader = ControlledPlayerLoader()
-    private let model = PreviewScreenModel()
+    private let model: PreviewScreenModel
     private let clipPath: String
+    private let deleteGate: DeleteHoldGate?
     private var session: HostedAccessibilitySession!
 
-    init() throws {
+    init(holdsDelete: Bool = false) throws {
         clipPath = try AudioPlaybackServiceTests().makeTemporaryWAVPath(durationSeconds: 1.0)
         let song = SwiftUICoverageFixtures.makeSong(title: "Clip Song", previewFilePath: clipPath)
         // A second downloaded song: another song's open sheet must not act
@@ -271,6 +329,17 @@ private final class PreviewScreen {
         TestContainer.keepActiveStoreAlive()
         TestContainer.shared.context.insert(song)
         TestContainer.shared.context.insert(other)
+        let songService: ServerSongService
+        if holdsDelete {
+            let gate = DeleteHoldGate()
+            deleteGate = gate
+            songService = ServerSongService(saveModelContext: { _ in gate.waitBounded() })
+            songService.setModelContext(TestContainer.shared.context)
+        } else {
+            deleteGate = nil
+            songService = ServerSongService()
+        }
+        model = PreviewScreenModel(serverSongService: songService)
         service = AudioPlaybackService(
             loadPlayer: { [loader] in try await loader.load($0) },
             startPlayback: { [weak self] _ in
@@ -309,6 +378,34 @@ private final class PreviewScreen {
         let press = session.pressInPresentedSheet(targetLabel: "Close \(title)")
         try #require(press.found && press.accepted, "no Close button in the sheet")
         try #require(await session.waitUntilSheetsDismissed(), "the sheet did not dismiss")
+    }
+
+    /// Taps "Delete song…" and then the confirm's Delete. The delete runs
+    /// while the hold gate keeps its save blocked.
+    func startDelete() throws {
+        let tap = session.pressInPresentedSheet(targetLabel: "Delete song…")
+        try #require(tap.found && tap.accepted, "no Delete song… in the sheet")
+        let confirm = session.pressInPresentedSheet(targetLabel: "Delete")
+        try #require(confirm.found && confirm.accepted, "no confirm Delete button")
+    }
+
+    /// Bounded, condition-based wait for the sheet's "Deleting…" state.
+    func waitUntilDeleting() async -> Bool {
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline {
+            if session.presentedSheetShows(label: "Deleting…") { return true }
+            await Task.yield()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+        return false
+    }
+
+    func openDeleteGate() {
+        deleteGate?.open()
+    }
+
+    func waitUntilAllSheetsDismissed() async -> Bool {
+        await session.waitUntilSheetsDismissed()
     }
 
     func loadClip() async {
