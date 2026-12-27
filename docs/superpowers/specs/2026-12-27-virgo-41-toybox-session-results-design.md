@@ -126,7 +126,7 @@ VoiceOver reads the ring, each judgment row, the timing card and each tile as on
 
 - Done and Play again stay fixed at the bottom. Everything above them scrolls when it does not fit, for example with the alert bar on a small iPad in landscape or with large text.
 - When there is room, the cards fill the height as on the board. In very large windows the content stops at 1360 × 700pt and is centred.
-- The sticker moves under the chips when the header has no room for it. Long titles are cut with an ellipsis, and long scores shrink to fit.
+- The sticker moves under the chips when the header has no room for it. Long titles are cut with an ellipsis, and long scores shrink to fit. On narrow windows the average timing gets smaller, then leaves out "on average", so the number is never cut.
 
 Shared components are reused. `ToyboxProgressBar` gets a fill colour and a smallest visible fill, and `ToyboxStatTile` gets the board's large size. Both keep today's look by default. Chips keep the app's 32pt height, not the board's 26pt.
 

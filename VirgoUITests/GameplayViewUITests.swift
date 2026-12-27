@@ -57,7 +57,9 @@ final class GameplayViewUITests: XCTestCase {
         try openGameplay(in: app)
         _ = try startGameplayPlayback(in: app)
         _ = try requireSessionResultsDoneButton(in: app)
-        XCTAssertFalse(app.buttons["Pause"].exists, "Gameplay controls must be hidden under results")
+        // iPad UI tests still list hidden controls, but as disabled ones.
+        let playPause = app.buttons["gameplayMainPlayPauseButton"]
+        XCTAssertFalse(playPause.exists && playPause.isEnabled, "Gameplay must be out of reach under results")
 
         app.buttons["Play again"].click()
 
