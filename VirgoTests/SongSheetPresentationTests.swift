@@ -68,21 +68,12 @@ struct SongSheetPresentationTests {
         return sheet
     }
 
-    /// Bounded yield polling until `condition` holds (a dismissal, say).
-    private func waitUntil(_ condition: () -> Bool, timeout: TimeInterval = 3) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition(), Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        }
-        return condition()
-    }
-
     /// Waits until the sheet's rows have all resolved — no timing resolver may
     /// still be in flight when a test ends or deletes the song.
     private func waitForSheetResolved(window: NSWindow, hostingView: NSView) async {
         _ = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) { frames in
             frames.first { $0.label == "Play Easy" }?.isEnabled == true
-                && frames.contains { $0.label == SongSheetFixtures.unplayableReason }
+                && frames.contains { $0.label == SongSheetFixtures.unplayableExplanation }
         }
     }
 
@@ -150,7 +141,7 @@ struct SongSheetPresentationTests {
                 #expect(sheetFrames.contains { $0.identifier == "chartDifficulty\(difficulty.rawValue)" })
             }
             #expect(!sheetFrames.contains { $0.identifier == "chartDifficultyExpert" })
-            #expect(sheetFrames.contains { $0.label == SongSheetFixtures.unplayableReason })
+            #expect(sheetFrames.contains { $0.label == SongSheetFixtures.unplayableExplanation })
 
             // Let the rows' resolvers finish before the test ends.
             await waitForSheetResolved(window: sheet, hostingView: sheetHostingView)
@@ -325,7 +316,13 @@ struct SongSheetPresentationTests {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
             let fixture = try SongSheetFixtures.makeStandardFixture()
-            let (window, hostingView) = mount([fixture.song], viewport: gridViewport) { _ in }
+            // The test owns the service so it can nudge a redraw below.
+            let service = AudioPlaybackService(startPlayback: { _ in false })
+            let host = Host(
+                songs: [fixture.song], serverSongService: ServerSongService(),
+                service: service, onChartSelect: { _ in }
+            )
+            let (window, hostingView) = SongSheetHostedSupport.mount(host, viewport: gridViewport)
             defer { tearDown(window: window) }
 
             let frames = try waitForCardOpenButton(window: window, hostingView: hostingView, song: fixture.song)
@@ -343,33 +340,42 @@ struct SongSheetPresentationTests {
             // in-flight resolver would read the cascade-detached notes.
             await waitForSheetResolved(window: sheet, hostingView: sheetHostingView)
 
-            // Delete in the same context, then pump redraws of everything
-            // mounted for a bounded while — base view, sheet, and the rows'
-            // loaders. Yields let any pending task hops drain; nothing may
-            // read a deleted model to draw.
             fixture.context.delete(fixture.song)
             try fixture.context.save()
 
-            let deadline = Date().addingTimeInterval(2)
-            while Date() < deadline {
-                await Task.yield()
-                hostingView.layoutSubtreeIfNeeded()
-                _ = hostedAccessibilityFrames(in: window, hostingView: hostingView)
-                sheetHostingView.layoutSubtreeIfNeeded()
-                _ = await SongSheetHostedSupport.waitForAsync(
-                    window: sheet,
-                    hostingView: sheetHostingView,
-                    timeout: 0.2
-                ) {
-                    $0.contains { $0.label == "Close Thunder Beat" }
-                }
-            }
-            // The sheet still draws its copied values.
-            let calm = await SongSheetHostedSupport.waitForAsync(window: sheet, hostingView: sheetHostingView) {
-                $0.contains { $0.label == "Close Thunder Beat" }
-            }
-            #expect(calm.contains { $0.label == "Close Thunder Beat" })
+            // The redraw nudge: the sheet's preview state reads this service,
+            // so a published change re-runs the presenting body and re-derives
+            // the presented sheet from the copied values alone.
+            service.stop()
+            let calm = await waitUntilSheetRedrawn(sheet: sheet, hostingView: sheetHostingView)
+            #expect(isCopiedContentShown(calm), "the sheet stopped drawing its copied values")
         }
+    }
+
+    /// Bounded yield-based polling for the forced redraw: yields drain the
+    /// loaders' task hops, the runloop spin drains the SwiftUI/AppKit update.
+    private func waitUntilSheetRedrawn(
+        sheet: NSWindow, hostingView: NSView
+    ) async -> [HostedAccessibilityElementFrameInfo] {
+        let deadline = Date().addingTimeInterval(3)
+        var frames = hostedAccessibilityFrames(in: sheet, hostingView: hostingView)
+        while !isCopiedContentShown(frames), Date() < deadline {
+            await Task.yield()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            hostingView.layoutSubtreeIfNeeded()
+            frames = hostedAccessibilityFrames(in: sheet, hostingView: hostingView)
+        }
+        return frames
+    }
+
+    /// The copied content: the title (on the Close control) and every row —
+    /// the three Play controls and the unplayable row's long explanation
+    /// (the expert row has no Play control to carry an identifier).
+    private func isCopiedContentShown(_ frames: [HostedAccessibilityElementFrameInfo]) -> Bool {
+        let playableRowIDs = ["Easy", "Medium", "Hard"].map { "chartDifficulty\($0)" }
+        return frames.contains { $0.label == "Close Thunder Beat" }
+            && playableRowIDs.allSatisfy { id in frames.contains { $0.identifier == id } }
+            && frames.contains { $0.label == SongSheetFixtures.unplayableExplanation }
     }
 
     private func waitUntilAsync(_ condition: @escaping () -> Bool, timeout: TimeInterval = 3) async -> Bool {

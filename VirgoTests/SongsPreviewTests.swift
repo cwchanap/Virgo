@@ -79,13 +79,10 @@ struct SongsPreviewTests {
         }
     }
 
-    @Test(
-        "the sheet counts as a badge for its own song only, whatever the clip's load state",
-        arguments: [false, true]
-    )
-    func sheetRuleCountsForItsOwnSongOnly(loaded: Bool) throws {
-        // Parameterized over the clip's load state on purpose: the rule is
-        // load-state independent — the end-to-end suite proves the transitions.
+    @Test("the sheet counts as a badge for its own song only, whatever the clip's load state")
+    func sheetRuleCountsForItsOwnSongOnly() throws {
+        // Load-state independent on purpose: the rule reads no loader state —
+        // the end-to-end cases below prove the transitions for both states.
         let context = TestContainer.isolatedContainer().context
         let previewed = Chart(difficulty: .easy)
         let other = Chart(difficulty: .medium)
@@ -129,7 +126,7 @@ struct SongsPreviewTests {
             }
 
             // Grid: the card's badge stays, so the sheet's Close keeps the clip.
-            try screen.closeSheetFromItsButton()
+            try await screen.closeSheetFromItsButton()
             if loaded {
                 #expect(screen.service.isPlaying)
             } else {
@@ -142,6 +139,69 @@ struct SongsPreviewTests {
             screen.trigger(.listLayout)
             #expect(!screen.service.isPlaying)
             #expect(screen.service.currentlyPlaying == nil)
+        }
+    }
+
+    /// The sheet survives the layout switch, and in the rows list it is the
+    /// previewed song's only badge: closing it stops the clip.
+    @Test(
+        "in the rows list the open sheet is the badge: closing it stops the clip",
+        arguments: [false, true]
+    )
+    func closingTheRowsSheetStopsTheClip(loaded: Bool) async throws {
+        try await TestSetup.withTestSetup {
+            let screen = try PreviewScreen()
+            defer { screen.close() }
+            try screen.openSheetFromCard()
+            screen.trigger(.listLayout)
+            try await screen.tapPreviewInSheet()
+            if loaded {
+                await screen.loadClip()
+                #expect(screen.service.isPlaying)
+            }
+
+            try await screen.closeSheetFromItsButton()
+            if loaded {
+                #expect(!screen.service.isPlaying)
+                #expect(screen.service.currentlyPlaying == nil)
+                #expect(screen.starts == 1)
+            } else {
+                // A stopped pending clip must never start at all.
+                await screen.loadClip()
+                #expect(screen.starts == 0)
+            }
+        }
+    }
+
+    /// Song B's open sheet is not song A's badge: the grid → rows switch
+    /// takes A's badge away, so A's clip stops.
+    @Test(
+        "another song's open sheet is not the badge: switching to rows stops the clip",
+        arguments: [false, true]
+    )
+    func anotherSongsSheetStopsTheClipInTheRowsList(loaded: Bool) async throws {
+        try await TestSetup.withTestSetup {
+            let screen = try PreviewScreen()
+            defer { screen.close() }
+            try await screen.tapPreview()
+            if loaded {
+                await screen.loadClip()
+                #expect(screen.service.isPlaying)
+            }
+
+            try screen.openSheetFromCard(title: "Other Song")
+            screen.trigger(.listLayout)
+
+            #expect(!screen.service.isPlaying)
+            #expect(screen.service.currentlyPlaying == nil)
+            if loaded {
+                #expect(screen.starts == 1)
+            } else {
+                await screen.loadClip()
+                #expect(screen.starts == 0)
+            }
+
+            try await screen.closeSheetFromItsButton(title: "Other Song")
         }
     }
 
@@ -176,12 +236,12 @@ private final class PreviewScreenModel: ObservableObject {
 
 private struct PreviewScreenHost: View {
     @ObservedObject var model: PreviewScreenModel
-    let song: Song
+    let songs: [Song]
     let service: AudioPlaybackService
 
     var body: some View {
         SongsTabView(
-            allSongs: [song],
+            allSongs: songs,
             serverSongs: [],
             serverSongService: model.serverSongService,
             searchText: $model.searchText,
@@ -205,8 +265,12 @@ private final class PreviewScreen {
     init() throws {
         clipPath = try AudioPlaybackServiceTests().makeTemporaryWAVPath(durationSeconds: 1.0)
         let song = SwiftUICoverageFixtures.makeSong(title: "Clip Song", previewFilePath: clipPath)
+        // A second downloaded song: another song's open sheet must not act
+        // as this song's badge.
+        let other = SwiftUICoverageFixtures.makeSong(title: "Other Song")
         TestContainer.keepActiveStoreAlive()
         TestContainer.shared.context.insert(song)
+        TestContainer.shared.context.insert(other)
         service = AudioPlaybackService(
             loadPlayer: { [loader] in try await loader.load($0) },
             startPlayback: { [weak self] _ in
@@ -215,7 +279,7 @@ private final class PreviewScreen {
             }
         )
         session = HostedAccessibilitySession(
-            of: PreviewScreenHost(model: model, song: song, service: service),
+            of: PreviewScreenHost(model: model, songs: [song, other], service: service),
             viewport: CGSize(width: 1000, height: 700)
         )
     }
@@ -226,10 +290,10 @@ private final class PreviewScreen {
         await loader.waitForRequest(path: clipPath)
     }
 
-    /// Opens the song sheet from the grid card's Play control.
-    func openSheetFromCard() throws {
-        let press = session.press(targetLabel: "Play Clip Song")
-        try #require(press.found && press.accepted, "no card open control: \(session.labels().labels)")
+    /// Opens a song's sheet from its grid card's open control.
+    func openSheetFromCard(title: String = "Clip Song") throws {
+        let press = session.press(targetLabel: "Play \(title)")
+        try #require(press.found && press.accepted, "no card open control for \(title)")
     }
 
     /// Starts the clip from the sheet's preview ring — the card badge's action.
@@ -239,9 +303,12 @@ private final class PreviewScreen {
         await loader.waitForRequest(path: clipPath)
     }
 
-    func closeSheetFromItsButton() throws {
-        let press = session.pressInPresentedSheet(targetLabel: "Close Clip Song")
+    /// Closes the sheet from its Close button and waits (bounded) for the
+    /// dismissal, so callers can judge what closing did to the clip.
+    func closeSheetFromItsButton(title: String = "Clip Song") async throws {
+        let press = session.pressInPresentedSheet(targetLabel: "Close \(title)")
         try #require(press.found && press.accepted, "no Close button in the sheet")
+        try #require(await session.waitUntilSheetsDismissed(), "the sheet did not dismiss")
     }
 
     func loadClip() async {
