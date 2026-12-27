@@ -73,7 +73,7 @@ struct SessionResultsView: View {
 
     /// Fills the area when there is room and scrolls when there is not.
     private func scrollContent(_ arrangement: Arrangement, areaHeight: CGFloat) -> some View {
-        let fillHeight = areaHeight - 2 * arrangement.spacing
+        let fillHeight = max(0, areaHeight - 2 * arrangement.spacing)
         return VStack(spacing: arrangement.spacing) {
             header(arrangement)
             if !content.isSaved {
