@@ -12,7 +12,6 @@ import SwiftData
 struct ChartPracticeState: Hashable {
     let isResolved: Bool
     let isPracticeEnabled: Bool
-    let badgeTitle: String?
     /// Short chip wording for the song-sheet row; `nil` while loading or when
     /// the chart is playable. The long `reason` stays the gameplay error
     /// screen and VoiceOver wording.
@@ -23,7 +22,6 @@ struct ChartPracticeState: Hashable {
     static let loading = ChartPracticeState(
         isResolved: false,
         isPracticeEnabled: false,
-        badgeTitle: nil,
         chipText: nil,
         reason: nil,
         accessibilityExplanation: String(localized: "Checking chart timing")
@@ -77,7 +75,6 @@ struct ChartPracticeState: Hashable {
     private static let availableState = ChartPracticeState(
         isResolved: true,
         isPracticeEnabled: true,
-        badgeTitle: nil,
         chipText: nil,
         reason: nil,
         accessibilityExplanation: String(localized: "Practice available")
@@ -86,14 +83,12 @@ struct ChartPracticeState: Hashable {
     private init(
         isResolved: Bool,
         isPracticeEnabled: Bool,
-        badgeTitle: String?,
         chipText: String?,
         reason: String?,
         accessibilityExplanation: String
     ) {
         self.isResolved = isResolved
         self.isPracticeEnabled = isPracticeEnabled
-        self.badgeTitle = badgeTitle
         self.chipText = chipText
         self.reason = reason
         self.accessibilityExplanation = accessibilityExplanation
@@ -115,7 +110,6 @@ struct ChartPracticeState: Hashable {
         return ChartPracticeState(
             isResolved: true,
             isPracticeEnabled: false,
-            badgeTitle: String(localized: "Timing issue"),
             chipText: chipText(for: diagnostic),
             reason: reason,
             accessibilityExplanation: String(localized: "Practice unavailable. \(reason)")

@@ -10,6 +10,10 @@ import os.log
 
 #if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+// macOS: `NSDataAsset` lives in AppKit (was previously fed by another file's
+// re-exported SwiftUI import).
+import AppKit
 #endif
 
 // MARK: - Audio Driver Protocol
