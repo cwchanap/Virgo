@@ -180,6 +180,51 @@ struct ToyboxDisplayComponentsTests {
     }
 
     @MainActor
+    @Test("a custom fill replaces grape, and a small value still shows the smallest fill")
+    func customFillAndMinimumFill() throws {
+        let size = CGSize(width: 200, height: 22)
+        func bar(_ value: Double, minimumFill: CGFloat) throws -> RasterBitmap {
+            try rasterizeHostedView(
+                ToyboxProgressBar(
+                    value: value,
+                    label: "Miss",
+                    fill: ToyboxCandy.tomato.color,
+                    minimumFill: minimumFill
+                ).toyboxSurface(),
+                size: size,
+                colorScheme: .light
+            )
+        }
+        func isFill(_ bitmap: RasterBitmap, x: Int) -> Bool {
+            matchesHex(bitmap.pixel(at: 11 * bitmap.width + x), hex: ToyboxCandy.tomato.hex)
+        }
+        let small = try bar(0.001, minimumFill: 12)
+        #expect(isFill(small, x: 10), "0.1% must still fill the 12pt minimum")
+        #expect(isCardTrack(small.pixel(at: 11 * small.width + 20)), "the minimum must stay 12pt")
+        #expect(!isFill(try bar(0, minimumFill: 12), x: 10), "zero must show no fill")
+        #expect(!isFill(try bar(0.001, minimumFill: 0), x: 10), "the default keeps the exact width")
+        #expect(isFill(try bar(0.5, minimumFill: 12), x: 98), "a wider fill keeps its exact width")
+    }
+
+    @MainActor
+    @Test("the large stat tile fills its space, the regular one keeps its height")
+    func largeStatTileFillsItsSpace() throws {
+        let size = CGSize(width: 300, height: 180)
+        func bottomPixelIsTile(_ tileSize: ToyboxStatTileSize) throws -> Bool {
+            let bitmap = try rasterizeHostedView(
+                ToyboxStatTile(label: "Max combo", value: "212×", surface: .neutral, size: tileSize)
+                    .frame(width: size.width, height: size.height)
+                    .toyboxSurface(),
+                size: size,
+                colorScheme: .light
+            )
+            return matchesHex(bitmap.pixel(at: 170 * bitmap.width + 150), hex: ToyboxThemeHex.light.neutralChip)
+        }
+        #expect(try bottomPixelIsTile(.large))
+        #expect(try !bottomPixelIsTile(.regular))
+    }
+
+    @MainActor
     @Test("active combo and combo break stickers render distinct bitmaps")
     func comboStickerStatesRenderDistinctBitmaps() throws {
         let size = CGSize(width: 340, height: 130)
@@ -410,6 +455,8 @@ struct ToyboxDisplayComponentsTests {
             "Accuracy, 94%",
             "Timing, 88%",
             "Max combo, 212×",
+            "Best combo, 304×",
+            "Miss",
             "Song progress",
             "Pick a beat"
         ]

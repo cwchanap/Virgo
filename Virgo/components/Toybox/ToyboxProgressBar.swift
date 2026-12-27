@@ -36,19 +36,31 @@ enum ToyboxProgressBarSize: Equatable {
 
 // MARK: - Bar
 
-/// Toybox rounded progress bar: card-filled track, grape fill scaled to the
-/// clamped value, inset ink outline. No network, no timers — pure display.
+/// Toybox rounded progress bar: card-filled track, a fill (grape by default)
+/// scaled to the clamped value, inset ink outline. No network, no timers —
+/// pure display.
 struct ToyboxProgressBar: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private let value: Double
     private let label: String
     private let size: ToyboxProgressBarSize
+    private let fill: Color?
+    private let minimumFill: CGFloat
 
-    init(value: Double, label: String, size: ToyboxProgressBarSize = .regular) {
+    /// `minimumFill` is the narrowest fill, in points, for any value above zero.
+    init(
+        value: Double,
+        label: String,
+        size: ToyboxProgressBarSize = .regular,
+        fill: Color? = nil,
+        minimumFill: CGFloat = 0
+    ) {
         self.value = value
         self.label = label
         self.size = size
+        self.fill = fill
+        self.minimumFill = minimumFill
     }
 
     var body: some View {
@@ -58,12 +70,12 @@ struct ToyboxProgressBar: View {
         let shape = Capsule(style: .circular)
         return GeometryReader { proxy in
             let clamped = ToyboxProgressMath.clamped(value)
-            let fillWidth = proxy.size.width * clamped
+            let fillWidth = clamped > 0 ? max(proxy.size.width * clamped, minimumFill) : 0
             ZStack(alignment: .leading) {
                 shape
                     .fill(theme.card)
                 Rectangle()
-                    .fill(theme.progress)
+                    .fill(fill ?? theme.progress)
                     .frame(width: fillWidth)
                 // Partial fill only: an ink divider marks the fill's trailing
                 // edge so the boundary reads exactly; 0 and 1 need no divider.

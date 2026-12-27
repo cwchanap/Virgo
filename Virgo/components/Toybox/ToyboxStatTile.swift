@@ -9,6 +9,18 @@ enum ToyboxStatTileSurface: Equatable {
     case neutral
 }
 
+/// `regular` hugs its text; `large` (session results) fills the space it gets.
+enum ToyboxStatTileSize: Equatable {
+    case regular
+    case large
+
+    var labelFont: ToyboxFontSpec { self == .regular ? ToyboxType.statLabel : ToyboxType.rubik(11, weight: .extraBold) }
+    var valueFont: ToyboxFontSpec { ToyboxType.rubik(self == .regular ? 22 : 34, weight: .black) }
+    var padding: CGFloat { self == .regular ? 14 : 20 }
+    var minHeight: CGFloat { self == .regular ? ToyboxMetrics.statTileHeight : 84 }
+    var cornerRadius: CGFloat { self == .regular ? ToyboxMetrics.statTileRadius : ToyboxMetrics.smallCardRadius }
+}
+
 /// Toybox flat stat tile: NO outline, NO shadow — a leading-aligned
 /// uppercase label over a large tabular value.
 struct ToyboxStatTile: View {
@@ -17,6 +29,7 @@ struct ToyboxStatTile: View {
     private let label: String
     private let value: String
     private let surface: ToyboxStatTileSurface
+    private let size: ToyboxStatTileSize
     private let minWidth: CGFloat
     private let reservedWidth: CGFloat?
 
@@ -24,12 +37,14 @@ struct ToyboxStatTile: View {
         label: String,
         value: String,
         surface: ToyboxStatTileSurface = .card,
+        size: ToyboxStatTileSize = .regular,
         minWidth: CGFloat = 92,
         reservedWidth: CGFloat? = nil
     ) {
         self.label = label
         self.value = value
         self.surface = surface
+        self.size = size
         self.minWidth = minWidth
         self.reservedWidth = reservedWidth
     }
@@ -39,26 +54,31 @@ struct ToyboxStatTile: View {
         widthConstrained(
             VStack(alignment: .leading, spacing: 4) {
                 Text(label)
-                    .toyboxUppercaseLabel(ToyboxType.statLabel, tracking: ToyboxType.statLabelTracking)
+                    .toyboxUppercaseLabel(size.labelFont, tracking: ToyboxType.statLabelTracking)
                     .foregroundStyle(theme.mutedText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 Text(value)
-                    .font(ToyboxType.rubik(22, weight: .black))
+                    .font(size.valueFont)
                     .monospacedDigit()
                     .foregroundStyle(theme.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, size.padding)
             // Vertical padding + minHeight (not fixed height): the mockup 60pt
             // is the floor at default sizes, but scaled label/value text must
             // grow the tile instead of painting outside its surface.
             .padding(.vertical, 6)
         )
-        .frame(minHeight: ToyboxMetrics.statTileHeight, alignment: .leading)
+        .frame(
+            maxWidth: size == .large ? .infinity : nil,
+            minHeight: size.minHeight,
+            maxHeight: size == .large ? .infinity : nil,
+            alignment: .leading
+        )
         .background(
-            RoundedRectangle(cornerRadius: ToyboxMetrics.statTileRadius)
+            RoundedRectangle(cornerRadius: size.cornerRadius)
                 .fill(fill(theme))
         )
         .accessibilityElement(children: .ignore)
