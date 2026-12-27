@@ -9,7 +9,6 @@ import SwiftUI
 
 struct SessionResultsView: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AccessibilityFocusState private var isTitleFocused: Bool
 
     let content: SessionResultsContent
@@ -105,44 +104,67 @@ struct SessionResultsView: View {
 
     // MARK: - Header
 
+    /// The widest header that fits: first the chips, then the sticker drop to a lower line.
     private func header(_ arrangement: Arrangement) -> some View {
-        // Chips and sticker drop below the ring when the row cannot hold them.
-        let isStacked = arrangement == .compact || dynamicTypeSize.isAccessibilitySize
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 16) {
-                ToyboxDrumRing(
-                    bpmText: content.bpmText,
-                    tint: ToyboxSongTint.candy(for: content.serverSongId),
-                    size: .compact
-                )
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Results")
-                        .font(ToyboxType.rubik(30, weight: .black))
-                        .foregroundStyle(theme.ink)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($isTitleFocused)
-                    if arrangement == .twoColumns, !isStacked {
-                        HStack(spacing: 8) {
-                            songText
-                            chips.fixedSize()
-                        }
-                    } else {
-                        songText
-                        if !isStacked { chips.fixedSize() }
-                    }
-                }
-                if !isStacked {
-                    Spacer(minLength: 8)
-                    sticker
-                }
-            }
-            if isStacked {
-                chips
-                sticker
-            }
+        ViewThatFits(in: .horizontal) {
+            if arrangement == .twoColumns { headerRow(chipsBesideSong: true) }
+            if arrangement != .compact { headerRow(chipsBesideSong: false) }
+            stackedHeader
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func headerRow(chipsBesideSong: Bool) -> some View {
+        HStack(spacing: 16) {
+            bpmRing
+            VStack(alignment: .leading, spacing: 4) {
+                title
+                if chipsBesideSong {
+                    HStack(spacing: 8) {
+                        songText
+                        chips.fixedSize()
+                    }
+                } else {
+                    songText
+                    chips.fixedSize()
+                }
+            }
+            Spacer(minLength: 8)
+            sticker.fixedSize()
+        }
+    }
+
+    private var stackedHeader: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 16) {
+                bpmRing
+                VStack(alignment: .leading, spacing: 4) {
+                    title
+                    songText
+                }
+            }
+            chips
+            sticker
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+        }
+    }
+
+    private var bpmRing: some View {
+        ToyboxDrumRing(
+            bpmText: content.bpmText,
+            tint: ToyboxSongTint.candy(for: content.serverSongId),
+            size: .compact
+        )
+    }
+
+    private var title: some View {
+        Text("Results")
+            .font(ToyboxType.rubik(30, weight: .black))
+            .foregroundStyle(theme.ink)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityFocused($isTitleFocused)
     }
 
     private var songText: some View {
@@ -150,6 +172,8 @@ struct SessionResultsView: View {
             .font(ToyboxType.body)
             .foregroundStyle(theme.mutedText)
             .lineLimit(1)
+            // A long name is cut; it must not decide which header fits.
+            .frame(idealWidth: 250, alignment: .leading)
     }
 
     private var chips: some View {
@@ -164,7 +188,6 @@ struct SessionResultsView: View {
         if content.isNewBest {
             ToyboxSticker.celebration("New high score!")
                 .textCase(.uppercase)
-                .fixedSize()
         }
     }
 
@@ -279,7 +302,10 @@ struct SessionResultsView: View {
                 action: onPlayAgain
             )
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
         .frame(maxWidth: .infinity)
+        .padding(.horizontal, arrangement.margin)
         .padding(.bottom, arrangement == .compact ? 16 : 28)
     }
 }

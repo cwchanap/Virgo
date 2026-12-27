@@ -58,20 +58,20 @@ struct SessionResultsContentTests {
 
     @Test("what stands under the score", arguments: [
         Row(outcome: .newBest(previousBest: 128_450), sticker: true,
-            line: "Previous best 128,450", chip: nil, saved: true),
+            line: "Previous best \(128_450.formatted())", chip: nil, saved: true),
         Row(outcome: .newBest(previousBest: nil), sticker: true, line: nil, chip: nil, saved: true),
         Row(outcome: .standard(best: 128_450, saved: true), sticker: false,
-            line: "Best 128,450", chip: nil, saved: true),
+            line: "Best \(128_450.formatted())", chip: nil, saved: true),
         Row(outcome: .standard(best: nil, saved: true), sticker: false, line: nil, chip: nil, saved: true),
         Row(outcome: .practice(best: 128_450, saved: true), sticker: false,
-            line: nil, chip: "Practice run · best stays 128,450", saved: true),
+            line: nil, chip: "Practice run · best stays \(128_450.formatted())", saved: true),
         Row(outcome: .practice(best: nil, saved: true), sticker: false,
             line: nil, chip: "Practice run · no best yet", saved: true),
         Row(outcome: .standard(best: 128_450, saved: false), sticker: false,
-            line: "Best 128,450", chip: nil, saved: false),
+            line: "Best \(128_450.formatted())", chip: nil, saved: false),
         Row(outcome: .standard(best: nil, saved: false), sticker: false, line: nil, chip: nil, saved: false),
         Row(outcome: .practice(best: 128_450, saved: false), sticker: false,
-            line: nil, chip: "Practice run · best stays 128,450", saved: false)
+            line: nil, chip: "Practice run · best stays \(128_450.formatted())", saved: false)
     ])
     func underTheScore(row: Row) {
         let content = content(outcome: row.outcome)
