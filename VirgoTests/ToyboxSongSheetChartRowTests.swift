@@ -1,0 +1,315 @@
+//
+//  ToyboxSongSheetChartRowTests.swift
+//  VirgoTests
+//
+//  Hosted behaviour of the song sheet's chart row (VIRGO-39): Play passes
+//  exactly that row's chart and is disabled while its timing is being
+//  checked; an unplayable row has no Play, shows the reason chip verbatim and
+//  a dashed outline; the trophy chip appears with attempts; identifiers and
+//  tooltips match the spec; row PNG artifacts in Light and Dark.
+//
+
+import SwiftUI
+import Testing
+@testable import Virgo
+
+#if os(macOS)
+import AppKit
+
+@Suite("Toybox song sheet chart row", .serialized)
+@MainActor
+struct ToyboxSongSheetChartRowTests {
+    private let wideViewport = CGSize(width: 560, height: 96)
+    private let tallViewport = CGSize(width: 560, height: 170)
+
+    /// One PNG artifact case: view, raster size and file-name prefix.
+    private struct ArtifactCase {
+        let name: String
+        let view: AnyView
+        let size: CGSize
+    }
+
+    private func entry(_ content: SongSheetContent, difficulty: Difficulty) throws -> SongSheetChartEntry {
+        try #require(content.charts.first { $0.difficulty == difficulty })
+    }
+
+    private func rowCanvas(
+        _ entry: SongSheetChartEntry,
+        chart: Chart,
+        log: SongSheetFixtures.HitLog,
+        loader: ChartPracticeStateLoader? = nil,
+        viewport: CGSize
+    ) -> some View {
+        SongSheetChartRow(
+            entry: entry,
+            chart: chart,
+            onPlay: { log.played.append(chart) },
+            onScores: { log.scores.append(chart) },
+            loader: loader
+        )
+        .frame(width: viewport.width, height: viewport.height)
+        .toyboxSurface()
+    }
+
+    /// Light raster of one row for the outline-pixel assertions.
+    private func rasterRow(
+        _ entry: SongSheetChartEntry,
+        chart: Chart,
+        log: SongSheetFixtures.HitLog
+    ) async throws -> RasterBitmap {
+        try rasterizeHostedView(
+            rowCanvas(entry, chart: chart, log: log, viewport: tallViewport),
+            size: tallViewport,
+            colorScheme: .light
+        )
+    }
+
+    /// Outline-band samples left of the slab fill's bounding box: `slab` is
+    /// the card-coloured FILL bbox, so the 3pt outline's midpoint sits 2px
+    /// left of it; the offsets walk vertically around the row's middle.
+    private func outlineSamples(_ bitmap: RasterBitmap, slab: CGRect) -> [RasterPixel] {
+        let x = Int(slab.minX) - 2
+        return [-18, -12, -6, 0, 6, 12, 18].map { offset -> RasterPixel in
+            let y = Int(slab.midY + CGFloat(offset))
+            return bitmap.pixel(at: y * bitmap.width + x)
+        }
+    }
+
+    // MARK: - Play
+
+    @Test("a plain inserted chart resolves playable")
+    func fixturePlainChartResolvesPlayable() throws {
+        let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+        let context = TestContainer.isolatedContainer().context
+        context.insert(easy)
+        try context.save()
+        #expect(ChartPracticeState.resolve(chart: easy).isPracticeEnabled)
+    }
+
+    @Test("Play passes exactly that row's chart, with its identifier and tooltip")
+    func playPassesItsOwnChart() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+            let medium = SwiftUICoverageFixtures.makeChart(difficulty: .medium)
+            let content = try SongSheetFixtures.makeContent(charts: [easy, medium])
+            let log = SongSheetFixtures.HitLog()
+            // Preload the row's loader: mounted-hosted resolution is polled
+            // by the gated loading test, and this test pins the tap wiring.
+            let loader = ChartPracticeStateLoader()
+            await loader.load(chart: easy)
+            let canvas = rowCanvas(
+                try entry(content, difficulty: .easy), chart: easy, log: log,
+                loader: loader, viewport: wideViewport
+            )
+            let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: wideViewport)
+            defer { window.orderOut(nil) }
+
+            let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
+                frames.contains { $0.label == "Play Easy" }
+            }
+            let play = try #require(frames.first { $0.label == "Play Easy" }, "no Play Easy element")
+            #expect(play.isEnabled == true)
+            #expect(play.identifier == "chartDifficultyEasy")
+            #expect(play.help == "Play Easy")
+
+            SongSheetHostedSupport.click(play.frame, in: window, viewport: wideViewport)
+            #expect(log.played.map(\.persistentModelID) == [easy.persistentModelID])
+            #expect(log.played.first?.persistentModelID != medium.persistentModelID)
+        }
+    }
+
+    @Test("the informational parts read once each: level tile, note count, name")
+    func informationalPartsExposeSingleLabels() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+            let content = try SongSheetFixtures.makeContent(charts: [easy])
+            let canvas = rowCanvas(
+                try entry(content, difficulty: .easy), chart: easy,
+                log: SongSheetFixtures.HitLog(), viewport: wideViewport
+            )
+            let dump = hostedAccessibilityLabels(of: canvas, viewport: wideViewport)
+            for label in ["Play Easy", "Level 30", "0 notes"] {
+                #expect(
+                    dump.labels.contains(label),
+                    "missing “\(label)”; tree exposed: \(dump.nodeKinds)"
+                )
+            }
+            // The plain name Text carries its string as a value, read once.
+            #expect(dump.values.contains("Easy"), "got values \(dump.values)")
+        }
+    }
+
+    // MARK: - Unplayable
+
+    @Test("an unplayable row has no Play, shows the reason verbatim and keeps the trophy chip")
+    func unplayableRowShowsReasonAndTrophy() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let expert = try SongSheetFixtures.makeFatalChart(difficulty: .expert)
+            expert.bestScore = 204310
+            let content = try SongSheetFixtures.makeContent(charts: [expert])
+            let log = SongSheetFixtures.HitLog()
+            let canvas = rowCanvas(
+                try entry(content, difficulty: .expert), chart: expert, log: log, viewport: tallViewport
+            )
+            let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: tallViewport)
+            defer { window.orderOut(nil) }
+
+            let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
+                frames.contains { $0.label == SongSheetFixtures.unplayableReason }
+            }
+            // No Play control at all on an unplayable row.
+            #expect(!frames.contains { $0.label == "Play Expert" })
+            // The trophy chip is there with its spec label, identifier and tooltip.
+            let trophy = try #require(
+                frames.first { $0.label == "Best score 204,310. Show scores for Expert." },
+                "no trophy chip on an unplayable row with a best score"
+            )
+            #expect(trophy.identifier == "chartScoresExpert")
+            #expect(trophy.help == trophy.label)
+            SongSheetHostedSupport.click(trophy.frame, in: window, viewport: tallViewport)
+            #expect(log.scores.map(\.persistentModelID) == [expert.persistentModelID])
+            #expect(log.played.isEmpty)
+        }
+    }
+
+    @Test("a row whose timing is still being checked renders Play disabled, inert to clicks")
+    func loadingRowDisablesPlay() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let hard = SwiftUICoverageFixtures.makeChart(difficulty: .hard)
+            let content = try SongSheetFixtures.makeContent(charts: [hard])
+            let log = SongSheetFixtures.HitLog()
+            let gate = SongSheetFixtures.Gate()
+            let canvas = rowCanvas(
+                try entry(content, difficulty: .hard),
+                chart: hard,
+                log: log,
+                loader: ChartPracticeStateLoader(wait: { await gate.wait() }),
+                viewport: wideViewport
+            )
+            let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: wideViewport)
+            defer { window.orderOut(nil) }
+
+            let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
+                frames.contains { $0.label == "Play Hard" }
+            }
+            let play = try #require(frames.first { $0.label == "Play Hard" }, "no Play while checking")
+            #expect(play.isEnabled == false, "Play must be disabled while timing is unresolved")
+            #expect(play.identifier == "chartDifficultyHard")
+
+            SongSheetHostedSupport.click(play.frame, in: window, viewport: wideViewport)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            #expect(log.played.isEmpty, "a press on a checking row's Play does nothing")
+        }
+    }
+
+    // MARK: - Dashed outline (pixels)
+
+    @Test("the unplayable row's outline is dashed where the playable one is solid")
+    func dashedOutlineOnlyOnUnplayableRows() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+            let expert = try SongSheetFixtures.makeFatalChart(difficulty: .expert)
+            let content = try SongSheetFixtures.makeContent(charts: [easy, expert])
+            let log = SongSheetFixtures.HitLog()
+            let playable = try await rasterRow(try entry(content, difficulty: .easy), chart: easy, log: log)
+            let unplayable = try await rasterRow(try entry(content, difficulty: .expert), chart: expert, log: log)
+
+            // The row slab is the card-coloured region on the ground: its
+            // bounding box's left edge is the outline under test.
+            let playableSlab = try #require(
+                SongSheetHostedSupport.cardBounds(of: playable, cardColor: SongSheetHostedSupport.lightCard),
+                "no slab in playable render"
+            )
+            let unplayableSlab = try #require(
+                SongSheetHostedSupport.cardBounds(of: unplayable, cardColor: SongSheetHostedSupport.lightCard),
+                "no slab in unplayable render"
+            )
+            // Dashed gaps show the resolved ground.
+            let ground = playable.pixel(at: 0)
+
+            // Solid: every sample on the playable edge is the ink outline.
+            let playableSamples = outlineSamples(playable, slab: playableSlab)
+            #expect(
+                playableSamples.allSatisfy {
+                    SongSheetHostedSupport.channelDelta($0, SongSheetHostedSupport.lightOutline) <= 60
+                },
+                "playable row outline must be solid; got \(playableSamples)"
+            )
+            // Dashed: the unplayable edge interrupts between outline and card.
+            let unplayableSamples = outlineSamples(unplayable, slab: unplayableSlab)
+            #expect(
+                unplayableSamples.contains {
+                    SongSheetHostedSupport.channelDelta($0, SongSheetHostedSupport.lightUnavailableOutline) <= 60
+                },
+                "no unavailable-outline dash found; got \(unplayableSamples)"
+            )
+            #expect(
+                unplayableSamples.contains {
+                    SongSheetHostedSupport.channelDelta($0, ground) <= 30
+                },
+                "dashed outline shows no gap; got \(unplayableSamples)"
+            )
+        }
+    }
+
+    // MARK: - PNG artifacts
+
+    @Test("row artifacts: playable, unplayable with a long reason, loading — Light and Dark")
+    func rowArtifacts() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+            easy.bestScore = 204310
+            let expert = try SongSheetFixtures.makeFatalChart(difficulty: .expert)
+            let hard = SwiftUICoverageFixtures.makeChart(difficulty: .hard)
+            let content = try SongSheetFixtures.makeContent(charts: [easy, expert, hard])
+            let log = SongSheetFixtures.HitLog()
+            let gate = SongSheetFixtures.Gate()
+            let neverResolves = ChartPracticeStateLoader(wait: { await gate.wait() })
+            // A plain raster never runs the row's `.task`, so the playable
+            // artifact preloads its loader — otherwise it would show the
+            // checking appearance (Play greyed) like the loading artifact.
+            let resolvedPlayable = ChartPracticeStateLoader()
+            await resolvedPlayable.load(chart: easy)
+            let easyEntry = try entry(content, difficulty: .easy)
+            let expertEntry = try entry(content, difficulty: .expert)
+            let hardEntry = try entry(content, difficulty: .hard)
+            let playable = AnyView(
+                rowCanvas(easyEntry, chart: easy, log: log, loader: resolvedPlayable, viewport: wideViewport)
+            )
+            let unplayable = AnyView(
+                rowCanvas(expertEntry, chart: expert, log: log, viewport: tallViewport)
+            )
+            let loading = AnyView(
+                rowCanvas(hardEntry, chart: hard, log: log, loader: neverResolves, viewport: wideViewport)
+            )
+            let cases = [
+                ArtifactCase(name: "song-sheet-row-playable", view: playable, size: wideViewport),
+                ArtifactCase(name: "song-sheet-row-unplayable", view: unplayable, size: tallViewport),
+                ArtifactCase(name: "song-sheet-row-loading", view: loading, size: wideViewport)
+            ]
+            let directory = SongSheetHostedSupport.artifactDirectory()
+            for item in cases {
+                for scheme in [ColorScheme.light, .dark] {
+                    let suffix = scheme == .dark ? "dark" : "light"
+                    let bitmap = try rasterizeHostedView(
+                        item.view,
+                        size: item.size,
+                        colorScheme: scheme,
+                        outputURL: directory.appendingPathComponent("\(item.name)-\(suffix).png")
+                    )
+                    let ink = bitmap.count {
+                        SongSheetHostedSupport.channelDelta($0, bitmap.pixel(at: 0)) > 24
+                    }
+                    #expect(ink > 200, "\(item.name) \(suffix) render has no ink")
+                }
+            }
+        }
+    }
+}
+#endif
