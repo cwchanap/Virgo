@@ -136,7 +136,7 @@ struct SessionResultsViewTests {
         defer { session.close() }
         let labels = texts(session.frames())
         for sentence in [
-            "Results", "Thunder Beat • Rock Masters", "Medium 50", "100% speed",
+            "Results", "Thunder Beat · Rock Masters", "Medium 50", "100% speed",
             "Accuracy, 98%", "Previous best 80,000",
             "Perfect, 318 of 412 notes", "Great, 71 of 412 notes", "Good, 15 of 412 notes", "Miss, 8 of 412 notes",
             "Timing, 8 ms late on average. Early 176 hits, late 226 hits",

@@ -157,7 +157,8 @@ struct GameplayView: View {
                         minWidth: 0,
                         maxWidth: geometry.size.width,
                         minHeight: 0,
-                        maxHeight: geometry.size.height
+                        maxHeight: geometry.size.height,
+                        alignment: .topLeading
                     )
                     .clipped()
                     .toyboxKeptMounted(isHidden: viewModel?.sessionResults != nil)

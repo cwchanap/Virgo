@@ -116,6 +116,20 @@ struct GameplaySessionResultsTests {
         }
     }
 
+    @Test("a window too short for gameplay is cut at the bottom, not at the back button")
+    func shortWindow() async throws {
+        try await TestSetup.withTestSetup {
+            let viewModel = try await makeViewModel()
+            let host = try hostFullGameplay(viewModel: viewModel, viewport: CGSize(width: 1024, height: 300))
+            defer {
+                viewModel.cleanup()
+                host.window.orderOut(nil)
+            }
+            let back = try #require(frames(host).first { $0.identifier == "gameplayBackButton" })
+            #expect(host.window.frame.contains(back.frame), "\(back.frame) in \(host.window.frame)")
+        }
+    }
+
     @Test("a Play again without the MIDI kit shows the alert over the first row")
     func blockedReplay() async throws {
         try await TestSetup.withTestSetup {

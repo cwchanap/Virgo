@@ -288,7 +288,7 @@ first appears (`refreshCatalogIfEmpty()`); after that only the user refreshes it
 ### Input System
 - `InputManager`: Real-time MIDI and keyboard input; delegates hit events to `InputTimingMatcher`
 - `InputTimingMatcher`: Pure value-type struct that maps raw hit timestamps to note positions and returns a `NoteMatchResult` (Perfect/Great/Good/Miss + timing error). Accuracy windows: Perfect ±25ms, Great ±50ms, Good ±100ms.
-- `ScoreEngine`: Pure value-type scoring engine; owns combo multiplier tiers, per-hit scoring, and produces immutable `SessionResult` snapshots — no I/O or SwiftUI dependencies
+- `ScoreEngine`: Pure value-type scoring engine; owns combo multiplier tiers and per-hit scoring — no I/O or SwiftUI dependencies. `LiveScoreSnapshot` holds its values for the gameplay header, the saved attempt and `SessionResultsContent`
 - `InputSettingsManager`: Configurable key/MIDI mappings persisted in `UserDefaults`
 
 ### MIDI Subsystem
@@ -303,11 +303,8 @@ first appears (`refreshCatalogIfEmpty()`); after that only the user refreshes it
 Two color "worlds" (`SurfaceWorld.paper` / `.ink`) resolve into a semantic `VirgoTheme`
 (background/raised/primary/secondary/rule/accent). The resolution convention is deliberate:
 
-- Paper-world screens and **all** world-shared components (button styles, etc.) read
+- Engraved screens and **all** world-shared components (button styles, etc.) read
   `@Environment(\.theme)` so they adapt to whichever surface hosts them.
-- Fixed-world Ink screens (session results) reference `Palette.*` directly — their world never
-  flips. They still apply `.surface(.ink)` at the root so hosted shared components resolve
-  correctly.
 
 Fonts are bundled `.ttf` files registered at runtime by `AppFonts.registerAll()` (called from
 `VirgoApp.init`), not via Info.plist — it falls back to scanning `Bundle.allBundles` so fonts also
@@ -316,10 +313,13 @@ resolve in the XCTest host.
 #### Toybox Design System (temporary coexistence with Engraved)
 `Virgo/design/Toybox/` and `Virgo/components/Toybox/` coexist temporarily with the Engraved world
 while screens migrate one by one; HPA-1070 removes the Engraved tokens/fonts/components after
-migration completes. All Engraved and fixed-world Ink guidance above stays in force until then.
+migration completes. The Engraved guidance above stays in force until then.
 
 **Migrated screens:** Songs (`SongsTabView` with its header, song card, narrow row and empty states,
-and the server list it hosts: `ServerSongsView` and `ServerSongRow`) and gameplay. The floating-dock shell (`ToyboxAppShell`)
+and the server list it hosts: `ServerSongsView` and `ServerSongRow`), gameplay, and session results
+(`SessionResultsView`). Results are no sheet: `GameplayView` shows them in the same window, over the gameplay
+column, which stays mounted but hidden (`toyboxKeptMounted`) so Play again starts at once. All their texts come
+from one value, `SessionResultsContent`, set when a run ends. The floating-dock shell (`ToyboxAppShell`)
 paints the ground around the dock for the selected destination: Toybox for Songs, Engraved for the
 rest (`ShellGround`).
 

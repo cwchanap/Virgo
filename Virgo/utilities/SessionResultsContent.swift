@@ -43,7 +43,7 @@ struct SessionResultsContent: Equatable {
 
     // MARK: - Header
 
-    var songText: String { "\(title) • \(artist)" }
+    var songText: String { "\(title) · \(artist)" }
     var levelText: String { "\(difficulty.rawValue) \(level)" }
     var bpmText: String { PracticeSettingsService.roundedBPMText(bpm) }
 

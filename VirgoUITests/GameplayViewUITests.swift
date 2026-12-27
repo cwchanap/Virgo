@@ -52,6 +52,21 @@ final class GameplayViewUITests: XCTestCase {
     }
 
     @MainActor
+    func testPlayAgainStartsANewRunFromResults() throws {
+        try openSongsView(in: app)
+        try openGameplay(in: app)
+        _ = try startGameplayPlayback(in: app)
+        _ = try requireSessionResultsDoneButton(in: app)
+        XCTAssertFalse(app.buttons["Pause"].exists, "Gameplay controls must be hidden under results")
+
+        app.buttons["Play again"].click()
+
+        _ = try requireControl(named: "Pause", in: app, timeout: 5)
+        requirePlayingAndResultsAbsent(in: app)
+        requireSingleGameplayWindow(in: app)
+    }
+
+    @MainActor
     func testGameplayOpensImportedSoukyuuFixture() throws {
         try openGameplay(
             in: app,
