@@ -8,6 +8,7 @@
 //  construction.
 //
 
+import Foundation
 import SwiftData
 import Testing
 @testable import Virgo
