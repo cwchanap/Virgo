@@ -291,7 +291,7 @@ func sendEscapeKey(to window: NSWindow) throws {
 /// Bounded poll: a fresh fetch finds zero songs AND zero charts — the real
 /// delete leaves no orphans behind.
 @MainActor
-func waitUntilStoreEmptyOfSongAndCharts(timeout: TimeInterval = 3) async -> Bool {
+func waitUntilStoreEmptyOfSongAndCharts() async -> Bool {
     await waitUntil {
         (try? storeCounts()).map { $0.songs == 0 && $0.charts == 0 } ?? false
     }
