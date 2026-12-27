@@ -79,7 +79,7 @@ struct SessionResultsViewTests {
             let texts = texts(session.frames())
             #expect(texts.contains("Score not saved") == (board == .notSaved), Comment(rawValue: "\(texts)"))
             #expect(texts.contains { $0.localizedCaseInsensitiveContains("New high score") } == (board == .newBest))
-            #expect(texts.contains("Practice run · best stays 80,000") == (board == .slowed))
+            #expect(texts.contains("Practice run · best stays \(Self.previousBest.formatted())") == (board == .slowed))
             try snapshot(session, name)
         }
     }
@@ -137,7 +137,7 @@ struct SessionResultsViewTests {
         let labels = texts(session.frames())
         for sentence in [
             "Results", "Thunder Beat · Rock Masters", "Medium 50", "100% speed",
-            "Accuracy, 98%", "Previous best 80,000",
+            "Accuracy, 98%", "Previous best \(Self.previousBest.formatted())",
             "Perfect, 318 of 412 notes", "Great, 71 of 412 notes", "Good, 15 of 412 notes", "Miss, 8 of 412 notes",
             "Timing, 8 ms late on average. Early 176 hits, late 226 hits",
             "Max combo, 212×", "Timing, 93%"

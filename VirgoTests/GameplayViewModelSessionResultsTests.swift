@@ -58,7 +58,7 @@ struct GameplayViewModelSessionResultsTests {
 
     // 20 perfect hits score 2,550 and four score 400.
 
-    @Test("a better full-speed run is a new best", arguments: [(1_000, "Previous best 1,000"), (0, nil)])
+    @Test("a better full-speed run is a new best", arguments: [(1_000, "Previous best \(1_000.formatted())"), (0, nil)])
     func newBest(best: Int, line: String?) async throws {
         try await TestSetup.withTestSetup {
             let viewModel = try await makeViewModel(best: best)
@@ -104,7 +104,7 @@ struct GameplayViewModelSessionResultsTests {
             let results = try finish(viewModel, hits: 20)
 
             #expect(!results.isNewBest)
-            #expect(results.practiceText == "Practice run · best stays 1,000")
+            #expect(results.practiceText == "Practice run · best stays \(1_000.formatted())")
             #expect(results.speedText == chip)
             #expect(results.bpmText == "140")
             #expect(viewModel.chart.bestScore == 1_000)
@@ -123,7 +123,7 @@ struct GameplayViewModelSessionResultsTests {
             viewModel.lastAppliedSpeedMultiplier = 1
             let results = try finish(viewModel, hits: 20)
 
-            #expect(results.practiceText == "Practice run · best stays 1,000")
+            #expect(results.practiceText == "Practice run · best stays \(1_000.formatted())")
             #expect(results.speedText == "Speed changed")
         }
     }
@@ -157,8 +157,8 @@ struct GameplayViewModelSessionResultsTests {
 
             #expect(!results.isSaved)
             #expect(!results.isNewBest)
-            #expect(results.bestLine == (speed == 1 ? "Best 1,000" : nil))
-            #expect(results.practiceText == (speed == 1 ? nil : "Practice run · best stays 1,000"))
+            #expect(results.bestLine == (speed == 1 ? "Best \(1_000.formatted())" : nil))
+            #expect(results.practiceText == (speed == 1 ? nil : "Practice run · best stays \(1_000.formatted())"))
 
             viewModel.playAgain()
             #expect(viewModel.isPlaying)

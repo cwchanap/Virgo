@@ -83,6 +83,7 @@ struct SessionResultsHitBreakdown: View {
                         .foregroundStyle(theme.mutedText)
                 }
                 .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 Grid(horizontalSpacing: 14, verticalSpacing: 14) {
                     ForEach(Self.judgments, id: \.self) { row($0, theme: theme) }
                 }
@@ -146,14 +147,16 @@ struct SessionResultsTimingCard: View {
                     averageRow(theme, isExplained: false)
                 }
                 splitBar(theme)
-                HStack(spacing: 4) {
-                    Text("Early")
-                    Text(content.earlyText).foregroundStyle(theme.mutedText)
-                    Spacer(minLength: 8)
-                    Text(content.lateText).foregroundStyle(theme.mutedText)
-                    Text("Late")
+                // Without room for both, "hits" gives way before a digit does.
+                ViewThatFits(in: .horizontal) {
+                    splitRow(theme, early: content.earlyText, late: content.lateText)
+                    splitRow(
+                        theme,
+                        early: content.score.earlyCount.formatted(),
+                        late: content.score.lateCount.formatted()
+                    )
+                    .minimumScaleFactor(0.5)
                 }
-                .font(ToyboxType.rubik(14, weight: .extraBold))
             }
             .lineLimit(1)
             .foregroundStyle(theme.ink)
@@ -178,6 +181,17 @@ struct SessionResultsTimingCard: View {
                     .foregroundStyle(theme.mutedText)
             }
         }
+    }
+
+    private func splitRow(_ theme: ToyboxTheme, early: String, late: String) -> some View {
+        HStack(spacing: 4) {
+            Text("Early")
+            Text(early).foregroundStyle(theme.mutedText)
+            Spacer(minLength: 8)
+            Text(late).foregroundStyle(theme.mutedText)
+            Text("Late")
+        }
+        .font(ToyboxType.rubik(14, weight: .extraBold))
     }
 
     /// Early against late hits; an empty track when no hit was off the beat.
