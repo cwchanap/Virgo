@@ -87,6 +87,8 @@ struct ToyboxDisplayGallerySection: View {
                 ToyboxStatTile(label: "Accuracy", value: "94%")
                 ToyboxStatTile(label: "Timing", value: "88%")
                 ToyboxStatTile(label: "Max combo", value: "212×", surface: .neutral)
+                ToyboxStatTile(label: "Best combo", value: "304×", surface: .neutral, size: .large)
+                    .frame(width: 260, height: 110)
             }
             .padding(12)
             .background(RoundedRectangle(cornerRadius: 16).fill(theme.ground))
@@ -100,6 +102,12 @@ struct ToyboxDisplayGallerySection: View {
             VStack(alignment: .leading, spacing: 16) {
                 progressRow(size: .regular, barWidth: 340)
                 progressRow(size: .compact, barWidth: 260)
+                HStack(spacing: 28) {
+                    ToyboxProgressBar(value: 0.77, label: "Perfect", fill: ToyboxCandy.mint.color)
+                        .frame(width: 340)
+                    ToyboxProgressBar(value: 0.001, label: "Miss", fill: ToyboxCandy.tomato.color, minimumFill: 12)
+                        .frame(width: 340)
+                }
             }
         }
     }
