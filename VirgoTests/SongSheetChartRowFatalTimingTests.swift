@@ -72,51 +72,59 @@ struct SongSheetChartRowFatalTimingTests {
             let expert = try SongSheetFixtures.makeFatalChartWithCode(
                 .nonpositiveMeasureLength, bar: 12, difficulty: .expert
             )
+            let expertFrames = try await mountedRowFrames(
+                try entry(try SongSheetFixtures.makeContent(charts: [expert]), difficulty: .expert),
+                chart: expert,
+                wait: { $0.contains { $0.label.contains("Practice unavailable") } }
+            )
             let explanation = try #require(
-                await chipLabel(
-                    try entry(try SongSheetFixtures.makeContent(charts: [expert]), difficulty: .expert),
-                    chart: expert,
-                    wait: { $0.contains { $0.label.contains("Practice unavailable") } }
-                ),
+                expertFrames.first { $0.label.contains("Practice unavailable") }?.label,
                 "no long explanation element on the unplayable row"
             )
             #expect(explanation.contains("The measure length must be positive."))
 
-            // A playable row and one still being checked expose no such element.
+            // A playable row and one still being checked expose no such
+            // element. The wait condition is each row's Play control
+            // (`chartDifficulty<Difficulty>`), and it is asserted present
+            // first: the absence check below is then about a row that
+            // actually rendered, not one that never did (the wait returns
+            // its last frames even on timeout).
             let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
             let resolved = ChartPracticeStateLoader()
             await resolved.load(chart: easy)
-            #expect(
-                try await chipLabel(
-                    try entry(try SongSheetFixtures.makeContent(charts: [easy]), difficulty: .easy),
-                    chart: easy,
-                    loader: resolved,
-                    wait: { $0.contains { $0.label == "Play Easy" } }
-                ) == nil
+            let easyFrames = try await mountedRowFrames(
+                try entry(try SongSheetFixtures.makeContent(charts: [easy]), difficulty: .easy),
+                chart: easy,
+                loader: resolved,
+                wait: { $0.contains { $0.identifier == "chartDifficultyEasy" } }
             )
+            #expect(easyFrames.contains { $0.identifier == "chartDifficultyEasy" })
+            #expect(!easyFrames.contains { $0.label.contains("Practice unavailable") })
 
             let hard = SwiftUICoverageFixtures.makeChart(difficulty: .hard)
             let gate = SongSheetFixtures.Gate()
             let checking = ChartPracticeStateLoader(wait: { await gate.wait() })
-            #expect(
-                try await chipLabel(
-                    try entry(try SongSheetFixtures.makeContent(charts: [hard]), difficulty: .hard),
-                    chart: hard,
-                    loader: checking,
-                    wait: { $0.contains { $0.label == "Play Hard" } }
-                ) == nil
+            let hardFrames = try await mountedRowFrames(
+                try entry(try SongSheetFixtures.makeContent(charts: [hard]), difficulty: .hard),
+                chart: hard,
+                loader: checking,
+                wait: { $0.contains { $0.identifier == "chartDifficultyHard" } }
             )
+            #expect(hardFrames.contains { $0.identifier == "chartDifficultyHard" })
+            #expect(!hardFrames.contains { $0.label.contains("Practice unavailable") })
         }
     }
 
-    /// Mounts one row, waits for `wait`, then returns the reason chip's
-    /// VoiceOver label (nil when no such element exists).
-    private func chipLabel(
+    /// Mounts one row, waits for `wait`, and returns the frames it ended on
+    /// — the wait returns its last frames even on timeout, so callers must
+    /// assert the waited-for element is present before drawing conclusions
+    /// from the frames.
+    private func mountedRowFrames(
         _ entry: SongSheetChartEntry,
         chart: Chart,
         loader: ChartPracticeStateLoader? = nil,
         wait: @escaping ([HostedAccessibilityElementFrameInfo]) -> Bool
-    ) async throws -> String? {
+    ) async throws -> [HostedAccessibilityElementFrameInfo] {
         let canvas = SongSheetChartRow(
             entry: entry,
             chart: chart,
@@ -128,8 +136,7 @@ struct SongSheetChartRowFatalTimingTests {
         .toyboxSurface()
         let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: viewport)
         defer { window.orderOut(nil) }
-        let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView, condition: wait)
-        return frames.first { $0.label.contains("Practice unavailable") }?.label
+        return SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView, condition: wait)
     }
 
     private func entry(_ content: SongSheetContent, difficulty: Difficulty) throws -> SongSheetChartEntry {
