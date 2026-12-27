@@ -88,7 +88,13 @@ struct SongSheetContentTests {
         try context.save()
         context.delete(removed)
         // `removed` stays a PENDING (unsaved) deletion while the content is
-        // built — it must not count as an attempt.
+        // built — it must not count as an attempt. The relationship still
+        // holds the deleted record at build time, so the "not counted"
+        // assertion below cannot be the save having landed early.
+        #expect(
+            onlyDeletedAttempt.scoreRecords.contains { $0 === removed && $0.isDeleted },
+            "the deleted attempt must still be a pending deletion in scoreRecords"
+        )
         let pendingContent = SongSheetContent(song: song)
         let pendingByID = Dictionary(
             pendingContent.charts.map { ($0.id, $0.scoreState) },

@@ -108,10 +108,13 @@ struct ToyboxSongSheetStateChangeTests {
             let fixture = try SongSheetFixtures.makeStandardFixture()
             let gate = SongSheetFixtures.Gate()
             let resolution = ControlledResolution()
-            // The resolving reason is distinct from the expert row's, so the
-            // assertion cannot be satisfied by a stale accessibility node.
-            let distinctReason = "Can't play: odd time signature in bar 33"
-            let resolving = try SongSheetFixtures.makeFatalChartWithCode(.unsupportedTimeSignature, bar: 32)
+            // The resolving reason is the LONGEST one — the malformed time
+            // signature naming bar 34, the same string the preloaded expert
+            // row already shows. The wait therefore keys on the mounted row's
+            // Play disappearing AND the reason count rising to two, which a
+            // stale accessibility node cannot satisfy.
+            let longestReason = "Can't play: unreadable time signature in bar 34"
+            let resolving = try SongSheetFixtures.makeFatalChartWithCode(.malformedTimeSignature, bar: 33)
             let override = try await makeGatedOverride(
                 fixture: fixture, gate: gate, resolution: resolution, unresolved: fixture.hard
             )
@@ -122,12 +125,13 @@ struct ToyboxSongSheetStateChangeTests {
             let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: fullViewport)
             defer { window.orderOut(nil) }
 
-            // While being checked: the row renders normally with Play disabled.
+            // While being checked: the row renders normally with Play
+            // disabled, and only the expert row shows the reason so far.
             let loading = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
                 frames.contains { $0.label == "Play Hard" }
             }
             #expect(loading.first { $0.label == "Play Hard" }?.isEnabled == false)
-            #expect(!loading.contains { $0.label == distinctReason })
+            #expect(loading.filter { $0.label == longestReason }.count == 1)
 
             // Make THE MOUNTED row resolve: install the fatal state, then
             // open the gate — the row's own task picks it up; no second sheet.
@@ -137,15 +141,19 @@ struct ToyboxSongSheetStateChangeTests {
             // Bounded spin (yields, no sleeps) until the mounted row's own
             // task resolves the loader and shows the reason.
             let frames = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) { frames in
-                frames.contains { $0.label == distinctReason }
+                !frames.contains { $0.label == "Play Hard" }
+                    && frames.filter { $0.label == longestReason }.count == 2
             }
             let windowFrame = SongSheetHostedSupport.windowFrame(of: window, viewport: fullViewport)
             let sheetBounds = CGRect(origin: .zero, size: fullViewport).insetBy(dx: -2, dy: -2)
-            let reasonRect = SongSheetHostedSupport.viewportRect(
-                try #require(frames.first { $0.label == distinctReason }, "reason never appeared").frame,
-                windowFrame: windowFrame
-            )
-            #expect(sheetBounds.contains(reasonRect), "reason clipped: \(reasonRect)")
+            // Every reason frame (the expert's and the resolved row's own)
+            // sits whole inside the sheet.
+            for reason in frames.filter({ $0.label == longestReason }) {
+                #expect(
+                    sheetBounds.contains(SongSheetHostedSupport.viewportRect(reason.frame, windowFrame: windowFrame)),
+                    "reason clipped: \(reason.frame)"
+                )
+            }
             #expect(!frames.contains { $0.label == "Play Hard" }, "the resolved row shows no Play")
             let delete = try #require(frames.first { $0.label == "Delete song…" }, "no Delete button")
             #expect(sheetBounds.contains(

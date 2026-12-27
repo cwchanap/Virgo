@@ -9,6 +9,7 @@
 //
 
 import SwiftUI
+import Testing
 @testable import Virgo
 
 #if os(macOS)
@@ -22,9 +23,15 @@ enum SongSheetHostedSupport {
     static let lightOutline = RasterPixel(red: 0x17, green: 0x13, blue: 0x1F, alpha: 255)
     static let lightUnavailableOutline = RasterPixel(red: 0x7F, green: 0x78, blue: 0x90, alpha: 255)
 
-    /// Mounts `view` at `viewport` in an offscreen borderless window.
+    /// Mounts `view` at `viewport` in an offscreen borderless window. The
+    /// root is pinned to at least the viewport (top-aligned): a
+    /// content-hugging canvas (the song sheet's fitted card) otherwise
+    /// shrinks the hosting view — and with it the window — so frames, pixels
+    /// and click points stop matching the requested viewport.
     static func mount(_ view: some View, viewport: CGSize) -> (window: NSWindow, hostingView: NSView) {
-        let hostingView = NSHostingView(rootView: AnyView(view))
+        let hostingView = NSHostingView(rootView: AnyView(
+            view.frame(minWidth: viewport.width, minHeight: viewport.height, alignment: .top)
+        ))
         hostingView.frame = CGRect(origin: .zero, size: viewport)
         let window = NSWindow(
             contentRect: CGRect(origin: .zero, size: viewport),
@@ -63,7 +70,8 @@ enum SongSheetHostedSupport {
     /// tasks: a hosted main-actor task only resumes when the TEST yields
     /// (a RunLoop spin alone never drains those hops — see
     /// `SwiftUITestUtilities.waitForRenderStabilization`), so this polls
-    /// with bounded yields instead of sleeping.
+    /// with bounded `Task.yield()`s against a deadline — never a sleep or
+    /// fixed delay — and records an issue when the deadline passes.
     static func waitForAsync(
         window: NSWindow,
         hostingView: NSView,
@@ -74,8 +82,11 @@ enum SongSheetHostedSupport {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition(frames), Date() < deadline {
             await Task.yield()
-            try? await Task.sleep(nanoseconds: 2_000_000)
+            hostingView.layoutSubtreeIfNeeded()
             frames = hostedAccessibilityFrames(in: window, hostingView: hostingView)
+        }
+        if !condition(frames) {
+            Issue.record("condition not met within \(timeout)s; labels seen: \(frames.map(\.label))")
         }
         return frames
     }
@@ -192,6 +203,18 @@ enum SongSheetFixtures {
         "An Incredibly Long Song Title That Keeps Going And Wraps To Exactly Two Lines"
     static let longContentGenre = "Jazz Fusion Latin Funk Soul Groove Afrobeat Samba"
 
+    /// `noteCount` manual notes on the sixteenth grid at spread offsets —
+    /// the shared builder behind the fixture charts' realistic counts.
+    private static func playedNotes(_ noteCount: Int) -> [Note] {
+        let offsets = [0.0, 0.25, 0.5, 0.75]
+        return (0..<noteCount).map { index in
+            SwiftUICoverageFixtures.makeNote(
+                measureNumber: 1 + index / offsets.count,
+                measureOffset: offsets[index % offsets.count]
+            )
+        }
+    }
+
     /// A plain (resolves playable) chart carrying `noteCount` manual notes at
     /// spread offsets — realistic non-zero counts for the render fixtures.
     static func makePlayedChart(
@@ -199,18 +222,11 @@ enum SongSheetFixtures {
         level: Int,
         noteCount: Int
     ) -> Chart {
-        let offsets = [0.0, 0.25, 0.5, 0.75]
-        let notes = (0..<noteCount).map { index in
-            SwiftUICoverageFixtures.makeNote(
-                measureNumber: 1 + index / offsets.count,
-                measureOffset: offsets[index % offsets.count]
-            )
-        }
-        return SwiftUICoverageFixtures.makeChart(
+        SwiftUICoverageFixtures.makeChart(
             difficulty: difficulty,
             level: level,
             timeSignature: .fourFour,
-            notes: notes
+            notes: playedNotes(noteCount)
         )
     }
 
@@ -249,8 +265,14 @@ enum SongSheetFixtures {
         try makeFatalChartWithCode(.malformedTimeSignature, bar: 33, difficulty: difficulty)
     }
 
+    /// Realistic count for the fatal fixture rows, next to the standard
+    /// fixture's 412/638/911 — render artifacts never show a 0 note count.
+    private static let fatalFixtureNoteCount = 1_148
+
     /// Rhythm-fatal chart with a chosen diagnostic, so a resolving row's
-    /// reason can differ from the standard fixture's.
+    /// reason can differ from the standard fixture's. The notes only feed the
+    /// displayed count; the persisted fatal metadata keeps the timing state
+    /// fatal regardless of them.
     static func makeFatalChartWithCode(
         _ code: RhythmDiagnosticCode,
         bar: Int?,
@@ -269,7 +291,10 @@ enum SongSheetFixtures {
             timingStatus: .fatal,
             diagnostics: [diagnostic]
         )
-        let chart = SwiftUICoverageFixtures.makeChart(difficulty: difficulty)
+        let chart = SwiftUICoverageFixtures.makeChart(
+            difficulty: difficulty,
+            notes: playedNotes(fatalFixtureNoteCount)
+        )
         try chart.setRhythmMetadata(metadata)
         return chart
     }
@@ -316,9 +341,9 @@ enum SongSheetFixtures {
     /// unplayed Hard, unplayable Expert with the longest reason — the four
     /// states the acceptance render must show. Counts are realistic non-zero.
     static func makeStandardFixture() throws -> SongSheetStandardFixture {
-        let easy = makePlayedChart(difficulty: .easy, level: 30, noteCount: 8)
-        let medium = makePlayedChart(difficulty: .medium, level: 50, noteCount: 12)
-        let hard = makePlayedChart(difficulty: .hard, level: 70, noteCount: 16)
+        let easy = makePlayedChart(difficulty: .easy, level: 30, noteCount: 412)
+        let medium = makePlayedChart(difficulty: .medium, level: 50, noteCount: 638)
+        let hard = makePlayedChart(difficulty: .hard, level: 70, noteCount: 911)
         let expert = try makeFatalChart(difficulty: .expert)
         let inserted = try insertSong(charts: [easy, medium, hard, expert])
         easy.bestScore = 204310
