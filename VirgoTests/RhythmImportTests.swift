@@ -242,7 +242,7 @@ struct RhythmImportTests {
             defer { window.orderOut(nil) }
 
             let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
-                frames.contains { $0.label.hasPrefix("Can't play: ") }
+                frames.contains { $0.label.hasPrefix("Practice unavailable") }
             }
             #expect(!frames.contains { $0.label == "Play Hard" })
             for label in ["Level 70", "Hard"] {

@@ -204,11 +204,11 @@ struct SongSheetChartRow: View {
         #endif
     }
 
-    /// The first timing problem, verbatim `ChartPracticeState.chipText`, on
-    /// the alert pink with the warning icon.
+    /// The first timing problem's short wording on the alert pink with the
+    /// warning icon; VoiceOver reads the long `accessibilityExplanation`.
     private var reasonChip: some View {
         ToyboxChip(practiceState.chipText ?? "", style: .alert)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(practiceState.chipText ?? "")
+            .accessibilityLabel(practiceState.accessibilityExplanation)
     }
 }

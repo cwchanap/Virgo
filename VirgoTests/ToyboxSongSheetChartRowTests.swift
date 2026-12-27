@@ -165,15 +165,15 @@ struct ToyboxSongSheetChartRowTests {
             defer { window.orderOut(nil) }
 
             let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
-                frames.contains { $0.label == SongSheetFixtures.unplayableReason }
+                frames.contains { $0.label == SongSheetFixtures.unplayableExplanation }
             }
             // No Play control, no trophy chip, no note count on an unplayable row.
             #expect(!frames.contains { $0.label == "Play Expert" })
             #expect(!frames.contains { $0.label == "Best score 204,310. Show scores for Expert." })
             #expect(!frames.contains { $0.identifier == "chartScoresExpert" })
             #expect(!frames.contains { $0.label == "0 notes" })
-            // The reason chip is there, verbatim.
-            #expect(frames.contains { $0.label == SongSheetFixtures.unplayableReason })
+            // The reason chip is there; VoiceOver reads the long explanation.
+            #expect(frames.contains { $0.label == SongSheetFixtures.unplayableExplanation })
             #expect(log.played.isEmpty && log.scores.isEmpty)
         }
     }

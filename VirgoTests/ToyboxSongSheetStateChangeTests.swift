@@ -113,7 +113,7 @@ struct ToyboxSongSheetStateChangeTests {
             // row already shows. The wait therefore keys on the mounted row's
             // Play disappearing AND the reason count rising to two, which a
             // stale accessibility node cannot satisfy.
-            let longestReason = "Can't play: unreadable time signature in bar 34"
+            let longestReason = SongSheetFixtures.unplayableExplanation
             let resolving = try SongSheetFixtures.makeFatalChartWithCode(.malformedTimeSignature, bar: 33)
             let override = try await makeGatedOverride(
                 fixture: fixture, gate: gate, resolution: resolution, unresolved: fixture.hard

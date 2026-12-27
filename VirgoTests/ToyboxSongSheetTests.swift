@@ -153,7 +153,7 @@ struct ToyboxSongSheetTests {
                 "Play Easy",
                 "Best score 204,310. Show scores for Easy.",
                 "Best score 187,450. Show scores for Medium.",
-                SongSheetFixtures.unplayableReason,
+                SongSheetFixtures.unplayableExplanation,
                 "Close Thunder Beat",
                 "Preview Thunder Beat",
                 "Delete song…"
