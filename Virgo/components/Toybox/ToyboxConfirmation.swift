@@ -53,6 +53,8 @@ struct ToyboxConfirmationCard: View {
     let confirmSystemImage: String?
     let isConfirmDisabled: Bool
     let drawsOutlineAndShadow: Bool
+    let confirmAccessibilityIdentifier: String?
+    let cancelAccessibilityIdentifier: String?
     let onCancel: () -> Void
     let onConfirm: () -> Void
 
@@ -64,6 +66,8 @@ struct ToyboxConfirmationCard: View {
         confirmSystemImage: String? = "trash",
         isConfirmDisabled: Bool = false,
         drawsOutlineAndShadow: Bool = true,
+        confirmAccessibilityIdentifier: String? = nil,
+        cancelAccessibilityIdentifier: String? = nil,
         onCancel: @escaping () -> Void,
         onConfirm: @escaping () -> Void
     ) {
@@ -74,6 +78,8 @@ struct ToyboxConfirmationCard: View {
         self.confirmSystemImage = confirmSystemImage
         self.isConfirmDisabled = isConfirmDisabled
         self.drawsOutlineAndShadow = drawsOutlineAndShadow
+        self.confirmAccessibilityIdentifier = confirmAccessibilityIdentifier
+        self.cancelAccessibilityIdentifier = cancelAccessibilityIdentifier
         self.onCancel = onCancel
         self.onConfirm = onConfirm
     }
@@ -99,8 +105,10 @@ struct ToyboxConfirmationCard: View {
                 // expand cleanly for longer localized strings.
                 ToyboxOutlineButton(cancelLabel, minWidth: 120, action: onCancel)
                     .keyboardShortcut(.cancelAction)
+                    .toyboxAccessibilityIdentifier(cancelAccessibilityIdentifier)
                 ToyboxInkPillButton(confirmLabel, systemImage: confirmSystemImage, minWidth: 140, action: onConfirm)
                     .disabled(isConfirmDisabled)
+                    .toyboxAccessibilityIdentifier(confirmAccessibilityIdentifier)
             }
             .padding(.top, 4)
         }
@@ -129,7 +137,33 @@ struct ToyboxConfirmationModifier: ViewModifier {
     let cancelLabel: String
     let confirmSystemImage: String?
     let isConfirmDisabled: Bool
+    let confirmAccessibilityIdentifier: String?
+    let cancelAccessibilityIdentifier: String?
     let onConfirm: () -> Void
+
+    init(
+        isPresented: Binding<Bool>,
+        title: String,
+        message: String,
+        confirmLabel: String,
+        cancelLabel: String,
+        confirmSystemImage: String?,
+        isConfirmDisabled: Bool,
+        confirmAccessibilityIdentifier: String? = nil,
+        cancelAccessibilityIdentifier: String? = nil,
+        onConfirm: @escaping () -> Void
+    ) {
+        self._isPresented = isPresented
+        self.title = title
+        self.message = message
+        self.confirmLabel = confirmLabel
+        self.cancelLabel = cancelLabel
+        self.confirmSystemImage = confirmSystemImage
+        self.isConfirmDisabled = isConfirmDisabled
+        self.confirmAccessibilityIdentifier = confirmAccessibilityIdentifier
+        self.cancelAccessibilityIdentifier = cancelAccessibilityIdentifier
+        self.onConfirm = onConfirm
+    }
 
     @State private var guardState = ToyboxConfirmationGuard()
 
@@ -146,6 +180,8 @@ struct ToyboxConfirmationModifier: ViewModifier {
             confirmSystemImage: confirmSystemImage,
             isConfirmDisabled: isConfirmDisabled,
             drawsOutlineAndShadow: style == .floating,
+            confirmAccessibilityIdentifier: confirmAccessibilityIdentifier,
+            cancelAccessibilityIdentifier: cancelAccessibilityIdentifier,
             onCancel: { guardState.cancel { isPresented = false } },
             onConfirm: {
                 guardState.attemptConfirm(
@@ -198,6 +234,8 @@ extension View {
         cancelLabel: String = "Cancel",
         confirmSystemImage: String? = "trash",
         isConfirmDisabled: Bool = false,
+        confirmAccessibilityIdentifier: String? = nil,
+        cancelAccessibilityIdentifier: String? = nil,
         onConfirm: @escaping () -> Void
     ) -> some View {
         modifier(
@@ -209,6 +247,8 @@ extension View {
                 cancelLabel: cancelLabel,
                 confirmSystemImage: confirmSystemImage,
                 isConfirmDisabled: isConfirmDisabled,
+                confirmAccessibilityIdentifier: confirmAccessibilityIdentifier,
+                cancelAccessibilityIdentifier: cancelAccessibilityIdentifier,
                 onConfirm: onConfirm
             )
         )

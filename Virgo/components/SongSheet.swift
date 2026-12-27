@@ -57,11 +57,20 @@ struct SongSheet: View {
     private let onPlay: (Chart) -> Void
     private let onPreviewTap: () -> Void
     private let onClose: () -> Void
-    private let onDelete: () -> Void
+    /// The delete work itself: stops the clip and deletes through
+    /// `ServerSongService`, returning success. The sheet owns the confirm,
+    /// the deleting state and the inline failure.
+    private let onDelete: () async -> Bool
     /// Per-row loader override (tests); `nil` gives each row its own loader.
     private let rowLoaderOverride: ((Chart) -> ChartPracticeStateLoader?)?
 
     @StateObject private var scores: SongSheetScoresState
+    /// The delete confirm is presented.
+    @State private var isConfirmPresented = false
+    /// A delete is running: the sheet cannot close and everything else is inert.
+    @State private var isDeleting = false
+    /// The last delete failed — the inline alert bar above the button.
+    @State private var deleteFailed = false
     @Environment(\.colorScheme) private var colorScheme
 
     init(
@@ -72,7 +81,7 @@ struct SongSheet: View {
         onPlay: @escaping (Chart) -> Void,
         onPreviewTap: @escaping () -> Void,
         onClose: @escaping () -> Void,
-        onDelete: @escaping () -> Void,
+        onDelete: @escaping () async -> Bool,
         scores: SongSheetScoresState? = nil,
         rowLoaderOverride: ((Chart) -> ChartPracticeStateLoader?)? = nil
     ) {
@@ -95,9 +104,53 @@ struct SongSheet: View {
             .sheet(item: $scores.chart) { chart in
                 SongSheetScores(chart: chart, onDone: { scores.chart = nil })
             }
+            // Decision 3: the sheet cannot close while it deletes. Close is
+            // inert (the content is disabled below) and the system's own
+            // dismissal — swipe down, macOS Escape — is blocked; the macOS
+            // Escape hook closes through the normal path only when not
+            // deleting.
+            .interactiveDismissDisabled(isDeleting)
+            #if os(macOS)
+            .onExitCommand {
+                guard !isDeleting else { return }
+                onClose()
+            }
+            #endif
+            .toyboxConfirmation(
+                isPresented: $isConfirmPresented,
+                title: "Delete \(prepared.content.title)?",
+                message: Self.confirmMessage,
+                confirmLabel: "Delete",
+                cancelLabel: "Cancel",
+                confirmSystemImage: "trash",
+                confirmAccessibilityIdentifier: "songSheetDeleteConfirmButton",
+                cancelAccessibilityIdentifier: "songSheetDeleteCancelButton",
+                onConfirm: { Task { await performDelete() } }
+            )
             .accessibilityElement(children: .contain)
             .accessibilityLabel(prepared.content.accessibilityTitle)
             .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Decision 4's exact confirm wording.
+    private static let confirmMessage =
+        "This removes the song’s charts and audio from this device and permanently deletes its scores."
+
+    /// Exactly one delete runs: the sheet's own guard rejects a re-entry —
+    /// the service's guard reports its second call as a failure, so it must
+    /// not be relied on. The failure alert clears when a delete starts;
+    /// success closes through the normal close path.
+    private func performDelete() async {
+        guard !isDeleting else { return }
+        isDeleting = true
+        deleteFailed = false
+        let success = await onDelete()
+        isDeleting = false
+        if success {
+            onClose()
+        } else {
+            deleteFailed = true
+        }
     }
 
     /// Floating keeps the card chrome (outline + hard shadow) and caps at the
@@ -137,7 +190,43 @@ struct SongSheet: View {
                 onClose: onClose
             )
             rows
-            ToyboxDestructiveButton("Delete song…", action: onDelete)
+            deleteSection
+        }
+        // While deleting everything else in the sheet is inert: Close, the
+        // preview ring, every row control and the Delete control itself.
+        .disabled(isDeleting)
+    }
+
+    /// The inline failure alert sits ABOVE the delete control; the control
+    /// itself is the destructive button, or a spinner with "Deleting…".
+    @ViewBuilder
+    private var deleteSection: some View {
+        if deleteFailed {
+            ToyboxAlertBar(
+                title: "Couldn’t delete \(prepared.content.title).",
+                message: "The song is still here. Try again."
+            )
+        }
+        deleteControl
+    }
+
+    @ViewBuilder
+    private var deleteControl: some View {
+        if isDeleting {
+            let theme = ToyboxTheme.resolve(colorScheme)
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.regular)
+                Text("Deleting…")
+                    .font(ToyboxType.rubik(14, weight: .extraBold))
+                    .foregroundStyle(theme.ink)
+            }
+            .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.minTouchTarget)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Deleting…")
+        } else {
+            ToyboxDestructiveButton("Delete song…") { isConfirmPresented = true }
+                .accessibilityIdentifier("songSheetDeleteButton")
         }
     }
 
