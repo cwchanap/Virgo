@@ -73,8 +73,9 @@ struct ToyboxSheetModifier<SheetContent: View>: ViewModifier {
 /// Layout chrome inside the sheet: regular width (floating or filled) gives
 /// 26pt padding on all sides and caps the card at 680pt so the whole 10pt
 /// hard shadow stays inside the sheet bounds; filled at compact width gives
-/// 16pt padding and lets the card colour span the sheet. The content scrolls
-/// when it does not fit.
+/// 16pt padding and lets the card colour span the sheet. The content is laid
+/// out as-is — each sheet's content owns its own scrolling (the song sheet
+/// scrolls inside its card, so the card's outline and shadow stay put).
 struct ToyboxSheetChrome<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -85,18 +86,16 @@ struct ToyboxSheetChrome<Content: View>: View {
 
     var body: some View {
         let theme = ToyboxTheme.resolve(colorScheme)
-        ScrollView {
-            content()
-                .frame(maxWidth: isCompactWidth ? nil : ToyboxMetrics.sheetMaxCardWidth)
-                .frame(maxWidth: .infinity)
-                .padding(isCompactWidth ? ToyboxMetrics.sheetCompactPadding : ToyboxMetrics.sheetPadding)
-        }
         // Hosted renders/tests read this paint (`presentationBackground` is
         // inert outside a real sheet); inside the sheet it also paints the
         // card colour over the system background behind safe areas.
-        .background(style == .filled ? theme.card : Color.clear)
-        .presentationBackground(style == .floating ? Color.clear : theme.card)
-        .modifier(ToyboxSheetFittedSizing())
+        content()
+            .frame(maxWidth: isCompactWidth ? nil : ToyboxMetrics.sheetMaxCardWidth)
+            .frame(maxWidth: .infinity)
+            .padding(isCompactWidth ? ToyboxMetrics.sheetCompactPadding : ToyboxMetrics.sheetPadding)
+            .background(style == .filled ? theme.card : Color.clear)
+            .presentationBackground(style == .floating ? Color.clear : theme.card)
+            .modifier(ToyboxSheetFittedSizing())
     }
 }
 

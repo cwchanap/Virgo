@@ -47,11 +47,10 @@ struct SongSheetScores: View {
 
 @MainActor
 struct SongSheet: View {
-    private let content: SongSheetContent
-    /// Chart references matched to `content.charts` by identifier — used only
-    /// to play, to open scores and to start timing checks; drawing reads the
-    /// content values alone.
-    private let charts: [Chart]
+    /// The copied values and the chart references they pair with, built once
+    /// when the song is tapped. Drawing reads `prepared.content` alone; the
+    /// references only play, open scores and start timing checks.
+    private let prepared: SongSheetPrepared
     private let previewState: ToyboxPreviewState
     private let style: ToyboxSheetStyle
     private let isCompactWidth: Bool
@@ -66,8 +65,7 @@ struct SongSheet: View {
     @Environment(\.colorScheme) private var colorScheme
 
     init(
-        content: SongSheetContent,
-        charts: [Chart],
+        prepared: SongSheetPrepared,
         previewState: ToyboxPreviewState,
         style: ToyboxSheetStyle,
         isCompactWidth: Bool,
@@ -78,8 +76,7 @@ struct SongSheet: View {
         scores: SongSheetScoresState? = nil,
         rowLoaderOverride: ((Chart) -> ChartPracticeStateLoader?)? = nil
     ) {
-        self.content = content
-        self.charts = charts
+        self.prepared = prepared
         self.previewState = previewState
         self.style = style
         self.isCompactWidth = isCompactWidth
@@ -99,12 +96,14 @@ struct SongSheet: View {
                 SongSheetScores(chart: chart, onDone: { scores.chart = nil })
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(content.accessibilityTitle)
+            .accessibilityLabel(prepared.content.accessibilityTitle)
             .accessibilityAddTraits(.isHeader)
     }
 
     /// Floating keeps the card chrome (outline + hard shadow) and caps at the
-    /// shared sheet width; filled spans the sheet with no card at all.
+    /// shared sheet width; filled spans the sheet with no card at all. The
+    /// content scrolls INSIDE the card (or directly, when filled), so the
+    /// outline and shadow stay put.
     @ViewBuilder
     private func card() -> some View {
         if style == .floating {
@@ -113,18 +112,22 @@ struct SongSheet: View {
                 shadowOffset: ToyboxMetrics.sheetShadow,
                 padding: ToyboxMetrics.sheetPadding
             ) {
-                sheetContent
+                ScrollView {
+                    sheetContent
+                }
             }
             .frame(maxWidth: ToyboxMetrics.sheetMaxCardWidth)
         } else {
-            sheetContent
+            ScrollView {
+                sheetContent
+            }
         }
     }
 
     private var sheetContent: some View {
         VStack(alignment: .leading, spacing: 16) {
             SongSheetHeader(
-                content: content,
+                content: prepared.content,
                 previewState: previewState,
                 isCompactWidth: isCompactWidth,
                 onPreviewTap: onPreviewTap,
@@ -136,25 +139,19 @@ struct SongSheet: View {
     }
 
     private var rows: some View {
-        // One source of truth for order: the content. The chart reference is
-        // matched by the copied identifier.
+        // Pairs built once by `SongSheetPrepared` — matched by index, so no
+        // model is read here to draw or to find a row's chart.
         VStack(spacing: 12) {
-            ForEach(content.charts, id: \.id) { entry in
-                if let chart = chart(for: entry) {
-                    SongSheetChartRow(
-                        entry: entry,
-                        chart: chart,
-                        onPlay: { onPlay(chart) },
-                        onScores: { scores.chart = chart },
-                        loader: rowLoaderOverride?(chart)
-                    )
-                }
+            ForEach(Array(zip(prepared.content.charts, prepared.charts)), id: \.0.id) { entry, chart in
+                SongSheetChartRow(
+                    entry: entry,
+                    chart: chart,
+                    onPlay: { onPlay(chart) },
+                    onScores: { scores.chart = chart },
+                    loader: rowLoaderOverride?(chart)
+                )
             }
         }
-    }
-
-    private func chart(for entry: SongSheetChartEntry) -> Chart? {
-        charts.first { $0.persistentModelID == entry.id }
     }
 }
 

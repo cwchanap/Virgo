@@ -35,34 +35,35 @@ struct ToyboxSongSheetStateChangeTests {
         }
     }
 
-    /// The gated checking-row harness: the loader itself (resolving only once
-    /// the gate opens) and the mixed override that gives it to the Hard row.
-    private struct GatedRowHarness {
-        let loader: ChartPracticeStateLoader
-        let rowLoaderOverride: (Chart) -> ChartPracticeStateLoader?
+    /// The state the mounted row's loader resolves to when the test opens
+    /// the gate — `.loading` until then, so the row keeps the checking look.
+    @MainActor
+    private final class ControlledResolution {
+        var state = ChartPracticeState.loading
     }
 
-    /// Hard row gated behind `gate` (resolving to `resolving`'s state); every
-    /// other row preloaded so it renders enabled from the first frame.
-    private func makeGatedHarness(
+    /// Hard row gated behind `gate` (resolving to the state the test installs
+    /// in `resolution`); every other row preloaded so it renders enabled from
+    /// the first frame. Returns the mixed `rowLoaderOverride` (which retains
+    /// the gated loader).
+    private func makeGatedOverride(
         fixture: SongSheetStandardFixture,
         gate: SongSheetFixtures.Gate,
-        unresolved: Chart,
-        resolving: Chart
-    ) async throws -> GatedRowHarness {
+        resolution: ControlledResolution,
+        unresolved: Chart
+    ) async throws -> (Chart) -> ChartPracticeStateLoader? {
         let others = await SongSheetFixtures.preloadedLoaders(
             for: [fixture.easy, fixture.medium, fixture.expert]
         )
         let gatedLoader = ChartPracticeStateLoader(
-            resolver: { _ in ChartPracticeState.initial(chart: resolving) },
+            resolver: { _ in resolution.state },
             wait: { await gate.wait() }
         )
-        let mixedOverride: (Chart) -> ChartPracticeStateLoader? = { chart in
+        return { chart in
             chart.persistentModelID == unresolved.persistentModelID
                 ? gatedLoader
                 : others[chart.persistentModelID]
         }
-        return GatedRowHarness(loader: gatedLoader, rowLoaderOverride: mixedOverride)
     }
 
     // MARK: - Delete during redraw
@@ -77,7 +78,7 @@ struct ToyboxSongSheetStateChangeTests {
             let tick = RedrawTick()
             let canvas = RedrawProbe(tick: tick) {
                 SongSheetFixtures.sheetCanvas(
-                    content: fixture.content, charts: fixture.charts,
+                    prepared: fixture.prepared,
                     log: SongSheetFixtures.HitLog(), rowLoaderOverride: override
                 )
             }
@@ -106,16 +107,17 @@ struct ToyboxSongSheetStateChangeTests {
             TestContainer.keepActiveStoreAlive()
             let fixture = try SongSheetFixtures.makeStandardFixture()
             let gate = SongSheetFixtures.Gate()
+            let resolution = ControlledResolution()
             // The resolving reason is distinct from the expert row's, so the
             // assertion cannot be satisfied by a stale accessibility node.
             let distinctReason = "Can't play: odd time signature in bar 33"
             let resolving = try SongSheetFixtures.makeFatalChartWithCode(.unsupportedTimeSignature, bar: 32)
-            let harness = try await makeGatedHarness(
-                fixture: fixture, gate: gate, unresolved: fixture.hard, resolving: resolving
+            let override = try await makeGatedOverride(
+                fixture: fixture, gate: gate, resolution: resolution, unresolved: fixture.hard
             )
             let canvas = SongSheetFixtures.sheetCanvas(
-                content: fixture.content, charts: fixture.charts,
-                log: SongSheetFixtures.HitLog(), rowLoaderOverride: harness.rowLoaderOverride
+                prepared: fixture.prepared,
+                log: SongSheetFixtures.HitLog(), rowLoaderOverride: override
             )
             let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: fullViewport)
             defer { window.orderOut(nil) }
@@ -127,50 +129,29 @@ struct ToyboxSongSheetStateChangeTests {
             #expect(loading.first { $0.label == "Play Hard" }?.isEnabled == false)
             #expect(!loading.contains { $0.label == distinctReason })
 
-            // Drive the row's exact `.task` body: hosted mounts never
-            // schedule `.task`, and their accessibility tree freezes after
-            // in-place updates — so the loader transition is asserted on the
-            // loader, and the post-resolution layout on a fresh mount.
+            // Make THE MOUNTED row resolve: install the fatal state, then
+            // open the gate — the row's own task picks it up; no second sheet.
+            resolution.state = ChartPracticeState.initial(chart: resolving)
             gate.open()
-            await harness.loader.load(chart: fixture.hard)
-            let state = harness.loader.state
-            #expect(state.isResolved && !state.isPracticeEnabled)
-            #expect(state.chipText == distinctReason)
 
-            try assertResolvedReasonIsWhole(
-                distinctReason: distinctReason, fixture: fixture, override: harness.rowLoaderOverride
+            // Bounded spin (yields, no sleeps) until the mounted row's own
+            // task resolves the loader and shows the reason.
+            let frames = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) { frames in
+                frames.contains { $0.label == distinctReason }
+            }
+            let windowFrame = SongSheetHostedSupport.windowFrame(of: window, viewport: fullViewport)
+            let sheetBounds = CGRect(origin: .zero, size: fullViewport).insetBy(dx: -2, dy: -2)
+            let reasonRect = SongSheetHostedSupport.viewportRect(
+                try #require(frames.first { $0.label == distinctReason }, "reason never appeared").frame,
+                windowFrame: windowFrame
             )
+            #expect(sheetBounds.contains(reasonRect), "reason clipped: \(reasonRect)")
+            #expect(!frames.contains { $0.label == "Play Hard" }, "the resolved row shows no Play")
+            let delete = try #require(frames.first { $0.label == "Delete song…" }, "no Delete button")
+            #expect(sheetBounds.contains(
+                SongSheetHostedSupport.viewportRect(delete.frame, windowFrame: windowFrame)
+            ))
         }
-    }
-
-    /// Fresh mount with the row already resolved: the whole reason fits the
-    /// sheet, the row shows no Play, and Delete stays reachable.
-    private func assertResolvedReasonIsWhole(
-        distinctReason: String,
-        fixture: SongSheetStandardFixture,
-        override: @escaping (Chart) -> ChartPracticeStateLoader?
-    ) throws {
-        let canvas = SongSheetFixtures.sheetCanvas(
-            content: fixture.content, charts: fixture.charts,
-            log: SongSheetFixtures.HitLog(), rowLoaderOverride: override
-        )
-        let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: fullViewport)
-        defer { window.orderOut(nil) }
-        let resolved = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
-            frames.contains { $0.label == distinctReason }
-        }
-        let windowFrame = SongSheetHostedSupport.windowFrame(of: window, viewport: fullViewport)
-        let sheetBounds = CGRect(origin: .zero, size: fullViewport).insetBy(dx: -2, dy: -2)
-        let reasonRect = SongSheetHostedSupport.viewportRect(
-            try #require(resolved.first { $0.label == distinctReason }).frame,
-            windowFrame: windowFrame
-        )
-        #expect(sheetBounds.contains(reasonRect), "reason clipped: \(reasonRect)")
-        #expect(!resolved.contains { $0.label == "Play Hard" }, "the resolved row shows no Play")
-        let delete = try #require(resolved.first { $0.label == "Delete song…" }, "no Delete button")
-        #expect(sheetBounds.contains(
-            SongSheetHostedSupport.viewportRect(delete.frame, windowFrame: windowFrame)
-        ))
     }
 }
 #endif

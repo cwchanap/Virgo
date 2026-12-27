@@ -159,3 +159,28 @@ struct SongSheetContent: Equatable {
         return .noAttempts
     }
 }
+
+// MARK: - Content + chart references
+
+/// The song sheet's content together with its charts, built once when the
+/// song is tapped, outside rendering. `charts` matches `content.charts` by
+/// index — the content's single difficulty-then-level sort fixed both orders
+/// at build time, so rendering pairs rows by index and never reads a `Song`
+/// or `Chart` again to draw. The `Chart` references exist only to start each
+/// row's timing check and to open its scores.
+@MainActor
+struct SongSheetPrepared {
+    let content: SongSheetContent
+    let charts: [Chart]
+
+    init(song: Song) {
+        self.content = SongSheetContent(song: song)
+        let chartsByID = Dictionary(
+            SongRelationshipLoader.relationshipData(for: song).charts.map {
+                ($0.persistentModelID, $0)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        self.charts = content.charts.compactMap { chartsByID[$0.id] }
+    }
+}

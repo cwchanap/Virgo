@@ -51,6 +51,15 @@ struct SongSheetChartRow: View {
         practiceState.isResolved && !practiceState.isPracticeEnabled
     }
 
+    /// Spec table: an unplayable row shows no note count and no trophy chip
+    /// (even with a best score); a row still being checked keeps the normal
+    /// look — note count and the chip when it has attempts.
+    private var showsNoteCount: Bool { !isUnavailable }
+
+    private var showsScoresChip: Bool {
+        !isUnavailable && entry.scoreState.showsScoresChip
+    }
+
     var body: some View {
         let theme = ToyboxTheme.resolve(colorScheme)
         // Too narrow: the note count moves under the name, the reason moves
@@ -84,8 +93,10 @@ struct SongSheetChartRow: View {
         return HStack(spacing: 12) {
             levelTile(theme: theme)
             nameText(theme: theme)
-            noteCount(theme: theme)
-            if entry.scoreState.showsScoresChip {
+            if showsNoteCount {
+                noteCount(theme: theme)
+            }
+            if showsScoresChip {
                 scoresChip
             }
             Spacer(minLength: 0)
@@ -99,14 +110,16 @@ struct SongSheetChartRow: View {
                 levelTile(theme: theme)
                 VStack(alignment: .leading, spacing: 2) {
                     nameText(theme: theme)
-                    noteCount(theme: theme)
+                    if showsNoteCount {
+                        noteCount(theme: theme)
+                    }
                 }
                 Spacer(minLength: 0)
                 if !isUnavailable {
                     playButton
                 }
             }
-            if entry.scoreState.showsScoresChip {
+            if showsScoresChip {
                 scoresChip
             }
             if isUnavailable {

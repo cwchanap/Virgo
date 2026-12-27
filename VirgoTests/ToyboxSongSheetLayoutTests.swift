@@ -56,7 +56,7 @@ struct ToyboxSongSheetLayoutTests {
             let fixture = try SongSheetFixtures.makeStandardFixture()
             let loaders = await SongSheetFixtures.preloadedLoaders(for: fixture.charts)
             let canvas = SongSheetFixtures.sheetCanvas(
-                content: fixture.content, charts: fixture.charts, log: SongSheetFixtures.HitLog(),
+                prepared: fixture.prepared, log: SongSheetFixtures.HitLog(),
                 rowLoaderOverride: SongSheetFixtures.overrideLoaders(loaders)
             )
             let bitmaps = try SongSheetHostedSupport.renderBothColorSchemes(
@@ -92,7 +92,7 @@ struct ToyboxSongSheetLayoutTests {
             let fixture = try SongSheetFixtures.makeStandardFixture()
             let loaders = await SongSheetFixtures.preloadedLoaders(for: fixture.charts)
             let canvas = SongSheetFixtures.sheetCanvas(
-                content: fixture.content, charts: fixture.charts, log: SongSheetFixtures.HitLog(),
+                prepared: fixture.prepared, log: SongSheetFixtures.HitLog(),
                 style: .filled, isCompactWidth: true,
                 rowLoaderOverride: SongSheetFixtures.overrideLoaders(loaders)
             )
@@ -135,10 +135,10 @@ struct ToyboxSongSheetLayoutTests {
     func longContentStaysReachable() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
-            let (content, charts) = try SongSheetFixtures.makeLongContentFixture()
-            #expect(content.charts.count == 6)
+            let (prepared, charts) = try SongSheetFixtures.makeLongContentFixture()
+            #expect(prepared.content.charts.count == 6)
             let canvas = SongSheetFixtures.sheetCanvas(
-                content: content, charts: charts, log: SongSheetFixtures.HitLog()
+                prepared: prepared, log: SongSheetFixtures.HitLog()
             )
             let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: shortViewport)
             defer { window.orderOut(nil) }
@@ -161,6 +161,81 @@ struct ToyboxSongSheetLayoutTests {
             #expect(card.insetBy(dx: -4, dy: -4).contains(closeRect), "Close pushed out: \(closeRect)")
 
             try assertDeleteReachableByScrolling(hostingView: hostingView, window: window, windowFrame: windowFrame)
+            // Scrolling the content must not move the card itself: with the
+            // scroll view INSIDE the card, a scrolled raster still shows the
+            // card fill at the same place (outline and shadow stay put).
+            let scrolled = try rasterizeHostedView(
+                canvas, size: shortViewport, scrollY: 4000, colorScheme: .light
+            )
+            let scrolledCard = try #require(
+                SongSheetHostedSupport.cardBounds(of: scrolled, cardColor: SongSheetHostedSupport.lightCard),
+                "no card in the scrolled render"
+            )
+            #expect(
+                abs(scrolledCard.minY - card.minY) <= 2 && abs(scrolledCard.maxY - card.maxY) <= 2,
+                "card moved while scrolling: \(card) → \(scrolledCard)"
+            )
+        }
+    }
+
+    // MARK: - Oversized header chip
+
+    /// The viewport frames of one mounted compact sheet's genre chip (nil
+    /// when absent) and Close button.
+    @MainActor
+    private struct CompactSheetFrames {
+        let genre: CGRect?
+        let close: CGRect
+    }
+
+    /// Mounts a single-chart compact sheet with `genre` and reads the
+    /// viewport frames of the genre chip and the Close button.
+    @MainActor
+    private func mountCompactSheet(
+        genre: String,
+        viewport: CGSize
+    ) throws -> CompactSheetFrames {
+        let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+        let prepared = try SongSheetFixtures.makePrepared(genre: genre, charts: [easy])
+        let canvas = SongSheetFixtures.sheetCanvas(
+            prepared: prepared, log: SongSheetFixtures.HitLog(),
+            style: .filled, isCompactWidth: true
+        )
+        let mount = SongSheetHostedSupport.mount(canvas, viewport: viewport)
+        defer { mount.window.orderOut(nil) }
+        let frames = SongSheetHostedSupport.waitFor(
+            window: mount.window, hostingView: mount.hostingView
+        ) { frames in
+            frames.contains { $0.identifier == "songSheetCloseButton" }
+        }
+        let windowFrame = SongSheetHostedSupport.windowFrame(of: mount.window, viewport: viewport)
+        return CompactSheetFrames(
+            genre: frames.first { $0.value == genre }.map {
+                SongSheetHostedSupport.viewportRect($0.frame, windowFrame: windowFrame)
+            },
+            close: SongSheetHostedSupport.viewportRect(
+                try #require(frames.first { $0.identifier == "songSheetCloseButton" }).frame,
+                windowFrame: windowFrame
+            )
+        )
+    }
+
+    @Test("a genre longer than the header at 390pt stays inside and does not move Close")
+    func compactLongGenreStaysInsideAndKeepsClose() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let long = try mountCompactSheet(genre: SongSheetFixtures.longContentGenre, viewport: compactViewport)
+            let short = try mountCompactSheet(genre: "Rock", viewport: compactViewport)
+
+            let genreRect = try #require(long.genre, "no genre chip")
+            #expect(
+                CGRect(origin: .zero, size: compactViewport).insetBy(dx: -1, dy: -1).contains(genreRect),
+                "oversized genre chip overflows the sheet: \(genreRect)"
+            )
+            #expect(
+                abs(long.close.minX - short.close.minX) <= 1 && abs(long.close.minY - short.close.minY) <= 1,
+                "Close moved by the oversized genre: \(short.close) → \(long.close)"
+            )
         }
     }
 

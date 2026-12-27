@@ -68,6 +68,12 @@ struct SongSheetContentTests {
 
         bestWithAttempts.bestScore = 204310
         bestWithoutAttempts.bestScore = 204311
+        // A real saved attempt under the best score, so the best-with-attempts
+        // case stays distinct from best-with-no-attempts.
+        let bestAttempt = ScoreRecord(
+            score: 9000, maxCombo: 40, accuracy: 97, speedMultiplier: 1,
+            playedAt: Date(), chart: bestWithAttempts
+        )
         let kept = ScoreRecord(
             score: 1500, maxCombo: 12, accuracy: 90, speedMultiplier: 0.75,
             playedAt: Date(), chart: slowedOnly
@@ -76,12 +82,21 @@ struct SongSheetContentTests {
             score: 900, maxCombo: 4, accuracy: 80, speedMultiplier: 0.5,
             playedAt: Date(), chart: onlyDeletedAttempt
         )
+        context.insert(bestAttempt)
         context.insert(kept)
         context.insert(removed)
         try context.save()
         context.delete(removed)
-        try context.save()
+        // `removed` stays a PENDING (unsaved) deletion while the content is
+        // built — it must not count as an attempt.
+        let pendingContent = SongSheetContent(song: song)
+        let pendingByID = Dictionary(
+            pendingContent.charts.map { ($0.id, $0.scoreState) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        #expect(pendingByID[onlyDeletedAttempt.persistentModelID] == .noAttempts)
 
+        try context.save()
         let content = SongSheetContent(song: song)
         let stateByID = Dictionary(
             content.charts.map { ($0.id, $0.scoreState) },
@@ -93,6 +108,7 @@ struct SongSheetContentTests {
         // A best score wins even when no attempt rows are saved at all.
         #expect(stateByID[bestWithoutAttempts.persistentModelID] == .best(204311))
         #expect(stateByID[slowedOnly.persistentModelID] == .slowedOnly)
+        // The saved deletion does not count either.
         #expect(stateByID[onlyDeletedAttempt.persistentModelID] == .noAttempts)
         #expect(stateByID[unplayed.persistentModelID] == .noAttempts)
     }

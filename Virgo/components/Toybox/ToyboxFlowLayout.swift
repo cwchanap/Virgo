@@ -18,13 +18,22 @@ struct ToyboxFlowLayout: Layout {
         var height: CGFloat = 0
     }
 
-    /// One pass computing every child's ideal size and its line-local frame.
+    /// One pass computing each child's fitting size and its line-local frame.
+    /// With a finite proposal every child is measured against that width, so
+    /// an oversized child fits (its text wraps) instead of overflowing; with
+    /// no proposal children keep their ideal size.
     private func arrange(proposalWidth: CGFloat?, subviews: Subviews) -> [Line] {
         let maxWidth = proposalWidth ?? .infinity
+        let childProposal: ProposedViewSize
+        if let proposalWidth, proposalWidth.isFinite {
+            childProposal = ProposedViewSize(width: proposalWidth, height: nil)
+        } else {
+            childProposal = .unspecified
+        }
         var lines = [Line()]
         var x: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = subview.sizeThatFits(childProposal)
             if !lines[lines.count - 1].frames.isEmpty, x + size.width > maxWidth {
                 lines.append(Line())
                 x = 0
