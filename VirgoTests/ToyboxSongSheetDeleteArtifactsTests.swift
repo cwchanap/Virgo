@@ -45,6 +45,35 @@ private struct DeleteStateCanvas: View {
     }
 }
 
+/// The alert bar slab's bounds in bitmap points (scale 1): the rows whose
+/// alert-pink run is at least three-fifths of the bitmap wide and that start
+/// no higher than `below` — the bar spans the card, while the Expert row's
+/// pink reason chip is narrow and sits above the bar — then the bounding box
+/// of those rows' pink pixels (background, icon and padding render on the
+/// slab fill). File-private to keep the suite's type body under its limit.
+@MainActor
+private func alertBarBounds(of bitmap: RasterBitmap, below: Int) -> CGRect? {
+    let alertPink = RasterPixel(red: 255, green: 148, blue: 206, alpha: 255)
+    let wideRun = bitmap.width * 3 / 5
+    var minX = Int.max, maxX = -1, minY = Int.max, maxY = -1
+    for y in max(0, below)..<bitmap.height {
+        var rowMinX = Int.max
+        var rowMaxX = -1
+        for x in 0..<bitmap.width
+        where SongSheetHostedSupport.channelDelta(bitmap.pixel(at: y * bitmap.width + x), alertPink) <= 12 {
+            rowMinX = min(rowMinX, x)
+            rowMaxX = max(rowMaxX, x)
+        }
+        guard rowMaxX - rowMinX + 1 >= wideRun else { continue }
+        minX = min(minX, rowMinX)
+        maxX = max(maxX, rowMaxX)
+        minY = min(minY, y)
+        maxY = max(maxY, y)
+    }
+    guard maxX >= minX else { return nil }
+    return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+}
+
 @Suite("Toybox song sheet delete artifacts", .serialized)
 @MainActor
 struct ToyboxSongSheetDeleteArtifactsTests {
@@ -350,19 +379,24 @@ struct ToyboxSongSheetDeleteArtifactsTests {
             #expect(alertRect.maxY <= deleteRect.minY + 2, "the alert bar must sit above the Delete control")
             assertInsideViewport(frames, windowFrame: session.hostingWindowFrame, size: failedViewport)
 
-            // The alert bar — both of its text lines — lies inside the CARD,
-            // not only the viewport: nothing of the bar is clipped.
+            // The FULL alert bar — background slab, icon and padding — lies
+            // inside the CARD, not only the viewport, and both of its text
+            // lines lie inside the bar: nothing of the bar is clipped.
+            let lightRender = try session.bitmap(colorScheme: .light)
             let card = try #require(
-                SongSheetHostedSupport.cardBounds(
-                    of: try session.bitmap(colorScheme: .light),
-                    cardColor: SongSheetHostedSupport.lightCard
-                ),
+                SongSheetHostedSupport.cardBounds(of: lightRender, cardColor: SongSheetHostedSupport.lightCard),
                 "no card found in the failed render"
             )
             let allowed = card.insetBy(dx: -4, dy: -4)
+            let bar = try #require(
+                alertBarBounds(of: lightRender, below: Int(alertRect.minY) - 40),
+                "no alert bar slab in the failed render"
+            )
             let messageRect = viewportFrame(message, windowFrame: session.hostingWindowFrame)
-            #expect(allowed.contains(alertRect), "the alert title line is clipped by the card")
-            #expect(allowed.contains(messageRect), "the alert message line is clipped by the card")
+            #expect(allowed.contains(bar), "the alert bar is clipped by the card")
+            let barInterior = bar.insetBy(dx: 2, dy: 2)
+            #expect(barInterior.contains(alertRect), "the alert title line is outside the bar")
+            #expect(barInterior.contains(messageRect), "the alert message line is outside the bar")
         }
     }
 }

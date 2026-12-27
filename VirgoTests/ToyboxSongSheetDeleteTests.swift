@@ -27,12 +27,22 @@ private final class InertProbe: @unchecked Sendable {
     var previewStarts = 0
 }
 
-/// Records that the gated loader got past the gate — set inside the loader's
-/// own wait closure and read by the test. The loader's post-wait path is
-/// synchronous, so observing the resumption proves the post-wait check has
-/// run to completion.
+/// Records that a real `load(chart:)` call RETURNED — set only by the
+/// test-side wrapper below, never inside the loader's wait closure, so
+/// observing it proves the call ran to completion (existence check on the
+/// deleted chart included), not merely that the gate released it.
 private final class LoaderProbe: @unchecked Sendable {
-    var resumed = false
+    var finished = false
+}
+
+/// Runs one real `load(chart:)` and marks the probe strictly AFTER it
+/// returned — the completion signal the post-gate poll waits for. On the
+/// deleted chart the call's existence check counts zero rows and skips: the
+/// same documented read the row's resumed post-wait check performs.
+@MainActor
+private func loadAndMark(_ loader: ChartPracticeStateLoader, chart: Chart, probe: LoaderProbe) async {
+    await loader.load(chart: chart)
+    probe.finished = true
 }
 
 private let confirmMessage =
@@ -228,7 +238,12 @@ struct ToyboxSongSheetDeleteTests {
             #expect(session.pressInPresentedSheet(targetLabel: "Delete song…").accepted, "no Delete song… control")
             #expect(session.pressInPresentedSheet(targetLabel: "Delete").accepted, "no confirm Delete")
             #expect(await session.waitUntilSheetsDismissed(), "the sheet did not close after the delete")
-            #expect(await waitUntil { (try? storeCounts())?.songs == 0 }, "the store never emptied")
+            // The real delete leaves NO orphans: a fresh fetch finds zero
+            // songs and zero charts of the deleted song.
+            #expect(
+                await waitUntilStoreEmptyOfSongAndCharts(),
+                "the store never emptied of the song and its charts"
+            )
 
             // The live @Query re-derives the screen with no manual array
             // edit: the existing empty-state logic ends on the first run.
@@ -251,10 +266,10 @@ struct ToyboxSongSheetDeleteTests {
             let gate = SongSheetFixtures.Gate()
             let loaderProbe = LoaderProbe()
             let others = await SongSheetFixtures.preloadedLoaders(for: [fixture.easy, fixture.medium, fixture.expert])
-            let gatedLoader = ChartPracticeStateLoader(wait: {
-                await gate.wait()
-                loaderProbe.resumed = true
-            })
+            // No probe inside the wait closure: a marker there fires before
+            // load resumes its post-wait existence check. Completion is
+            // observed through `loadAndMark` after the gate opens.
+            let gatedLoader = ChartPracticeStateLoader(wait: { await gate.wait() })
             let override: (Chart) -> ChartPracticeStateLoader? = { chart in
                 chart.persistentModelID == fixture.hard.persistentModelID
                     ? gatedLoader
@@ -279,15 +294,25 @@ struct ToyboxSongSheetDeleteTests {
 
             try confirmDelete(await tapDeleteSong(opened))
             #expect(await waitUntil { manager.deleteCalls == 1 }, "the delete did not run")
-            // The delete ran to completion: the store is empty of the song.
-            #expect(await waitUntil { (try? storeCounts())?.songs == 0 }, "the store never emptied")
+            // The delete ran to completion: the store holds no song and no
+            // charts of it — no orphans — before the gate opens.
+            #expect(
+                await waitUntilStoreEmptyOfSongAndCharts(),
+                "the store never emptied of the song and its charts"
+            )
             let during = sheetFrames(of: window)
             #expect(during.contains { $0.label == "Thunder Beat: choose difficulty" })
             #expect(during.contains { $0.label == "Play Hard" }, "the gated row vanished mid-wait")
 
-            // The waiting resolver wakes on a deleted chart: it must skip.
+            // The waiting row wakes on a deleted chart: its post-wait check
+            // must skip. The poll waits for a marker set only after a real
+            // `load(chart:)` returned (the wrapper performs the same deleted-
+            // chart existence read the row's resumed check performs), so the
+            // assertions below run after that path executed without trapping.
             gate.open()
-            #expect(await waitUntil { loaderProbe.resumed }, "the resumed loader never finished")
+            let wrapped = Task { await loadAndMark(gatedLoader, chart: fixture.hard, probe: loaderProbe) }
+            #expect(await waitUntil { loaderProbe.finished }, "the resumed loader never finished")
+            await wrapped.value
             let after = sheetFrames(of: window)
             #expect(after.contains { $0.label == "Thunder Beat: choose difficulty" })
             #expect(after.contains { $0.label == "Play Hard" }, "the gated row crashed after the gate")
