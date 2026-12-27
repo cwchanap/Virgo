@@ -42,6 +42,8 @@ struct SessionResultsView: View {
             case .compact: return 104
             }
         }
+        /// Text grows with the system setting up to this size; beyond it, rows get wider than the window.
+        var largestText: DynamicTypeSize { self == .compact ? .xxxLarge : .accessibility2 }
     }
 
     private static let maxContentSize = CGSize(width: 1360, height: 700)
@@ -61,6 +63,7 @@ struct SessionResultsView: View {
                 }
                 buttons(arrangement, width: window.size.width)
             }
+            .dynamicTypeSize(...arrangement.largestText)
         }
         .toyboxSurface()
         .accessibilityElement(children: .contain)
