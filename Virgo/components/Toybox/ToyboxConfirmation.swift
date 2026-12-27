@@ -210,7 +210,11 @@ struct ToyboxConfirmationModifier: ViewModifier {
         // confirm and never confirms. Left unconsumed it bubbles out of the
         // confirm's window into the presenting sheet's responder chain, and
         // the same keypress would take the presenting sheet down with it.
+        // macOS-only hook (`onExitCommand` is unavailable in iOS); iOS
+        // dismissal goes through the system's own interactive-dismiss path.
+        #if os(macOS)
         .onExitCommand { guardState.cancel { isPresented = false } }
+        #endif
         .onAppear { guardState.reset() }
     }
 
