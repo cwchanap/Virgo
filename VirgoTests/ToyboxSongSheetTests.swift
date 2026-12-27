@@ -48,7 +48,7 @@ struct ToyboxSongSheetTests {
             let log = SongSheetFixtures.HitLog()
             let loaders = await SongSheetFixtures.preloadedLoaders(for: fixture.charts)
             let canvas = SongSheetFixtures.sheetCanvas(
-                content: fixture.content, charts: fixture.charts, log: log,
+                prepared: fixture.prepared, log: log,
                 rowLoaderOverride: SongSheetFixtures.overrideLoaders(loaders)
             )
             let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: fullViewport)
@@ -77,7 +77,7 @@ struct ToyboxSongSheetTests {
             let scores = SongSheetScoresState()
             let loaders = await SongSheetFixtures.preloadedLoaders(for: fixture.charts)
             let canvas = SongSheetFixtures.sheetCanvas(
-                content: fixture.content, charts: fixture.charts, log: SongSheetFixtures.HitLog(),
+                prepared: fixture.prepared, log: SongSheetFixtures.HitLog(),
                 scores: scores, rowLoaderOverride: SongSheetFixtures.overrideLoaders(loaders)
             )
             let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: fullViewport)
@@ -96,8 +96,8 @@ struct ToyboxSongSheetTests {
             RunLoop.current.run(until: Date().addingTimeInterval(0.3))
 
             let mediumTrophy = try #require(
-                frames.first { $0.label == "No full-speed score yet. Show scores for Medium." },
-                "no slowed-only trophy chip"
+                frames.first { $0.label == "Best score 187,450. Show scores for Medium." },
+                "no second-best trophy chip"
             )
             SongSheetHostedSupport.click(mediumTrophy.frame, in: window, viewport: fullViewport)
             #expect(scores.chart?.persistentModelID == fixture.medium.persistentModelID)
@@ -144,7 +144,7 @@ struct ToyboxSongSheetTests {
             let fixture = try SongSheetFixtures.makeStandardFixture()
             let loaders = await SongSheetFixtures.preloadedLoaders(for: fixture.charts)
             let canvas = SongSheetFixtures.sheetCanvas(
-                content: fixture.content, charts: fixture.charts, log: SongSheetFixtures.HitLog(),
+                prepared: fixture.prepared, log: SongSheetFixtures.HitLog(),
                 rowLoaderOverride: SongSheetFixtures.overrideLoaders(loaders)
             )
             let dump = hostedAccessibilityLabels(of: canvas, viewport: fullViewport)
@@ -152,7 +152,7 @@ struct ToyboxSongSheetTests {
                 "Thunder Beat: choose difficulty",
                 "Play Easy",
                 "Best score 204,310. Show scores for Easy.",
-                "No full-speed score yet. Show scores for Medium.",
+                "Best score 187,450. Show scores for Medium.",
                 SongSheetFixtures.unplayableReason,
                 "Close Thunder Beat",
                 "Preview Thunder Beat",
@@ -167,7 +167,7 @@ struct ToyboxSongSheetTests {
 
             let checks = [
                 "Play Easy",
-                "Best score 204,310. Show scores for Easy.",
+                "Best score 187,450. Show scores for Medium.",
                 "Close Thunder Beat",
                 "Preview Thunder Beat"
             ]

@@ -77,13 +77,18 @@ struct ToyboxSongSheetChartRowTests {
 
     // MARK: - Play
 
-    @Test("a plain inserted chart resolves playable")
+    @Test("a plain inserted chart, and one carrying manual notes, resolve playable")
     func fixturePlainChartResolvesPlayable() throws {
         let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
         let context = TestContainer.isolatedContainer().context
         context.insert(easy)
+        let noted = SongSheetFixtures.makePlayedChart(difficulty: .medium, level: 50, noteCount: 12)
+        context.insert(noted)
         try context.save()
         #expect(ChartPracticeState.resolve(chart: easy).isPracticeEnabled)
+        // The played-chart fixture (non-zero note counts) must stay playable.
+        #expect(noted.notesCount == 12)
+        #expect(ChartPracticeState.resolve(chart: noted).isPracticeEnabled)
     }
 
     @Test("Play passes exactly that row's chart, with its identifier and tooltip")
@@ -123,14 +128,14 @@ struct ToyboxSongSheetChartRowTests {
     func informationalPartsExposeSingleLabels() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
-            let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+            let easy = SongSheetFixtures.makePlayedChart(difficulty: .easy, level: 30, noteCount: 8)
             let content = try SongSheetFixtures.makeContent(charts: [easy])
             let canvas = rowCanvas(
                 try entry(content, difficulty: .easy), chart: easy,
                 log: SongSheetFixtures.HitLog(), viewport: wideViewport
             )
             let dump = hostedAccessibilityLabels(of: canvas, viewport: wideViewport)
-            for label in ["Play Easy", "Level 30", "0 notes"] {
+            for label in ["Play Easy", "Level 30", "8 notes"] {
                 #expect(
                     dump.labels.contains(label),
                     "missing “\(label)”; tree exposed: \(dump.nodeKinds)"
@@ -143,10 +148,12 @@ struct ToyboxSongSheetChartRowTests {
 
     // MARK: - Unplayable
 
-    @Test("an unplayable row has no Play, shows the reason verbatim and keeps the trophy chip")
-    func unplayableRowShowsReasonAndTrophy() async throws {
+    @Test("an unplayable row has no Play, no note count and no trophy chip, even with a best score")
+    func unplayableRowShowsReasonOnly() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
+            // Timing-fatal WITH a best score: neither the chip nor the note
+            // count may appear (spec table: both are “no” when not playable).
             let expert = try SongSheetFixtures.makeFatalChart(difficulty: .expert)
             expert.bestScore = 204310
             let content = try SongSheetFixtures.makeContent(charts: [expert])
@@ -160,18 +167,48 @@ struct ToyboxSongSheetChartRowTests {
             let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
                 frames.contains { $0.label == SongSheetFixtures.unplayableReason }
             }
-            // No Play control at all on an unplayable row.
+            // No Play control, no trophy chip, no note count on an unplayable row.
             #expect(!frames.contains { $0.label == "Play Expert" })
-            // The trophy chip is there with its spec label, identifier and tooltip.
-            let trophy = try #require(
-                frames.first { $0.label == "Best score 204,310. Show scores for Expert." },
-                "no trophy chip on an unplayable row with a best score"
+            #expect(!frames.contains { $0.label == "Best score 204,310. Show scores for Expert." })
+            #expect(!frames.contains { $0.identifier == "chartScoresExpert" })
+            #expect(!frames.contains { $0.label == "0 notes" })
+            // The reason chip is there, verbatim.
+            #expect(frames.contains { $0.label == SongSheetFixtures.unplayableReason })
+            #expect(log.played.isEmpty && log.scores.isEmpty)
+        }
+    }
+
+    @Test("a slowed-only row shows the dash chip with its spec label")
+    func slowedOnlyRowShowsDashChip() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let medium = SongSheetFixtures.makePlayedChart(difficulty: .medium, level: 50, noteCount: 12)
+            let inserted = try SongSheetFixtures.insertSong(charts: [medium])
+            let attempt = ScoreRecord(
+                score: 1500, maxCombo: 12, accuracy: 90, speedMultiplier: 0.75,
+                playedAt: Date(), chart: medium
             )
-            #expect(trophy.identifier == "chartScoresExpert")
+            inserted.context.insert(attempt)
+            try inserted.context.save()
+            let content = SongSheetContent(song: inserted.song)
+            let log = SongSheetFixtures.HitLog()
+            let canvas = rowCanvas(
+                try entry(content, difficulty: .medium), chart: medium, log: log, viewport: wideViewport
+            )
+            let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: wideViewport)
+            defer { window.orderOut(nil) }
+
+            let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
+                frames.contains { $0.label == "No full-speed score yet. Show scores for Medium." }
+            }
+            let trophy = try #require(
+                frames.first { $0.label == "No full-speed score yet. Show scores for Medium." },
+                "no slowed-only trophy chip"
+            )
+            #expect(trophy.identifier == "chartScoresMedium")
             #expect(trophy.help == trophy.label)
-            SongSheetHostedSupport.click(trophy.frame, in: window, viewport: tallViewport)
-            #expect(log.scores.map(\.persistentModelID) == [expert.persistentModelID])
-            #expect(log.played.isEmpty)
+            SongSheetHostedSupport.click(trophy.frame, in: window, viewport: wideViewport)
+            #expect(log.scores.map(\.persistentModelID) == [medium.persistentModelID])
         }
     }
 
@@ -263,10 +300,10 @@ struct ToyboxSongSheetChartRowTests {
     func rowArtifacts() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
-            let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+            let easy = SongSheetFixtures.makePlayedChart(difficulty: .easy, level: 30, noteCount: 8)
             easy.bestScore = 204310
             let expert = try SongSheetFixtures.makeFatalChart(difficulty: .expert)
-            let hard = SwiftUICoverageFixtures.makeChart(difficulty: .hard)
+            let hard = SongSheetFixtures.makePlayedChart(difficulty: .hard, level: 70, noteCount: 16)
             let content = try SongSheetFixtures.makeContent(charts: [easy, expert, hard])
             let log = SongSheetFixtures.HitLog()
             let gate = SongSheetFixtures.Gate()

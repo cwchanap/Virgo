@@ -59,6 +59,27 @@ enum SongSheetHostedSupport {
         return frames
     }
 
+    /// Async twin of `waitFor` for updates driven by Swift Concurrency
+    /// tasks: a hosted main-actor task only resumes when the TEST yields
+    /// (a RunLoop spin alone never drains those hops — see
+    /// `SwiftUITestUtilities.waitForRenderStabilization`), so this polls
+    /// with bounded yields instead of sleeping.
+    static func waitForAsync(
+        window: NSWindow,
+        hostingView: NSView,
+        timeout: TimeInterval = 3,
+        condition: ([HostedAccessibilityElementFrameInfo]) -> Bool
+    ) async -> [HostedAccessibilityElementFrameInfo] {
+        var frames = hostedAccessibilityFrames(in: window, hostingView: hostingView)
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(frames), Date() < deadline {
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 2_000_000)
+            frames = hostedAccessibilityFrames(in: window, hostingView: hostingView)
+        }
+        return frames
+    }
+
     /// Waits until the standard fixture sheet is fully resolved: Easy's Play
     /// enabled and Expert's unplayable reason present.
     static func waitForSheetReady(
@@ -171,6 +192,28 @@ enum SongSheetFixtures {
         "An Incredibly Long Song Title That Keeps Going And Wraps To Exactly Two Lines"
     static let longContentGenre = "Jazz Fusion Latin Funk Soul Groove Afrobeat Samba"
 
+    /// A plain (resolves playable) chart carrying `noteCount` manual notes at
+    /// spread offsets — realistic non-zero counts for the render fixtures.
+    static func makePlayedChart(
+        difficulty: Difficulty,
+        level: Int,
+        noteCount: Int
+    ) -> Chart {
+        let offsets = [0.0, 0.25, 0.5, 0.75]
+        let notes = (0..<noteCount).map { index in
+            SwiftUICoverageFixtures.makeNote(
+                measureNumber: 1 + index / offsets.count,
+                measureOffset: offsets[index % offsets.count]
+            )
+        }
+        return SwiftUICoverageFixtures.makeChart(
+            difficulty: difficulty,
+            level: level,
+            timeSignature: .fourFour,
+            notes: notes
+        )
+    }
+
     /// Tap recorder shared by the row and sheet suites.
     final class HitLog {
         var played: [Chart] = []
@@ -258,28 +301,30 @@ enum SongSheetFixtures {
     }
 
     /// Content built from a freshly inserted song with the given charts.
-    static func makeContent(charts: [Chart]) throws -> SongSheetContent {
-        let inserted = try insertSong(charts: charts)
+    static func makeContent(genre: String = "Rock", charts: [Chart]) throws -> SongSheetContent {
+        let inserted = try insertSong(genre: genre, charts: charts)
         return SongSheetContent(song: inserted.song)
     }
 
-    /// Standard fixture: best score on Easy, a slowed-only attempt on Medium,
-    /// unplayed Hard, unplayable Expert with the longest reason.
+    /// Prepared content + chart references from a freshly inserted song.
+    static func makePrepared(genre: String = "Rock", charts: [Chart]) throws -> SongSheetPrepared {
+        let inserted = try insertSong(genre: genre, charts: charts)
+        return SongSheetPrepared(song: inserted.song)
+    }
+
+    /// Standard fixture: best score on Easy, a second best score on Medium,
+    /// unplayed Hard, unplayable Expert with the longest reason — the four
+    /// states the acceptance render must show. Counts are realistic non-zero.
     static func makeStandardFixture() throws -> SongSheetStandardFixture {
-        let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
-        let medium = SwiftUICoverageFixtures.makeChart(difficulty: .medium, level: 50)
-        let hard = SwiftUICoverageFixtures.makeChart(difficulty: .hard, level: 70)
+        let easy = makePlayedChart(difficulty: .easy, level: 30, noteCount: 8)
+        let medium = makePlayedChart(difficulty: .medium, level: 50, noteCount: 12)
+        let hard = makePlayedChart(difficulty: .hard, level: 70, noteCount: 16)
         let expert = try makeFatalChart(difficulty: .expert)
         let inserted = try insertSong(charts: [easy, medium, hard, expert])
         easy.bestScore = 204310
-        let attempt = ScoreRecord(
-            score: 1500, maxCombo: 12, accuracy: 90, speedMultiplier: 0.75,
-            playedAt: Date(), chart: medium
-        )
-        inserted.context.insert(attempt)
-        try inserted.context.save()
+        medium.bestScore = 187450
         return SongSheetStandardFixture(
-            content: SongSheetContent(song: inserted.song),
+            prepared: SongSheetPrepared(song: inserted.song),
             charts: [easy, medium, hard, expert],
             song: inserted.song,
             context: inserted.context,
@@ -292,14 +337,14 @@ enum SongSheetFixtures {
 
     /// Six charts (two extra beyond easy/medium/hard/expert) with a very long
     /// title and a long genre; best scores on Easy and the extras, a
-    /// slowed-only attempt on Medium.
-    static func makeLongContentFixture() throws -> (content: SongSheetContent, charts: [Chart]) {
-        let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
-        let medium = SwiftUICoverageFixtures.makeChart(difficulty: .medium, level: 50)
-        let hard = SwiftUICoverageFixtures.makeChart(difficulty: .hard, level: 70)
+    /// slowed-only attempt on Medium (keeps the dash in this render artifact).
+    static func makeLongContentFixture() throws -> (prepared: SongSheetPrepared, charts: [Chart]) {
+        let easy = makePlayedChart(difficulty: .easy, level: 30, noteCount: 8)
+        let medium = makePlayedChart(difficulty: .medium, level: 50, noteCount: 12)
+        let hard = makePlayedChart(difficulty: .hard, level: 70, noteCount: 16)
         let expert = try makeFatalChart(difficulty: .expert)
-        let extra1 = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 50)
-        let extra2 = SwiftUICoverageFixtures.makeChart(difficulty: .hard, level: 80)
+        let extra1 = makePlayedChart(difficulty: .easy, level: 50, noteCount: 10)
+        let extra2 = makePlayedChart(difficulty: .hard, level: 80, noteCount: 20)
         easy.bestScore = 204310
         extra1.bestScore = 100000
         extra2.bestScore = 90000
@@ -314,13 +359,12 @@ enum SongSheetFixtures {
         )
         inserted.context.insert(attempt)
         try inserted.context.save()
-        return (SongSheetContent(song: inserted.song), inserted.song.charts)
+        return (SongSheetPrepared(song: inserted.song), inserted.song.charts)
     }
 
     /// The sheet mounted in the shared chrome on the resolved ground.
     static func sheetCanvas(
-        content: SongSheetContent,
-        charts: [Chart],
+        prepared: SongSheetPrepared,
         log: HitLog,
         style: ToyboxSheetStyle = .floating,
         isCompactWidth: Bool = false,
@@ -330,8 +374,7 @@ enum SongSheetFixtures {
     ) -> some View {
         ToyboxSheetChrome(style: style, isCompactWidth: isCompactWidth) {
             SongSheet(
-                content: content,
-                charts: charts,
+                prepared: prepared,
                 previewState: previewState,
                 style: style,
                 isCompactWidth: isCompactWidth,
@@ -373,7 +416,9 @@ enum SongSheetFixtures {
 /// mount a sheet for it. Tiny struct instead of the previous big tuples.
 @MainActor
 struct SongSheetStandardFixture {
-    let content: SongSheetContent
+    /// Content + chart references paired once, exactly as production builds
+    /// them when the song is tapped.
+    let prepared: SongSheetPrepared
     let charts: [Chart]
     let song: Song
     let context: ModelContext
