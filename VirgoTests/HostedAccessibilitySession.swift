@@ -253,6 +253,18 @@ final class HostedAccessibilitySession {
         return sheet
     }
 
+    /// Polls the live tree until nothing this session presented is still on
+    /// screen — the bounded check callers need to judge what a dismissal
+    /// changed (the sheet's own update rides these pumps).
+    func waitUntilSheetsDismissed(timeout: TimeInterval = 3) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !newWindows.isEmpty, Date() < deadline {
+            await Task.yield()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+        return newWindows.isEmpty
+    }
+
     /// Presses a labeled element in a presented sheet window (sheets are
     /// separate `NSWindow`s, outside this session's own tree).
     func pressInPresentedSheet(targetLabel: String) -> (found: Bool, accepted: Bool) {
