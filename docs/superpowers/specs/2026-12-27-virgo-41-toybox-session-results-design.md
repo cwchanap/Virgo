@@ -17,7 +17,7 @@ Rebuild the results screen in Toybox, show it in the gameplay window instead of 
 In scope:
 
 1. Header, score card, hit breakdown, timing card, two stat tiles, Done and Play again.
-2. Four run outcomes: new best, not a best, practice run, not saved.
+2. Three run outcomes (new best, not a best, practice run), and the state where the score could not be saved.
 3. One value that holds everything the screen shows, captured when the run ends.
 4. Removing the Engraved results components and the scoring code nothing uses any more.
 
@@ -46,21 +46,34 @@ Non-goals:
 | `GameplayViewModel` | On completion: read the best score, record the run, build the content. Holds one optional `sessionResults`, plus a `playAgain()` action. |
 | `SessionResultsView` (rebuilt) | Draws the content in the two arrangements. Values and two closures in, no service. |
 | Results-only pieces | Accuracy ring, hit breakdown and timing split. They live beside the view, because no other screen uses them. |
-| `GameplayView` | Lays results over gameplay while `sessionResults` is set. |
+| `GameplayView` | Lays results over gameplay while `sessionResults` is set, and hides the gameplay column with the shared `toyboxKeptMounted`. |
 
 **One optional value replaces three fields.** Today the view model keeps `isShowingSessionResults`, `sessionScoreSnapshot` and `sessionRecordResult`, which can disagree. `sessionResults` is set while the results show and `nil` otherwise. `resetScoring()` clears it, as it clears the three today.
 
-**The outcome is a closed enum:** new best (with the previous best), not a best, practice run, each with the best that stands. "Not saved" is a separate flag, since a practice run can fail to save too. The previous best is read before `recordAttempt`, which overwrites it. A failed save restores it, so the number is right in that case as well.
+**The outcome is a closed enum,** so a new best that was not saved cannot be expressed:
+
+```swift
+enum Outcome {
+    case newBest(previousBest: Int?)
+    case standard(best: Int?, saved: Bool)
+    case practice(best: Int?, saved: Bool)
+}
+```
+
+The best score is read before `recordAttempt`, which overwrites it. A stored best of 0 means "none yet" and becomes `nil`. A full-speed run that fails to save is `standard` with the best that still stands, even when its score was higher.
 
 ### In place of gameplay, not instead of it
 
-Results cover the gameplay column inside the same `gameplayRoot`. The column stays mounted, but is invisible, disabled and hidden from VoiceOver.
+Results cover the gameplay column inside the same `gameplayRoot`. The column stays mounted, but is invisible, disabled and hidden from VoiceOver. This uses the app's own `toyboxKeptMounted(isHidden:)`, because on macOS SwiftUI's accessibility modifiers alone cannot take a hidden scroll view out of the accessibility tree.
 
 Removing it would be simpler to read but worse to use: Play again would have to build the whole sheet again in the 50 ms before the music starts, and the scroll position, row width and loading task would restart. This matches how the sheet works today, where gameplay stays alive underneath.
 
-- `gameplayRoot` remains one accessibility container. Results get their own `sessionResults` identifier inside it. SwiftUI can merge a lone nested container into its parent, so a hosted test checks that both are found.
+- The column is bound to the window's size and clipped, as the app shell does with its hidden screens, so a hidden wide sheet cannot widen the results.
+- On macOS the modifier hosts the column in its own `NSHostingView`, also while it is visible. The column's subviews read only the colour scheme and the enabled state from the environment, and a hosted test checks gameplay in Light and Dark.
+- `gameplayRoot` remains one accessibility container. Results get their own `sessionResults` identifier inside it, beside a hidden ground layer. The unsupported-chart screen already does this, because SwiftUI merges a lone nested container into its parent.
 - VoiceOver focus moves to the "Results" title when it appears. The system did this for the sheet.
 - Results can no longer be swiped away. Done leaves gameplay and Play again starts a new run, so there is no state with a finished run and no results.
+- `playAgain()` calls `restartPlayback()` and then `startPlayback()`. The first resets the position, which the second does not reach when the MIDI kit is missing. Without it, a run ended with Skip to end would leave the playhead at the end.
 - If the MIDI kit is missing on Play again, gameplay shows with its existing alert bar.
 
 ### Removed
@@ -68,6 +81,7 @@ Removing it would be simpler to read but worse to use: Play again would have to 
 - `AccuracyCircleView`, `AccuracyBreakdownChart` and `TimingDeviationView`, which only this screen used.
 - `SessionResult`, `ScoreEngine.sessionResult(...)`, the early and late percentages and `TimingTendency`. After this ticket only tests would call them.
 - `sessionScoreEngine` on the view model, which exists only for a test.
+- `isShowingSessionResults`, `sessionScoreSnapshot` and `sessionRecordResult`, replaced by `sessionResults`.
 
 The Engraved button styles stay for VIRGO-39 and the closeout (VIRGO-46).
 
@@ -84,13 +98,14 @@ The Engraved button styles stay for VIRGO-39 and the closeout (VIRGO-46).
 | Full speed, not a best | – | "Best 128,450", or none if there is no best |
 | Practice run | – | Chip "Practice run · best stays 128,450" |
 | Practice run, no best yet | – | Chip "Practice run · no best yet" |
-| Not saved | – | As above without a sticker, plus the pink bar at the top |
+| Full speed, not saved | – | "Best 128,450", or none if there is no best, plus the pink bar at the top. Never "Previous best" |
+| Practice run, not saved | – | The practice chip, plus the pink bar at the top |
 
 "Previous best" is used only when it was beaten. Beside a lower score it would read as if the best had changed.
 
 **Hit breakdown:** one bar per judgment. Its length is the count over the note total. A count above zero always shows at least a small fill, and zero shows none.
 
-**Timing:** the average, rounded to whole milliseconds, as "8 ms late" or "8 ms early". An average that rounds to zero reads "On the beat". With no timed hits it reads "No hits" and the bar is empty. The split bar compares early with late hits only. A hit exactly on the beat is in neither.
+**Timing:** the average is rounded to whole milliseconds first, and the rounded number decides the text: "8 ms late", "8 ms early", or "On the beat" at zero. With no timed hits it reads "No hits". The split bar compares early with late hits only. A hit exactly on the beat is in neither, so the bar is empty whenever both counts are zero, also when every hit was exact.
 
 **Tiles:** Max combo, and Timing (the old "Quality"). Accuracy and Timing keep the rounding of the gameplay header, so both screens agree.
 
