@@ -37,8 +37,8 @@ final class ChartPracticeStateLoader: ObservableObject {
         // this closure, and the touches below (persistentModelID,
         // timingFingerprint, rhythmMetadataState) trap fatally on a
         // chart whose context was torn down first (CI host crash in
-        // testChartSelectionCard: mock chart, temporary ID, discarded
-        // with its per-test container before this task ran).
+        // a removed picker-card test: mock chart, temporary ID,
+        // discarded with its per-test container before this task ran).
         guard !Task.isCancelled, Self.chartIsUsable(chart) else { return }
 
         let chartID = chart.persistentModelID
