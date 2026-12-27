@@ -139,7 +139,7 @@ struct ToyboxSongSheetLayoutTests {
             // The longest reason wraps to more than one line rather than
             // truncating (a single-line 32pt chip would stay under 40pt tall).
             let reasonRect = SongSheetHostedSupport.viewportRect(
-                try #require(frames.first { $0.label == SongSheetFixtures.unplayableReason }).frame,
+                try #require(frames.first { $0.label == SongSheetFixtures.unplayableExplanation }).frame,
                 windowFrame: windowFrame
             )
             #expect(reasonRect.height > 40, "reason did not wrap: \(reasonRect)")

@@ -100,7 +100,7 @@ enum SongSheetHostedSupport {
     ) -> [HostedAccessibilityElementFrameInfo] {
         waitFor(window: window, hostingView: hostingView) { frames in
             frames.first { $0.label == "Play Easy" }?.isEnabled == true
-                && frames.contains { $0.label == SongSheetFixtures.unplayableReason }
+                && frames.contains { $0.label == SongSheetFixtures.unplayableExplanation }
         }
     }
 
@@ -195,9 +195,11 @@ enum SongSheetHostedSupport {
 
 @MainActor
 enum SongSheetFixtures {
-    /// The long chip reason the malformed-time-signature fixture produces
-    /// (source measure 33 → "bar 34").
-    static let unplayableReason = "Can't play: unreadable time signature in bar 34"
+    /// The long VoiceOver explanation the malformed-time-signature fixture's
+    /// chip reads: "Practice unavailable." plus the long reason (source
+    /// measure 33 → "measure 34").
+    static let unplayableExplanation =
+        "Practice unavailable. Unsupported chart timing: measure 34 The chart time signature is malformed."
     /// Long-content fixture strings, shared by the fixture builder and its
     /// layout assertions.
     static let longContentTitle =

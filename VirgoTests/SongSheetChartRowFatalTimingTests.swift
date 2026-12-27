@@ -5,8 +5,10 @@
 //  Migrated from the removed picker card (VIRGO-39): the timing-fatal chart
 //  from ContentViewTests keeps its verbatim long reason for VoiceOver, the
 //  chip wording, and a row where nothing but Play could start practice —
-//  and no control on it reaches `onPlay`. Lives in its own suite so the
-//  shared chart-row suite stays inside the SwiftLint type-body limit.
+//  and no control on it reaches `onPlay`. Also the reason chip's VoiceOver
+//  label itself: the long explanation, only on unplayable rows. Lives in
+//  its own suite so the shared chart-row suite stays inside the SwiftLint
+//  type-body limit.
 //
 
 import SwiftUI
@@ -49,7 +51,7 @@ struct SongSheetChartRowFatalTimingTests {
             defer { window.orderOut(nil) }
 
             let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
-                frames.contains { $0.label.hasPrefix("Can't play: ") }
+                frames.contains { $0.label.hasPrefix("Practice unavailable") }
             }
             #expect(!frames.contains { $0.label == "Play Hard" })
             #expect(!frames.contains { $0.label == "4,200" }, "no trophy chip, even with a best score")
@@ -61,6 +63,77 @@ struct SongSheetChartRowFatalTimingTests {
             }
             #expect(log.played.isEmpty && log.scores.isEmpty)
         }
+    }
+
+    @Test("the unplayable chip reads the long explanation; playable and checking rows never do")
+    func reasonChipReadsTheLongExplanationOnlyWhenUnplayable() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let expert = try SongSheetFixtures.makeFatalChartWithCode(
+                .nonpositiveMeasureLength, bar: 12, difficulty: .expert
+            )
+            let explanation = try #require(
+                await chipLabel(
+                    try entry(try SongSheetFixtures.makeContent(charts: [expert]), difficulty: .expert),
+                    chart: expert,
+                    wait: { $0.contains { $0.label.contains("Practice unavailable") } }
+                ),
+                "no long explanation element on the unplayable row"
+            )
+            #expect(explanation.contains("The measure length must be positive."))
+
+            // A playable row and one still being checked expose no such element.
+            let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+            let resolved = ChartPracticeStateLoader()
+            await resolved.load(chart: easy)
+            #expect(
+                try await chipLabel(
+                    try entry(try SongSheetFixtures.makeContent(charts: [easy]), difficulty: .easy),
+                    chart: easy,
+                    loader: resolved,
+                    wait: { $0.contains { $0.label == "Play Easy" } }
+                ) == nil
+            )
+
+            let hard = SwiftUICoverageFixtures.makeChart(difficulty: .hard)
+            let gate = SongSheetFixtures.Gate()
+            let checking = ChartPracticeStateLoader(wait: { await gate.wait() })
+            #expect(
+                try await chipLabel(
+                    try entry(try SongSheetFixtures.makeContent(charts: [hard]), difficulty: .hard),
+                    chart: hard,
+                    loader: checking,
+                    wait: { $0.contains { $0.label == "Play Hard" } }
+                ) == nil
+            )
+        }
+    }
+
+    /// Mounts one row, waits for `wait`, then returns the reason chip's
+    /// VoiceOver label (nil when no such element exists).
+    private func chipLabel(
+        _ entry: SongSheetChartEntry,
+        chart: Chart,
+        loader: ChartPracticeStateLoader? = nil,
+        wait: @escaping ([HostedAccessibilityElementFrameInfo]) -> Bool
+    ) async throws -> String? {
+        let canvas = SongSheetChartRow(
+            entry: entry,
+            chart: chart,
+            onPlay: {},
+            onScores: {},
+            loader: loader
+        )
+        .frame(width: viewport.width, height: viewport.height)
+        .toyboxSurface()
+        let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: viewport)
+        defer { window.orderOut(nil) }
+        let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView, condition: wait)
+        return frames.first { $0.label.contains("Practice unavailable") }?.label
+    }
+
+    private func entry(_ content: SongSheetContent, difficulty: Difficulty) throws -> SongSheetChartEntry {
+        try #require(content.charts.first { $0.difficulty == difficulty })
     }
 
     /// The migrated ContentViewTests chart: measure-13 nonpositive-length
