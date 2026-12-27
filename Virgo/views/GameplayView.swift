@@ -145,9 +145,34 @@ struct GameplayView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("gameplayRoot")
             } else {
-                ViewThatFits(in: .vertical) {
-                    gameplayColumn(colors: colors, theme: theme, verticalSpaceConstrained: false)
-                    gameplayColumn(colors: colors, theme: theme, verticalSpaceConstrained: true)
+                ZStack {
+                    // Stays mounted under the results, so Play again starts at once.
+                    // Bounded like the shell's slots: a wide hidden sheet must not
+                    // widen the results.
+                    ViewThatFits(in: .vertical) {
+                        gameplayColumn(colors: colors, theme: theme, verticalSpaceConstrained: false)
+                        gameplayColumn(colors: colors, theme: theme, verticalSpaceConstrained: true)
+                    }
+                    .frame(
+                        minWidth: 0,
+                        maxWidth: geometry.size.width,
+                        minHeight: 0,
+                        maxHeight: geometry.size.height
+                    )
+                    .clipped()
+                    .toyboxKeptMounted(isHidden: viewModel?.sessionResults != nil)
+
+                    if let viewModel, let results = viewModel.sessionResults {
+                        // Keeps the nested results container apart, as above.
+                        theme.ground
+                            .ignoresSafeArea()
+                            .accessibilityHidden(true)
+                        SessionResultsView(
+                            content: results,
+                            onPlayAgain: viewModel.playAgain,
+                            onDone: dismissGameplay
+                        )
+                    }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("gameplayRoot")
@@ -165,27 +190,6 @@ struct GameplayView: View {
         .toyboxSurface()
         .onDisappear {
             viewModel?.cleanup()
-        }
-        .sheet(isPresented: Binding(
-            get: { viewModel?.isShowingSessionResults ?? false },
-            set: { viewModel?.isShowingSessionResults = $0 }
-        )) {
-            if let vm = viewModel {
-                SessionResultsView(
-                    highScore: vm.scorePersistence.bestScore(for: chart),
-                    recordResult: vm.sessionRecordResult,
-                    scoreSnapshot: vm.sessionScoreSnapshot,
-                    onPlayAgain: {
-                        vm.isShowingSessionResults = false
-                        vm.restartPlayback()
-                        vm.togglePlayback()
-                    },
-                    onDone: {
-                        vm.isShowingSessionResults = false
-                        dismissGameplay()
-                    }
-                )
-            }
         }
     }
 

@@ -67,8 +67,7 @@ struct ScoringIntegrationTests {
         let vm = makeViewModel()
         #expect(vm.scoreEngine.score == 0)
         #expect(vm.scoreEngine.combo == 0)
-        #expect(vm.isShowingSessionResults == false)
-        #expect(vm.sessionScoreSnapshot.score == 0)
+        #expect(vm.sessionResults == nil)
     }
 
     // MARK: - recordHit
@@ -180,7 +179,7 @@ struct ScoringIntegrationTests {
         #expect(vm.scoreEngine.combo == 0)
         #expect(vm.showMilestoneAnimation == false)
         #expect(vm.showComboBreakFeedback == false)
-        #expect(vm.isShowingSessionResults == false)
+        #expect(vm.sessionResults == nil)
     }
 
     @Test("restartPlayback resets score and combo")
@@ -199,15 +198,14 @@ struct ScoringIntegrationTests {
 
     // MARK: - Session Results
 
-    @Test("handlePlaybackCompletion captures score in sessionScoreSnapshot before reset")
+    @Test("handlePlaybackCompletion captures the score in sessionResults before reset")
     func testHandlePlaybackCompletionPreservesScore() {
         let vm = makeViewModel()
         vm.isPlaying = true
         vm.recordHit(result: makePerfectResult())
         let expectedScore = vm.scoreEngine.score
         vm.handlePlaybackCompletion()
-        #expect(vm.sessionScoreSnapshot.score == expectedScore)
-        #expect(vm.isShowingSessionResults == true)
+        #expect(vm.sessionResults?.score.score == expectedScore)
     }
 
     @Test("handlePlaybackCompletion resets current score to 0")
@@ -279,7 +277,7 @@ struct ScoringIntegrationTests {
         #expect(vm.scoreEngine.lateCount == 0)
     }
 
-    @Test("handlePlaybackCompletion snapshots timing deviations in sessionScoreEngine")
+    @Test("handlePlaybackCompletion keeps the timing of the run in sessionResults")
     func testHandlePlaybackCompletionPreservesTimingDeviations() {
         let vm = makeViewModel()
         vm.isPlaying = true
@@ -302,8 +300,9 @@ struct ScoringIntegrationTests {
         vm.recordHit(result: r1)
         vm.recordHit(result: r2)
         vm.handlePlaybackCompletion()
-        // sessionScoreEngine is the snapshot; live scoreEngine was reset
-        #expect(vm.sessionScoreEngine.timingDeviations == [-10.0, 20.0])
+        #expect(vm.sessionResults?.score.averageTimingDeviation == 5)
+        #expect(vm.sessionResults?.score.earlyCount == 1)
+        #expect(vm.sessionResults?.score.lateCount == 1)
         #expect(vm.scoreEngine.timingDeviations.isEmpty)
     }
 
@@ -362,7 +361,7 @@ struct ScoringIntegrationTests {
         #expect(viewModel.scoreEngine.combo == 1)
         #expect(viewModel.scoreEngine.score == 100)
         viewModel.handlePlaybackCompletion()
-        #expect(viewModel.sessionScoreSnapshot.score == 100)
+        #expect(viewModel.sessionResults?.score.score == 100)
         viewModel.cleanup()
     }
 }

@@ -486,9 +486,7 @@ extension GameplayViewModel {
     func resetScoring() {
         scoreEngine.reset()
         clearJudgment()
-        sessionScoreSnapshot = .empty
-        sessionRecordResult = .recorded
-        isShowingSessionResults = false
+        sessionResults = nil
         showMilestoneAnimation = false
         showComboBreakFeedback = false
         scoredNoteIDs = []

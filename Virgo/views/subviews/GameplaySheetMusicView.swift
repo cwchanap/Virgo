@@ -210,6 +210,12 @@ extension GameplayView {
                             proxy.scrollTo("row_\(viewModel.currentRow)", anchor: .top)
                         }
                     }
+                    .onChange(of: viewModel.sessionResults == nil) { _, resultsClosed in
+                        // Auto-scroll runs only during playback, so a Play again that
+                        // could not start would still show the last row.
+                        guard resultsClosed, !viewModel.isPlaying else { return }
+                        proxy.scrollTo("row_0", anchor: .top)
+                    }
                     .onAppear {
                         viewModel.updateRowWidth(geometry.size.width)
                         restoreActiveSheetRow(viewModel: viewModel, proxy: proxy)

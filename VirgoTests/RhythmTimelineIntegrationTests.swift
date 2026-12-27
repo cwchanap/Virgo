@@ -186,10 +186,10 @@ struct RhythmTimelineIntegrationTests {
         viewModel.updateContinuousVisualsForTesting(elapsedTime: viewModel.cachedTrackDuration + 0.01)
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: .seconds(1))
-        while clock.now < deadline && !viewModel.isShowingSessionResults {
+        while clock.now < deadline && viewModel.sessionResults == nil {
             try await Task.sleep(for: .milliseconds(5))
         }
-        #expect(viewModel.isShowingSessionResults)
+        #expect(viewModel.sessionResults != nil)
         #expect(!viewModel.isPlaying)
         viewModel.cleanup()
     }

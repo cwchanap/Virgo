@@ -241,8 +241,8 @@ struct GameplayViewModelScoringTests {
         // Before reaching the end, completion is not scheduled.
         #expect(viewModel.completionScheduled == false,
                 "Completion should not be scheduled before playback reaches the end")
-        #expect(viewModel.isShowingSessionResults == false,
-                "Results sheet should be hidden during playback")
+        #expect(viewModel.sessionResults == nil,
+                "Results should be hidden during playback")
 
         // Drive the continuous-visual update with an elapsed time past the track
         // duration so playbackProgress crosses 1.0 and a fresh beat advances.
@@ -253,19 +253,19 @@ struct GameplayViewModelScoringTests {
         // not happened because no `await` has occurred since scheduling).
         #expect(viewModel.completionScheduled == true,
                 "Reaching the end should schedule delayed completion")
-        #expect(viewModel.isShowingSessionResults == false,
-                "Results sheet should stay hidden during the late-tolerance grace window")
+        #expect(viewModel.sessionResults == nil,
+                "Results should stay hidden during the late-tolerance grace window")
 
         // Yield so the immediate scheduler's deferred action can run and finalize.
         // A short poll is robust against ordering; it exits on the first tick.
         let clock = ContinuousClock()
         let completionDeadline = clock.now.advanced(by: .seconds(1))
-        while clock.now < completionDeadline && !viewModel.isShowingSessionResults {
+        while clock.now < completionDeadline && viewModel.sessionResults == nil {
             try await Task.sleep(for: .milliseconds(5))
         }
 
-        #expect(viewModel.isShowingSessionResults == true,
-                "Results sheet should appear once the late-tolerance grace period elapses")
+        #expect(viewModel.sessionResults != nil,
+                "Results should appear once the late-tolerance grace period elapses")
         #expect(viewModel.isPlaying == false,
                 "Playback should be stopped after completion")
 
@@ -275,7 +275,7 @@ struct GameplayViewModelScoringTests {
     @Test("pausePlayback cancels scheduled completion during grace period")
     func testPauseCancelsScheduledCompletion() async throws {
         // If the user pauses during the grace period, the scheduled completion task
-        // must be cancelled so the results sheet never appears.
+        // must be cancelled so the results never appears.
         let chart = GameplayViewModelTestHarness.createTestChart(noteCount: 4)
         let metronome = GameplayViewModelTestHarness.createTestMetronome()
 
@@ -296,14 +296,14 @@ struct GameplayViewModelScoringTests {
                 "Pause must clear the completion-scheduled flag")
         #expect(viewModel.completionTask == nil,
                 "Pause must cancel and clear the completion task reference")
-        #expect(viewModel.isShowingSessionResults == false,
+        #expect(viewModel.sessionResults == nil,
                 "Results should not show after pausing during grace period")
         #expect(viewModel.isPlaying == false,
                 "isPlaying should be false after pause")
 
         // Wait past the original grace window to confirm the cancelled task never fires.
         try await Task.sleep(nanoseconds: 200_000_000)
-        #expect(viewModel.isShowingSessionResults == false,
+        #expect(viewModel.sessionResults == nil,
                 "Cancelled completion task must not show results later")
 
         viewModel.cleanup()
@@ -331,7 +331,7 @@ struct GameplayViewModelScoringTests {
                 "resetScoring must clear the completion-scheduled flag")
         #expect(viewModel.completionTask == nil,
                 "resetScoring must cancel the completion task")
-        #expect(viewModel.isShowingSessionResults == false,
+        #expect(viewModel.sessionResults == nil,
                 "Results should not show after resetScoring")
 
         viewModel.cleanup()
@@ -550,13 +550,13 @@ struct GameplayViewModelScoringTests {
         viewModel.scoreEngine.processHit(accuracy: .perfect)
         viewModel.handlePlaybackCompletion()
 
-        #expect(viewModel.sessionRecordResult == .newBest,
-                "A score beating the previous best should set sessionRecordResult to newBest")
+        #expect(viewModel.sessionResults?.outcome == .newBest(previousBest: nil),
+                "A score beating the previous best is a new best")
 
         viewModel.cleanup()
     }
 
-    @Test("sessionIsNewRecord is false when score does not beat the existing high score")
+    @Test("a score below the existing best is not a new best")
     func testSessionIsNewRecordFalseWhenScoreNotBeaten() async throws {
         let chart = GameplayViewModelTestHarness.createTestChart(noteCount: 1)
         let metronome = GameplayViewModelTestHarness.createTestMetronome()
@@ -573,14 +573,13 @@ struct GameplayViewModelScoringTests {
         viewModel.scoreEngine.processHit(accuracy: .good)
         viewModel.handlePlaybackCompletion()
 
-        #expect(viewModel.sessionRecordResult == .recorded,
-                "A score below the existing record should leave sessionRecordResult as recorded")
+        #expect(viewModel.sessionResults?.outcome == .standard(best: 99_999, saved: true))
 
         viewModel.cleanup()
     }
 
-    @Test("sessionRecordResult resets to recorded after resetScoring")
-    func testSessionRecordResultResetsOnResetScoring() async throws {
+    @Test("resetScoring clears the results")
+    func testResetScoringClearsSessionResults() async throws {
         let chart = GameplayViewModelTestHarness.createTestChart(noteCount: 1)
         let metronome = GameplayViewModelTestHarness.createTestMetronome()
 
@@ -591,12 +590,11 @@ struct GameplayViewModelScoringTests {
 
         viewModel.scoreEngine.processHit(accuracy: .perfect)
         viewModel.handlePlaybackCompletion()
-        #expect(viewModel.sessionRecordResult == .newBest)
+        #expect(viewModel.sessionResults != nil)
 
         // Simulate restarting (which calls resetScoring internally)
         viewModel.resetScoring()
-        #expect(viewModel.sessionRecordResult == .recorded,
-                "resetScoring() should reset sessionRecordResult to recorded")
+        #expect(viewModel.sessionResults == nil)
 
         viewModel.cleanup()
     }

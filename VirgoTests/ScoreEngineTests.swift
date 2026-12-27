@@ -258,42 +258,6 @@ struct ScoreEngineTests {
         #expect(ScoreEngine.milestone(crossedFrom: 10, to: 0) == nil)
     }
 
-    // MARK: - SessionResult
-
-    @Test("sessionResult reports correct totals")
-    func testSessionResult() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect)
-        engine.processHit(accuracy: .great)
-        engine.processHit(accuracy: .miss)
-        engine.processMissedNote()
-
-        let result = engine.sessionResult(totalNotes: 10, previousHighScore: 0)
-        #expect(result.finalScore == engine.score)
-        #expect(result.maxCombo == engine.maxCombo)
-        #expect(result.perfectCount == 1)
-        #expect(result.greatCount == 1)
-        #expect(result.goodCount == 0)
-        #expect(result.missCount == 2) // 1 from processHit(.miss) + 1 from processMissedNote
-        #expect(result.totalNotes == 10)
-    }
-
-    @Test("sessionResult isNewHighScore true when score beats previous")
-    func testSessionResultNewHighScore() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect)
-        let result = engine.sessionResult(totalNotes: 1, previousHighScore: 50)
-        #expect(result.isNewHighScore == true)
-    }
-
-    @Test("sessionResult isNewHighScore false when score does not beat previous")
-    func testSessionResultNotNewHighScore() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .good)
-        let result = engine.sessionResult(totalNotes: 1, previousHighScore: 1000)
-        #expect(result.isNewHighScore == false)
-    }
-
     // MARK: - Timing Deviation: Data Collection
 
     @Test("Timing deviations stored for non-miss hits")
@@ -323,8 +287,6 @@ struct ScoreEngineTests {
         #expect(engine.averageTimingDeviation == nil)
         #expect(engine.earlyCount == 0)
         #expect(engine.lateCount == 0)
-        #expect(engine.earlyPercentage == 0.0)
-        #expect(engine.latePercentage == 0.0)
     }
 
     // MARK: - Timing Deviation: Computed Stats
@@ -356,36 +318,6 @@ struct ScoreEngineTests {
         #expect(engine.lateCount == 1)
     }
 
-    @Test("timingTendency returns .early when average < -5ms")
-    func testTimingTendencyEarly() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: -20.0)
-        engine.processHit(accuracy: .perfect, timingError: -15.0)
-        #expect(engine.timingTendency == .early)
-    }
-
-    @Test("timingTendency returns .late when average > +5ms")
-    func testTimingTendencyLate() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: 20.0)
-        engine.processHit(accuracy: .perfect, timingError: 10.0)
-        #expect(engine.timingTendency == .late)
-    }
-
-    @Test("timingTendency returns .balanced when average is within ±5ms")
-    func testTimingTendencyBalanced() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: -3.0)
-        engine.processHit(accuracy: .perfect, timingError: 3.0)
-        #expect(engine.timingTendency == .balanced)
-    }
-
-    @Test("timingTendency returns .balanced when no timing data")
-    func testTimingTendencyBalancedWhenEmpty() {
-        let engine = ScoreEngine()
-        #expect(engine.timingTendency == .balanced)
-    }
-
     // MARK: - Accuracy Percentage
 
     @Test("accuracyPercentage is 100% when all hits are perfect")
@@ -407,25 +339,6 @@ struct ScoreEngineTests {
         for _ in 0..<8 { engine.processHit(accuracy: .perfect) }
         for _ in 0..<2 { engine.processHit(accuracy: .miss) }
         #expect(engine.accuracyPercentage == 80.0)
-    }
-
-    // MARK: - SessionResult: Timing Data
-
-    @Test("sessionResult includes timing statistics")
-    func testSessionResultIncludesTimingData() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: -10.0)
-        engine.processHit(accuracy: .great, timingError: 20.0)
-        engine.processHit(accuracy: .miss)
-
-        let result = engine.sessionResult(totalNotes: 3, previousHighScore: 0)
-        #expect(result.accuracyPercentage == (2.0 / 3.0) * 100.0)
-        #expect(result.timingDeviations == [-10.0, 20.0])
-        #expect(result.earlyCount == 1)
-        #expect(result.lateCount == 1)
-        #expect(result.averageTimingDeviation != nil)
-        #expect(abs(result.averageTimingDeviation! - 5.0) < 0.001)
-        #expect(result.timingTendency == .balanced)
     }
 }
 
@@ -450,65 +363,6 @@ struct ScoreEngineTimingAnalyticsTests {
         engine.processHit(accuracy: .miss)
         engine.processMissedNote()
         #expect(engine.totalNotes == 3)
-    }
-
-    // MARK: - Early/Late Percentage
-
-    @Test("earlyPercentage and latePercentage are 0 when no timing data")
-    func testEarlyLatePercentageEmptyEngine() {
-        let engine = ScoreEngine()
-        #expect(engine.earlyPercentage == 0.0)
-        #expect(engine.latePercentage == 0.0)
-    }
-
-    @Test("earlyPercentage and latePercentage sum to ≤ 100 (exact-zero deviations count neither)")
-    func testEarlyLatePercentageExcludesZero() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: -10.0)
-        engine.processHit(accuracy: .perfect, timingError: 0.0)
-        engine.processHit(accuracy: .perfect, timingError: 10.0)
-        #expect(abs(engine.earlyPercentage - (1.0 / 3.0 * 100.0)) < 0.001)
-        #expect(abs(engine.latePercentage - (1.0 / 3.0 * 100.0)) < 0.001)
-        #expect(engine.earlyPercentage + engine.latePercentage < 100.0)
-    }
-
-    @Test("earlyPercentage is 100 when all hits are early")
-    func testEarlyPercentageAllEarly() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: -5.0)
-        engine.processHit(accuracy: .great, timingError: -20.0)
-        #expect(engine.earlyPercentage == 100.0)
-        #expect(engine.latePercentage == 0.0)
-    }
-
-    // MARK: - timingTendency Boundary
-
-    @Test("timingTendency is .balanced at exactly -5ms boundary")
-    func testTimingTendencyExactlyNegativeFive() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: -5.0)
-        #expect(engine.timingTendency == .balanced)
-    }
-
-    @Test("timingTendency is .balanced at exactly +5ms boundary")
-    func testTimingTendencyExactlyPositiveFive() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: 5.0)
-        #expect(engine.timingTendency == .balanced)
-    }
-
-    @Test("timingTendency is .early just past the -5ms threshold")
-    func testTimingTendencyJustPastEarlyThreshold() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: -5.1)
-        #expect(engine.timingTendency == .early)
-    }
-
-    @Test("timingTendency is .late just past the +5ms threshold")
-    func testTimingTendencyJustPastLateThreshold() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: 5.1)
-        #expect(engine.timingTendency == .late)
     }
 
     // MARK: - processMissedNote isolation

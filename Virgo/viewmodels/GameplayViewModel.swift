@@ -260,18 +260,8 @@ final class GameplayViewModel {
     var liveScoreSnapshot: LiveScoreSnapshot {
         LiveScoreSnapshot(scoreEngine: scoreEngine)
     }
-    /// Snapshot of scoreEngine captured at session end before resetScoring clears it.
-    /// Retained for test observability of raw timing deviations (not exposed in LiveScoreSnapshot).
-    /// Production code reads sessionScoreSnapshot; remove once snapshot exposes deviation detail.
-    var sessionScoreEngine = ScoreEngine()
-    /// Snapshot captured at session end before resetScoring clears live state.
-    var sessionScoreSnapshot = LiveScoreSnapshot.empty
-    /// The save outcome from the most recent handlePlaybackCompletion, passed to
-    /// SessionResultsView so the NEW HIGH SCORE badge only appears when the write
-    /// actually succeeded, and a "not saved" banner can surface save failures.
-    var sessionRecordResult: ScorePersistenceService.RecordResult = .recorded
-    /// Whether the session results sheet is visible
-    var isShowingSessionResults: Bool = false
+    /// What the results screen shows; `nil` while no finished run is on screen.
+    var sessionResults: SessionResultsContent?
     /// Non-nil for one render cycle to drive milestone animation (10/25/50/100)
     var showMilestoneAnimation: Bool = false
     /// Retained handle for the delayed milestone-animation reset; cancelled before
@@ -582,7 +572,7 @@ extension GameplayViewModel {
     /// playback machinery itself — isPlaying, the visual tick timer, and
     /// any pending grace-period completion — otherwise the completion task
     /// fires on a dead session, records an all-miss score, and opens the
-    /// results sheet over the failure surface.
+    /// results over the failure surface.
     private func teardownForFailedNotationPreparation() {
         isPlaying = false
         playbackTimer?.invalidate()

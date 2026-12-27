@@ -77,8 +77,5 @@ struct LiveScoreSnapshotTests {
         #expect(snapshot.averageTimingDeviation != nil)
         #expect(snapshot.earlyCount == 1)
         #expect(snapshot.lateCount == 1)
-        #expect(snapshot.earlyPercentage == engine.earlyPercentage)
-        #expect(snapshot.latePercentage == engine.latePercentage)
-        #expect(snapshot.timingTendency == engine.timingTendency)
     }
 }

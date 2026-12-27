@@ -206,36 +206,6 @@ struct ScoreEngineEdgeCaseTests {
         #expect(abs(engine.accuracyPercentage - 75.0) < 0.001)
     }
 
-    // MARK: - sessionResult()
-
-    @Test("sessionResult uses provided totalNotes parameter, not internal counter")
-    func testSessionResultUsesProvidedTotalNotes() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect)
-        // Internal totalNotes = 1, but we pass 10 (for notes not yet processed)
-        let result = engine.sessionResult(totalNotes: 10, previousHighScore: 0)
-        #expect(result.totalNotes == 10)
-    }
-
-    @Test("sessionResult isNewHighScore false when tied with previous")
-    func testSessionResultTiedHighScoreIsNotNew() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect) // score = 100
-        let result = engine.sessionResult(totalNotes: 1, previousHighScore: 100)
-        // score (100) is NOT > previous (100), so isNewHighScore = false
-        #expect(result.isNewHighScore == false)
-    }
-
-    @Test("sessionResult timingTendency computed from deviations at session end")
-    func testSessionResultTimingTendency() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: -20.0)
-        engine.processHit(accuracy: .perfect, timingError: -10.0)
-        // avg = -15ms → early
-        let result = engine.sessionResult(totalNotes: 2, previousHighScore: 0)
-        #expect(result.timingTendency == .early)
-    }
-
     // MARK: - Timing Deviation Running Sum Accuracy
 
     @Test("averageTimingDeviation is O(1) and matches manual mean calculation")
@@ -260,39 +230,5 @@ struct ScoreEngineEdgeCaseTests {
         let manualLate = deviations.filter { $0 > 0 }.count
         #expect(engine.earlyCount == manualEarly)
         #expect(engine.lateCount == manualLate)
-    }
-}
-
-@Suite("ScoreEngine TimingTendency Boundary Tests")
-struct ScoreEngineTimingTendencyBoundaryTests {
-
-    @Test("timingTendency .balanced when deviations average to exactly 0")
-    func testTimingTendencyZeroAverage() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: -10.0)
-        engine.processHit(accuracy: .perfect, timingError: 10.0)
-        // avg = 0 → balanced
-        #expect(engine.timingTendency == .balanced)
-    }
-
-    @Test("timingTendency .early for large negative deviation")
-    func testTimingTendencyLargeNegative() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: -100.0)
-        #expect(engine.timingTendency == .early)
-    }
-
-    @Test("timingTendency .late for large positive deviation")
-    func testTimingTendencyLargePositive() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: 100.0)
-        #expect(engine.timingTendency == .late)
-    }
-
-    @Test("timingTendency .balanced for single zero deviation")
-    func testTimingTendencyBalancedForZeroDeviation() {
-        var engine = ScoreEngine()
-        engine.processHit(accuracy: .perfect, timingError: 0.0)
-        #expect(engine.timingTendency == .balanced)
     }
 }
