@@ -177,6 +177,25 @@ class SongRelationshipLoader: BaseSwiftDataRelationshipLoader<Song, SongRelation
         return true
     }
 
+    /// The one owner of "is this model still backed by a store row": a
+    /// retained instance whose row a background context deleted still reports
+    /// `isDeleted == false`, so the store itself is asked by
+    /// `persistentModelID` (pinned in ChartPracticeStateLoaderTests). A
+    /// context fetch includes pending changes, so a never-inserted model
+    /// (no context — nothing to ask) answers `true`. A probe that throws
+    /// counts zero rows and fails closed: a failed check must not lead to
+    /// reading a possibly deleted model. Callers combine this with their own
+    /// `isModelAvailable` guards.
+    static func hasStoreRow<T: PersistentModel>(_ model: T) -> Bool {
+        guard !model.isDeleted else { return false }
+        guard let context = model.modelContext else { return true }
+        let modelID = model.persistentModelID
+        let remaining = (try? context.fetchCount(FetchDescriptor<T>(
+            predicate: #Predicate<T> { $0.persistentModelID == modelID }
+        ))) ?? 0
+        return remaining > 0
+    }
+
     private static func calculateMeasureCount(from charts: [Chart]) -> Int {
         // Access notes relationships safely - charts are already loaded on main thread
         let allNotes = charts.flatMap { chart in

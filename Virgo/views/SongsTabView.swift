@@ -100,7 +100,6 @@ struct SongsTabView: View {
         } else {
             DownloadedSongsView(
                 songs: songs,
-                serverSongService: serverSongService,
                 audioPlaybackService: audioPlaybackService,
                 layoutMode: layoutMode,
                 onOpen: { song in

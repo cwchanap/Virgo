@@ -108,12 +108,10 @@ struct SwiftUIRenderingSongLibraryTests {
         try await TestSetup.withTestSetup {
             let song1 = makeDownloadedSong(title: "Wave 2 Song A")
             let song2 = makeDownloadedSong(title: "Wave 2 Song B")
-            let serverSongService = ServerSongService()
             let audioPlaybackService = AudioPlaybackService(startPlayback: { _ in false })
 
             let view = DownloadedSongsView(
                 songs: [song1, song2],
-                serverSongService: serverSongService,
                 audioPlaybackService: audioPlaybackService,
                 layoutMode: .grid,
                 onOpen: { _ in },
@@ -169,12 +167,10 @@ struct SwiftUIRenderingSongLibraryTests {
                 timeSignature: .fourFour,
                 isServerImported: false
             )
-            let serverSongService = ServerSongService()
             let audioPlaybackService = AudioPlaybackService(startPlayback: { _ in false })
 
             let view = DownloadedSongsView(
                 songs: [downloadedSong, nonDownloadedSong],
-                serverSongService: serverSongService,
                 audioPlaybackService: audioPlaybackService,
                 layoutMode: .grid,
                 onOpen: { _ in },
@@ -204,11 +200,9 @@ struct SwiftUIRenderingSongLibraryTests {
             context.delete(deletedSong)
             try context.save()
 
-            let serverSongService = ServerSongService()
             let audioPlaybackService = AudioPlaybackService(startPlayback: { _ in false })
             let view = DownloadedSongsView(
                 songs: [deletedSong, liveSong],
-                serverSongService: serverSongService,
                 audioPlaybackService: audioPlaybackService,
                 layoutMode: .grid,
                 onOpen: { _ in },
@@ -224,14 +218,12 @@ struct SwiftUIRenderingSongLibraryTests {
         try await TestSetup.withTestSetup {
             let song = makeDownloadedSong(title: "Playing Song")
             song.previewFilePath = "/tmp/playing-song.mp3"
-            let serverSongService = ServerSongService()
             let audioPlaybackService = AudioPlaybackService(startPlayback: { _ in false })
             audioPlaybackService.currentlyPlaying = song.persistentModelID
             audioPlaybackService.isPlaying = true
 
             let view = DownloadedSongsView(
                 songs: [song],
-                serverSongService: serverSongService,
                 audioPlaybackService: audioPlaybackService,
                 layoutMode: .grid,
                 onOpen: { _ in },

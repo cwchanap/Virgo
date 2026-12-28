@@ -66,22 +66,13 @@ final class ChartPracticeStateLoader: ObservableObject {
     }
 
     /// Delete can remove a chart while a row's timing check is still waiting;
-    /// reading a deleted SwiftData model traps. Same-context deletion reports
-    /// `isDeleted` immediately, but production deletes on a background
-    /// `ModelContext(container)` and saves — the retained instance then keeps
-    /// reporting `isDeleted == false`, so the store itself is asked instead.
-    /// A context fetch includes pending changes, so never-inserted charts
-    /// (mock/preview, no context) and not-yet-saved charts stay usable.
-    /// Deletion skips the load, and so does a store probe that throws: the
-    /// `try? … ?? 0` below counts zero rows, failing closed on purpose — a
-    /// failed probe must not lead to reading a possibly deleted model.
+    /// reading a deleted SwiftData model traps. The shared availability guard
+    /// rejects a detached (context-torn-down) persisted chart while
+    /// never-inserted mock/preview charts stay usable, and the shared store
+    /// probe sees a background delete — the retained instance keeps reporting
+    /// `isDeleted == false` — plus a same-context `isDeleted` and a throwing
+    /// probe (fails closed). See `SongRelationshipLoader.hasStoreRow`.
     private static func chartIsUsable(_ chart: Chart) -> Bool {
-        guard !chart.isDeleted else { return false }
-        guard let context = chart.modelContext else { return true }
-        let chartID = chart.persistentModelID
-        let remaining = (try? context.fetchCount(FetchDescriptor<Chart>(
-            predicate: #Predicate<Chart> { $0.persistentModelID == chartID }
-        ))) ?? 0
-        return remaining > 0
+        SongRelationshipLoader.isModelAvailable(chart) && SongRelationshipLoader.hasStoreRow(chart)
     }
 }
