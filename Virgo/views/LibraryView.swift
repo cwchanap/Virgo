@@ -10,8 +10,6 @@ import SwiftData
 
 struct LibraryView: View {
     let songs: [Song]
-    @ObservedObject var serverSongService: ServerSongService
-    @State private var locallyDeletedSongIDs: Set<PersistentIdentifier> = []
     @Environment(\.theme) private var theme
 
     static func rowViewID(for song: Song) -> String {
@@ -23,17 +21,12 @@ struct LibraryView: View {
     }
 
     var downloadedSongs: [Song] {
-        Self.downloadedSongs(from: songs, excluding: locallyDeletedSongIDs)
+        Self.downloadedSongs(from: songs)
     }
 
-    static func downloadedSongs(
-        from songs: [Song],
-        excluding hiddenSongIDs: Set<PersistentIdentifier> = []
-    ) -> [Song] {
+    static func downloadedSongs(from songs: [Song]) -> [Song] {
         songs.filter { song in
-            SongRelationshipLoader.isModelAvailable(song) &&
-                song.isServerImported &&
-                !hiddenSongIDs.contains(song.persistentModelID)
+            SongRelationshipLoader.isModelAvailable(song) && song.isServerImported
         }
     }
 
@@ -107,28 +100,14 @@ struct LibraryView: View {
     private var songsList: some View {
         List {
             ForEach(downloadedSongs, id: \.id) { song in
-                ZStack(alignment: .trailing) {
-                    NavigationLink {
-                        SongScoresView(song: song)
-                    } label: {
-                        SavedSongRow(
-                            song: song,
-                            isDeleting: serverSongService.isDeleting(song),
-                            onDelete: nil
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier(Self.rowViewID(for: song))
-                    .accessibilityLabel("\(song.title), \(song.artist)")
-
-                    // Delete button sits outside the NavigationLink
-                    // so taps don't trigger both navigation and deletion.
-                    if serverSongService.isDeleting(song) {
-                        deletingIndicator
-                    } else {
-                        deleteButton(for: song)
-                    }
+                NavigationLink {
+                    SongScoresView(song: song)
+                } label: {
+                    SavedSongRow(song: song)
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(Self.rowViewID(for: song))
+                .accessibilityLabel("\(song.title), \(song.artist)")
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
@@ -138,52 +117,16 @@ struct LibraryView: View {
         .scrollContentBackground(.hidden)
         .background(Color.clear)
     }
-
-    private var deletingIndicator: some View {
-        HStack(spacing: 8) {
-            ProgressView()
-                .scaleEffect(0.8)
-            Text("Deleting...")
-                .font(.caption)
-                .foregroundColor(theme.secondary)
-        }
-        .padding(.trailing, 24)
-    }
-
-    private func deleteButton(for song: Song) -> some View {
-        Button {
-            let songID = song.persistentModelID
-            locallyDeletedSongIDs.insert(songID)
-            Task { @MainActor in
-                let success = await serverSongService.deleteLocalSong(song)
-                if !success {
-                    locallyDeletedSongIDs.remove(songID)
-                }
-            }
-        } label: {
-            Text("Delete")
-        }
-        .buttonStyle(DestructiveCompactButtonStyle())
-        .accessibilityIdentifier("libraryDeleteButton")
-        .accessibilityLabel("Delete \(song.title)")
-        .padding(.trailing, 16)
-    }
 }
 
 struct SavedSongRow: View {
     let song: Song
-    let isDeleting: Bool
-    let onDelete: (() -> Void)?
     @Environment(\.theme) private var theme
 
     // Cache relationship-derived display values to avoid faulting SwiftData
     // relationships (song.availableDifficulties) during view rendering. Matches
     // the pattern used by SongCard and SongRow.
     @State private var availableDifficulties: [Difficulty] = []
-
-    var showsDeleteButton: Bool {
-        onDelete != nil && !isDeleting
-    }
 
     var body: some View {
         LedgerRow {
@@ -228,36 +171,15 @@ struct SavedSongRow: View {
     // MARK: - Trailing Section
 
     private var trailingSection: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 2) {
-                ForEach(availableDifficulties, id: \.self) { difficulty in
-                    DifficultyPips(difficulty: difficulty, showLabel: false)
-                }
-            }
-
-            if let onDelete = onDelete {
-                if isDeleting {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                            .scaleEffect(0.8)
-                        Text("Deleting...")
-                            .font(.caption)
-                            .foregroundColor(theme.secondary)
-                    }
-                } else {
-                    Button(action: onDelete) {
-                        Text("Delete")
-                    }
-                    .accessibilityIdentifier("savedSongDeleteButton")
-                    .buttonStyle(DestructiveCompactButtonStyle())
-                    .disabled(isDeleting)
-                }
+        HStack(spacing: 2) {
+            ForEach(availableDifficulties, id: \.self) { difficulty in
+                DifficultyPips(difficulty: difficulty, showLabel: false)
             }
         }
     }
 }
 
 #Preview {
-    LibraryView(songs: [], serverSongService: ServerSongService())
+    LibraryView(songs: [])
         .modelContainer(for: Song.self, inMemory: true)
 }

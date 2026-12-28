@@ -12,8 +12,8 @@ import SwiftData
 /// SongLibraryCoverageTests and SecondWaveCoverageTests (HPA-583): adding these
 /// to `SwiftUIRenderingLibraryAndResultsTests` would breach both of that file's
 /// SwiftLint ERROR budgets (struct1 416/600 type body, file 663/1000). The
-/// LibraryView / DownloadedSongsView / SavedSongRow / SongCard
-/// rendered-content contracts have no other owner.
+/// LibraryView / DownloadedSongsView / SongCard rendered-content contracts have
+/// no other owner (SavedSongRow's lives in the other file).
 @Suite("SwiftUI Song Library Rendering Tests", .serialized)
 @MainActor
 struct SwiftUIRenderingSongLibraryTests {
@@ -24,7 +24,7 @@ struct SwiftUIRenderingSongLibraryTests {
     func testLibraryViewEmptyState() async throws {
         try await TestSetup.withTestSetup {
             SwiftUITestUtilities.assertView(
-                LibraryView(songs: [], serverSongService: ServerSongService()),
+                LibraryView(songs: []),
                 containsStrings: [
                     "Downloaded Songs", "0 songs downloaded", "No Downloaded Songs",
                     "Download songs from the server to see them here"
@@ -59,7 +59,7 @@ struct SwiftUIRenderingSongLibraryTests {
             #expect(!filtered.contains { $0.genre == "Rock" || $0.genre == "Pop" })
 
             SwiftUITestUtilities.assertView(
-                LibraryView(songs: allSongs, serverSongService: ServerSongService()),
+                LibraryView(songs: allSongs),
                 containsStrings: ["Downloaded Songs", "2 songs downloaded"],
                 excludesStrings: ["No Downloaded Songs"]
             )
@@ -94,50 +94,7 @@ struct SwiftUIRenderingSongLibraryTests {
             #expect(!downloadedSongs.contains { $0.title == "Streaming Only" })
 
             SwiftUITestUtilities.assertView(
-                LibraryView(songs: allSongs, serverSongService: ServerSongService()),
-                containsStrings: ["Downloaded Songs", "1 songs downloaded"],
-                excludesStrings: ["No Downloaded Songs"]
-            )
-        }
-    }
-
-    @Test("LibraryView downloaded-song filter excludes locally hidden songs")
-    func testLibraryViewDownloadedSongsExcludesLocallyHiddenSongs() async throws {
-        try await TestSetup.withTestSetup {
-            let visibleSong = SwiftUICoverageFixtures.makeSong(
-                title: "Visible Download",
-                genre: "DTX Import"
-            )
-            let hiddenSong = SwiftUICoverageFixtures.makeSong(
-                title: "Deleted Download",
-                genre: "DTX Import"
-            )
-            let streamingSong = SwiftUICoverageFixtures.makeSong(title: "Streaming Only", genre: "Rock", isServerImported: false)
-
-            let downloadedSongs = LibraryView.downloadedSongs(
-                from: [visibleSong, hiddenSong, streamingSong],
-                excluding: [hiddenSong.persistentModelID]
-            )
-
-            #expect(downloadedSongs.map(\.title) == ["Visible Download"])
-        }
-    }
-
-    @Test("LibraryView renders external deleting overlay for a downloaded song")
-    func testLibraryViewDeletingOverlayState() async throws {
-        try await TestSetup.withTestSetup {
-            let song = SwiftUICoverageFixtures.makeSong(
-                title: "Deleting Overlay Song",
-                artist: "Deleting Artist",
-                genre: "DTX Import",
-                charts: [SwiftUICoverageFixtures.makeChart(difficulty: .medium, level: 45)]
-            )
-            let service = ServerSongService()
-            service.deletingSongs.insert(song.persistentModelID)
-
-            // List row text extraction is unreliable; verify the header and that the view mounts.
-            SwiftUITestUtilities.assertView(
-                LibraryView(songs: [song], serverSongService: service),
+                LibraryView(songs: allSongs),
                 containsStrings: ["Downloaded Songs", "1 songs downloaded"],
                 excludesStrings: ["No Downloaded Songs"]
             )
@@ -288,29 +245,7 @@ struct SwiftUIRenderingSongLibraryTests {
         }
     }
 
-    // MARK: - SavedSongRow / SongCard
-
-    @Test("SavedSongRow hides delete button when onDelete is nil")
-    func testSavedSongRowNoDeleteFallback() async throws {
-        try await TestSetup.withTestSetup {
-            let song = SwiftUICoverageFixtures.makeSong(
-                title: "Read Only Song",
-                genre: "DTX Import",
-                charts: [
-                    SwiftUICoverageFixtures.makeChart(difficulty: .expert, level: 90)
-                ]
-            )
-
-            let row = SavedSongRow(song: song, isDeleting: false, onDelete: nil)
-            #expect(!row.showsDeleteButton)
-
-            SwiftUITestUtilities.assertView(
-                row,
-                containsStrings: ["Read Only Song"],
-                excludesStrings: ["Deleting...", "Delete"]
-            )
-        }
-    }
+    // MARK: - SongCard
 
     @Test("SongCard open-button accessibility identifier is unique per song")
     func testSongCardOpenButtonIdentifierIsUniquePerSong() async throws {

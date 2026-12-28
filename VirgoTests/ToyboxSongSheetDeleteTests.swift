@@ -346,10 +346,7 @@ struct ToyboxSongSheetDeleteTests {
             #expect(failed.contains { $0.label == "The song is still here. Try again." })
             #expect(opened.isPresented, "the sheet closed on a failed delete")
             #expect(try storeCounts().songs == 1)
-            // The service's legacy failure notice (removed in 4b): exactly
-            // one, from the service — the sheet's own failure adds none.
-            #expect(service.notices.count == 1)
-            #expect(service.notices.first?.message == "Try deleting it again from Scores.")
+            #expect(service.notices.isEmpty, "no notice is added above the lists")
 
             let semaphore = DispatchSemaphore(value: 0)
             behavior.set(.blocking(semaphore))

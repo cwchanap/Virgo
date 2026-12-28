@@ -15,7 +15,6 @@ struct SongCard: View {
     let clock: PlaybackClock
     /// Length of the clip being previewed, not of the song.
     let clipDuration: TimeInterval
-    let isDeleting: Bool
     let onOpen: () -> Void
     let onPreviewTap: () -> Void
 
@@ -91,7 +90,6 @@ struct SongCard: View {
                 }
             }
         }
-        .disabled(isDeleting)
         .loadSongRelationships(for: song) { data in
             availableDifficulties = data.availableDifficulties
         }

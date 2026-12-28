@@ -36,7 +36,6 @@ struct SongsCardRowTests {
             previewState: state,
             clock: clock ?? PlaybackClock(),
             clipDuration: 30,
-            isDeleting: false,
             onOpen: {},
             onPreviewTap: {}
         )
@@ -91,7 +90,7 @@ struct SongsCardRowTests {
         try await TestSetup.withTestSetup {
             var opened = 0
             let viewport = CGSize(width: 360, height: 100)
-            let row = SongRow(song: makeSong(), isDeleting: false, onOpen: { opened += 1 })
+            let row = SongRow(song: makeSong(), onOpen: { opened += 1 })
                 .frame(width: viewport.width, height: viewport.height)
 
             try withMountedWindow(of: row, viewport: viewport) { window in

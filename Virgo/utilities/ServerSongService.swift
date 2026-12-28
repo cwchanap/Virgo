@@ -133,7 +133,6 @@ class ServerSongService: ObservableObject {
         }
 
         // Copied before the first await: the song is gone once it is deleted.
-        let title = song.title
         let serverSongId = song.serverSongId
         deletingSongs.insert(songKey)
 
@@ -144,12 +143,8 @@ class ServerSongService: ObservableObject {
         }
 
         deletingSongs.remove(songKey)
-        guard success else {
-            notices.append(ServerSongNotice(
-                title: "Couldn’t delete \(title).", message: "Try deleting it again from Scores."
-            ))
-            return false
-        }
+        // The song sheet shows the failure itself; no notice above the lists.
+        guard success else { return false }
         // An old failure must not outlive the song it was about. A new download already running keeps its state.
         if let serverSongId, case .failed? = downloadStates[serverSongId] { downloadStates[serverSongId] = nil }
         // A refresh may have projected flags from the local song before the
@@ -174,8 +169,8 @@ class ServerSongService: ObservableObject {
             let names = missingAudio.map { $0 == .bgm ? "BGM" : "preview" }.joined(separator: " and ")
             let (verb, pronoun) = missingAudio.count == 1 ? ("is", "it") : ("are", "them")
             sentences.append(
-                "The \(names) \(verb) missing. To get \(pronoun), delete the song in Scores and download it again. "
-                    + "Deleting it also erases its scores."
+                "The \(names) \(verb) missing. To get \(pronoun), open the song under Downloaded, "
+                    + "choose Delete song… and download it again. Deleting it also erases its scores."
             )
         }
         guard !sentences.isEmpty else { return }
@@ -195,9 +190,5 @@ class ServerSongService: ObservableObject {
     func isDownloading(_ serverSong: ServerSong) -> Bool {
         if case .downloading = downloadStates[serverSong.songId] { return true }
         return false
-    }
-
-    func isDeleting(_ song: Song) -> Bool {
-        return deletingSongs.contains(song.persistentModelID)
     }
 }
