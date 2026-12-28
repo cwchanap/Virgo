@@ -192,10 +192,14 @@ struct SongsTabView: View {
                     onClose: { openSong = nil },
                     // Delete removes the audio file: stop the clip at once,
                     // playing or still loading, and clear the badge so it
-                    // never restarts — also when the delete fails.
+                    // never restarts — also when the delete fails. Only the
+                    // deleted song's own clip: deleting B leaves A's clip
+                    // playing or loading.
                     onDelete: {
-                        audioPlaybackService.stop()
-                        previewedSongID = nil
+                        if previewedSongID == prepared.content.songID {
+                            audioPlaybackService.stop()
+                            previewedSongID = nil
+                        }
                         return await serverSongService.deleteLocalSong(prepared.song)
                     }
                 )

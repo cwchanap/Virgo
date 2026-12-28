@@ -4,8 +4,8 @@ import SwiftUI
 
 /// `ToyboxDrumRing` variants: the song-card ring (optional preview badge),
 /// the large song-sheet header ring (VIRGO-39, optional preview badge), the
-/// compact summary ring (always noninteractive), and the 48/30 row ring
-/// inside 68pt selectable rows (`toybox-09-scores.html`).
+/// compact summary ring, and the 48/30 row ring inside 68pt selectable rows
+/// (`toybox-09-scores.html`). Any size may carry a preview badge.
 enum ToyboxDrumRingSize: Equatable, Sendable {
     case regular
     case large

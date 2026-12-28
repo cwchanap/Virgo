@@ -249,7 +249,6 @@ struct ContentView: View {
                 speedMultiplier: 0.75
             )
         }
-        try? context.save()
     }
 
     private func seedUITestData(missingFixtures: Set<String>? = nil) {
