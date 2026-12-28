@@ -38,24 +38,30 @@ Non-goals:
 
 | Unit | Responsibility |
 |---|---|
-| `MetronomeView` (rebuilt) | Owns the chosen tempo and time signature, talks to the engine, picks the arrangement. |
+| `MetronomeView` (rebuilt) | Draws the card, picks the arrangement and connects the controls. |
+| `MetronomeControls` (new) | Small main-actor state object: the chosen tempo and time signature, the steps and limits, the wait before a tempo change, the lit beat, and every call to the engine. |
 | `MetronomeBeatRow` (new) | Draws the pads from two values: the number of beats and the lit beat, or none. |
 | Step button style (new) | The board's 22pt corner, drawn with the shared slab. |
 | `ToyboxAppShell` | Paints the Toybox ground for Songs and Metronome. |
 
-The two new pieces live beside the screen, because nothing else uses them. The rest is shared: screen header, card, segmented control, slider, outline and round button styles, confetti. The only change to shared code is a stronger pale tint for the pads (see Beat row).
+The new pieces live beside the screen, because nothing else uses them. `MetronomeControls` takes its sleep function as a parameter, so tests can end the wait themselves instead of racing a clock.
+
+The rest is shared: screen header, card, segmented control, slider, outline and round buttons, confetti. Shared code changes in two places: a pad strength for the pale tint (see Beat row), and `ToyboxRoundIconButton` passes on the shadow that its style already has.
 
 **The screen owns the choice, the engine only plays it.** Gameplay uses the same engine and leaves its own tempo in it, so the screen keeps its own values, as today.
 
 | Event | What the engine gets |
 |---|---|
 | Play | The chosen tempo and time signature |
-| Stop | Stop |
-| Tempo change while running | The new tempo, once it has been still for 100 ms and only if it differs |
-| Time signature change while running | The new signature at once. The bar starts again at beat 1 |
+| Stop | Stop. A waiting tempo change is dropped, because Play passes the tempo anyway |
+| Tempo change while running | The new tempo, once it has been still for 100 ms, and only if the engine still runs and has another tempo |
+| Time signature change while running | The new signature at once. If a tempo change is waiting, the wait ends and the engine gets both together. The bar starts again at beat 1 |
 | Any change while stopped | Nothing. Play passes both values |
 | Volume | The new volume at once. The gameplay click shares it, as today |
 | Test | One accented click |
+| The screen goes away (a chart opens) | Nothing. A waiting tempo change is dropped |
+
+The tempo is sent along with a signature change, not dropped, so the engine never plays another tempo than the one on screen. It also saves a second restart of the bar a moment later.
 
 The old screen also set up the engine when it appeared. That is no longer needed, because Play passes both values.
 
@@ -72,11 +78,16 @@ The metronome keeps running when the player opens another tab of the dock, as to
 
 **Tempo:** 60 to 200 BPM in whole steps, starting at 120, as today. The step buttons stop at the ends.
 
-**Beat row:** tomato, sun, mint and sky, then again from tomato, so beat 5 is tomato like beat 1. The downbeat pad is larger and every pad has its number, so nothing depends on colour. The lit pad has its full colour, a ring in the card colour, and sits in its shadow like a pressed button.
+**Beat row:** tomato, sun, mint and sky, then again from tomato, so beat 5 is tomato like beat 1. The downbeat pad is larger and every pad has its number, so nothing depends on colour.
 
-The other pads use the board's tint, 30% colour in Light and 50% in Dark. That is stronger than the tint of song cards (16% and 22%), so the shared tint function takes an optional strength. Numbers keep a contrast of at least 3:1, the limit for text of this size.
+| Pad | Fill | Number | Edge |
+|---|---|---|---|
+| Lit | The full candy colour | `textOnCandy` | `outline`, then a ring in the `card` colour inside it: 5pt, or 3pt on pads smaller than 70pt. Shifted into its shadow like a pressed button |
+| Not lit | The pad tint: 30% colour in Light, 50% in Dark | `ink` | `outline`, with the small hard shadow |
 
-**Play/Stop:** one 84pt ink button. Play when stopped, stop when running.
+The pad tint is stronger than the tint of song cards (16% and 22%). Both strengths live in `ToyboxThemeHex` as two named cases, card and pad, so no view chooses numbers per mode. With these roles every number has a contrast of at least 3.6:1. The limit for text of this size is 3:1. The outline does not reach 3:1 on the Dark tints, as on the board. That is accepted, because pads are not controls and the number carries the meaning.
+
+**Play/Stop:** one 84pt ink button (72pt in the short arrangement) with the board's 6pt hard shadow. Play when stopped, stop when running.
 
 **Confetti:** the existing component with its own shapes and places, not the board's eight pieces.
 
@@ -89,13 +100,13 @@ VoiceOver: "120 BPM", "Slower by 10 BPM" (and so on), "Tempo", "Volume, 70 perce
 | Arrangement | When | Difference |
 |---|---|---|
 | Regular | 800pt or wider, and at least 680pt high | The board |
-| Short | 800pt or wider, and less high | Compact header, smaller number and pads, Play/Stop to the left of the pads |
+| Short | 800pt or wider, and less high | Compact header at the left edge, smaller number and pads, Play/Stop to the left of the pads |
 | Narrow | Below 800pt | One column: volume under the time signature, step buttons under the number. Step buttons and pads shrink to fit the card |
 
 - The card is at most 900 × 640pt and centred. In the narrow arrangement it fills the width.
-- Confetti shows from 1100pt. From there the card is `0.76 × width − 48` wide, up to 900pt, so it never covers a shape. That gives the board's 900pt at 1280, and about 860pt on an 11-inch iPad.
+- Confetti shows from 1100pt. From there the card is `0.76 × width − 64` wide, up to 900pt, which leaves at least 8pt between the card's shadow and the nearest shape. That gives the board's 900pt at 1280, and about 845pt on an 11-inch iPad.
 - When the content does not fit, the whole screen scrolls.
-- Text grows with the system setting up to xxxLarge. Beyond that the top row would get wider than the card. The tempo number and the pad numbers keep their size, because they are already large.
+- Text grows with the system setting up to xxxLarge. Beyond that the top row would get wider than the card. The tempo number and the pad numbers keep their size, because they are already large. They use `RubikFont` directly, since the `ToyboxType` roles always scale.
 
 ## Key trade-offs
 

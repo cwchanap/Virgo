@@ -10,15 +10,17 @@ One PR for the whole ticket. The spec owns the design values and decisions. This
 
 Nothing on screen changes in this step.
 
-- [ ] Give the shared pale tint an optional strength. Song cards keep theirs.
+- [ ] Give the shared pale tint its two named strengths, card and pad, in `ToyboxThemeHex`. Song cards keep theirs. Add the contrast test (check B.8) beside the one for song cards.
+- [ ] Let `ToyboxRoundIconButton` pass on a shadow. The default stays none.
 - [ ] Add `MetronomeBeatRow` and the step button style beside the screen, with previews in Light and Dark and tests for the row.
+- [ ] Add `MetronomeControls` with its unit tests (checks B.3 to B.5).
 
 ### 2. Switch to the new screen
 
-- [ ] Rebuild `MetronomeView`: state, engine calls and the three arrangements, as the spec describes. The 100 ms wait is a parameter with that default, so tests can use a longer one.
+- [ ] Rebuild `MetronomeView`: `MetronomeControls` and the three arrangements, as the spec describes.
 - [ ] Paint the Toybox ground for Metronome in `ToyboxAppShell`, and update the test that expects the old ground there.
-- [ ] Delete everything the spec lists under "Removed", with the tests that only covered it. Keep the engine tests in `MetronomeBasicTests`.
-- [ ] Move the hosted shell tests that look for the old texts ("Test Click", practice tips) to the new ones. Update the comments in `ContentView` and `ToyboxAppShell` that describe the old screen.
+- [ ] Delete everything the spec lists under "Removed", with the tests that only covered it, in `MetronomeBasicTests` and `ComponentRefactoringTests`. Keep the engine tests in `MetronomeBasicTests`.
+- [ ] Move the tests that know the old screen to the new one: "Test Click" in `ToyboxAppShellEnvironmentTests`, the practice tips test in `SwiftUIRenderingSettingsAndHeaderTests`, and the short window test in `ToyboxAppShellTests+Hosted`, which checks that Play/Stop can be reached instead of a scroll range above 100pt. Update the comments in `ContentView` and `ToyboxAppShell` that describe the old screen.
 - [ ] Add the hosted tests of parts B and C.
 
 ### 3. UI tests, guidance and live checks
@@ -36,19 +38,22 @@ Live checks run on one platform, an iPad simulator, through XcodeBuildMCP. The a
 
 1. `swiftlint lint` reports no new errors.
 2. `VirgoTests` and `VirgoUITests` pass on macOS, run serially with parallel testing off.
-3. The iPad simulator build succeeds (`build_sim`).
+3. `ToyboxTypeAccessibilityTests` pass on an iPad simulator (`test_sim`, parallel testing off). This also proves that the iPad build works, and it is the only suite that runs check C.7.
 4. `grep -rnE "MetronomeSettingsView|MetronomeButtonStyle|MetronomeComponent|BeatIndicatorState|PracticeTipRow|Perfect your timing" Virgo VirgoTests VirgoUITests --include=*.swift` finds nothing.
 5. `git diff --name-only` against the base lists no file named `Metronome*Engine.swift`.
 
 ### B. Behaviour (macOS tests, with the recording audio driver)
 
+Checks 3 to 5 test `MetronomeControls` with a sleep that the test ends itself, so no check depends on real time. The engine does not start its timer in tests, but a tempo or signature change while it runs does start a real one. So every running test stops the engine at the end.
+
 1. **One lit beat:** for 2 to 5 beats and every lit position, exactly one pad reads "playing". With no lit beat, none does. In every case beat 1 is the larger pad and reads "downbeat".
 2. **Play and Stop:** in the hosted screen, Play starts the engine with the tempo and signature on screen, and one pad is lit. Stop leaves none lit.
-3. **Tempo while running:** with the wait set well above the time three presses take, three presses on +1 show 123 at once while the engine still has 120. After the wait the engine has 123.
+3. **Tempo while running:** after three steps of +1 the chosen tempo is 123 and the engine still has 120. When the wait ends, the engine gets 123, once. With Stop before the end of the wait, or when the screen goes away, it gets nothing. Play after such a Stop starts at 123.
 4. **Limits and stopped changes:** −10 at 65 gives 60 and +10 at 195 gives 200. While stopped, tempo and signature changes do not reach the engine until Play.
-5. **Signature while running:** going from 5/4 to 2/4 gives the engine 2/4 and shows two pads, at most one lit. Test plays exactly one accented click at the current volume, also when stopped.
+5. **Signature while running:** going from 5/4 to 2/4 gives the engine 2/4 at once and leaves at most one of two pads lit. With a tempo change waiting, the engine has both new values at once, and nothing more arrives when the wait would have ended. Test plays exactly one accented click at the current volume, running or stopped. The test counts only clicks without a scheduled time, because the timer's own clicks always have one.
 6. **UI test, default Mac window:** Play and +10 can be clicked without scrolling. After Play the button reads "Stop" and a pad reads "playing". After Stop no pad does.
 7. **Kept state:** the existing UI test still finds 130 BPM after visiting other tabs.
+8. **Contrast:** for the four pad colours in Light and Dark, the number has at least 3:1 on the pad tint (`ink`) and on the full colour (`textOnCandy`).
 
 ### C. Hosted renders (macOS unit tests, PNGs written to `TOYBOX_ARTIFACT_DIR`)
 
@@ -57,7 +62,7 @@ Sizes are the space above the dock. Light and Dark each.
 1. **1280 × 744:** running 4/4 on beat 2 matches the update board. Stopped, and 5/4 on beat 1, match the states board.
 2. **1024 × 452 (default Mac window) and 834 × 1106:** match the states board. Everything is visible without scrolling, and Play/Stop is fully inside the viewport.
 3. **390 × 756:** stopped 4/4 and running 5/4 match the states board, with nothing cut or overlapping.
-4. **Confetti:** at 1100, 1180 and 1280 wide no shape touches the card or its shadow. At 1099 there is no confetti.
+4. **Confetti:** at 1100, 1180 and 1280 wide there are at least 8pt between every shape and the card with its shadow. At 1099 there is no confetti.
 5. **Tight windows:** at 320 × 480 and 520 × 392 the screen scrolls, nothing is wider than the window, and Play/Stop can be reached.
 6. **In the shell:** with Metronome selected, the band behind the dock has the Toybox ground.
 7. **Large text (iPad simulator, in `ToyboxTypeAccessibilityTests`, which CI runs there):** at xxxLarge and at the largest accessibility size, nothing is wider than the window at 320, 390, 799, 800, 834 and 1180pt.
@@ -77,4 +82,4 @@ An agent cannot hear the clicks. B checks the calls to the audio driver, and the
 
 ## Handoff
 
-The implementation PR lists what differs from the board on purpose: the app's own confetti shapes and slider knob, a card narrower than 900pt below 1248pt so it clears the confetti, and the short arrangement for the default Mac window.
+The implementation PR lists what differs from the board on purpose: the app's own confetti shapes and slider knob, a card narrower than 900pt in windows narrower than about 1270pt so it clears the confetti, and the short arrangement for the default Mac window.
