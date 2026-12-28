@@ -319,7 +319,13 @@ migration completes. The Engraved guidance above stays in force until then.
 and the server list it hosts: `ServerSongsView` and `ServerSongRow`), Metronome, gameplay, and session results
 (`SessionResultsView`). Results are no sheet: `GameplayView` shows them in the same window, over the gameplay
 column, which stays mounted but hidden (`toyboxKeptMounted`) so Play again starts at once. All their texts come
-from one value, `SessionResultsContent`, set when a run ends. The floating-dock shell (`ToyboxAppShell`)
+from one value, `SessionResultsContent`, set when a run ends. Tapping a song
+presents the Toybox song sheet (`SongSheet`, which draws copied `SongSheetContent` values because it
+deletes its own song); the difficulty picker is gone, and the sheet is the only place a song is
+deleted — the Scores list has no Delete button and `ServerSongService.deleteLocalSong` no longer
+posts a notice. UI-test seeds (`-UITesting`) record two Thunder Beat attempts (a full-speed Easy
+best and a 75% Medium run, through `ScorePersistenceService.recordAttempt`) so the sheet's score
+chips render without playing. The floating-dock shell (`ToyboxAppShell`)
 paints the ground around the dock for the selected destination: Toybox for Songs and Metronome, Engraved for the
 rest (`ShellGround`). `MetronomeScreen` draws the metronome and `MetronomeControls`, one for the whole app like
 the engine, owns the chosen tempo and time signature. Each tempo or signature set on a running `MetronomeEngine`
@@ -374,7 +380,9 @@ cross-platform `Font(ctFont)`. `ToyboxType` roles are `ToyboxFontSpec` values ap
   `ToyboxSongTint` (deterministic CryptoKit SHA-256 first-byte `% 6` over `ServerSong.songId` /
   `Song.serverSongId`; `nil` → `.sun`).
 - `Virgo/components/Toybox/`: `ToyboxCard`, `ToyboxButtons` (ink pill, outline, round icon,
-  destructive text), `ToyboxSegmentedControl`, `ToyboxSlider`, `ToyboxToggle`, `ToyboxFeedback`
+  destructive text), `ToyboxSheet` (the one shared `.sheet` presentation — iPad uses the **filled**
+  sheet style because iPadOS does not draw a clear sheet; macOS keeps **floating** pending
+  real-sheet confirmation), `ToyboxSegmentedControl`, `ToyboxSlider`, `ToyboxToggle`, `ToyboxFeedback`
   (chip, status label, alert bar, empty-state card), `ToyboxConfirmation` (card, guard,
   `.toyboxConfirmation(...)` native sheet), `ToyboxDrumRing` + `ToyboxPreviewBadge`,
   `ToyboxDifficultyPads` (on the existing `Difficulty`), `ToyboxSticker` + `ToyboxJudgmentBadge`,
