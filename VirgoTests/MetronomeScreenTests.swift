@@ -229,13 +229,14 @@ struct MetronomeScreenTests {
             MetronomeScreen(metronome: rig.metronome, controls: rig.controls), size: size, colorScheme: .light
         )
         let cardWidth = MetronomeLayout(size: size).cardWidth
-        let cardStart = Int((CGFloat(width) - cardWidth) / 2)
-        let shadowEnd = Int(((CGFloat(width) + cardWidth) / 2 + ToyboxMetrics.cardShadow).rounded(.up))
+        // The card is drawn on whole pixels. The pixel beside it can hold a trace of its rounded corners.
+        let cardStart = Int(((CGFloat(width) - cardWidth) / 2).rounded())
+        let shadowEnd = Int(((CGFloat(width) + cardWidth) / 2 + ToyboxMetrics.cardShadow).rounded())
         // Below the header, down to the end of the screen.
         let rows = 110..<bitmap.height
 
-        #expect(paintedPixels(bitmap, columns: (cardStart - 9)..<(cardStart - 1), rows: rows) == 0)
-        #expect(paintedPixels(bitmap, columns: (shadowEnd + 1)..<(shadowEnd + 9), rows: rows) == 0)
+        #expect(paintedPixels(bitmap, columns: (cardStart - 8)..<(cardStart - 1), rows: rows) == 0)
+        #expect(paintedPixels(bitmap, columns: (shadowEnd + 1)..<(shadowEnd + 8), rows: rows) == 0)
         let shapes = paintedPixels(bitmap, columns: 0..<(cardStart - 1), rows: rows)
         #expect(width < 1100 ? shapes == 0 : shapes > 500, "\(shapes) painted pixels beside the card")
     }
