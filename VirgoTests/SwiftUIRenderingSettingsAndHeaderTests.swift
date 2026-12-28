@@ -205,6 +205,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
                 MetronomeView()
             }
             .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
+            .environmentObject(MetronomeControls.silent())
 
             SwiftUITestUtilities.assertViewWithEnvironment(view)
         }
@@ -374,7 +375,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
     @Test("MainMenuView renders the start menu without entering ContentView")
     func testMainMenuViewRendersStartMenu() async throws {
         try await TestSetup.withTestSetup {
-            let menu = MainMenuView()
+            let menu = MainMenuView(metronomeControls: .silent())
 
             SwiftUITestUtilities.assertView(
                 menu,

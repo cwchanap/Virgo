@@ -8,8 +8,9 @@
 import Combine
 import Foundation
 
-/// The screen owns the choice and the engine only plays it, because gameplay uses the same
-/// engine and leaves its own tempo in it.
+/// The controls own the choice and the engine only plays it, because gameplay uses the same
+/// engine and leaves its own tempo in it. The app has one engine, so it also has one of these:
+/// every window shows and changes the same choice, also a window opened while the metronome plays.
 ///
 /// The engine starts the bar again, with an accented click, each time its tempo or time
 /// signature is set while it plays. So a tempo change waits until the tempo has been still
@@ -35,11 +36,6 @@ final class MetronomeControls: ObservableObject {
     ) {
         self.metronome = metronome
         self.waitForStillness = waitForStillness
-        // On macOS the metronome keeps playing after its window closes. A new window shows what plays.
-        if metronome.isEnabled {
-            tempo = Int(metronome.bpm.rounded())
-            timeSignature = metronome.timeSignature
-        }
     }
 
     /// The beat that plays now, or none while stopped.
@@ -69,10 +65,11 @@ final class MetronomeControls: ObservableObject {
         guard metronome.isEnabled else { return }
 
         dropWaitingTempoChange()
+        let playingTempo = metronome.bpm
         waitingTempoChange = Task { [weak self, waitForStillness] in
             await waitForStillness()
             guard !Task.isCancelled else { return }
-            self?.sendTempo()
+            self?.sendTempo(replacing: playingTempo)
         }
     }
 
@@ -104,8 +101,9 @@ final class MetronomeControls: ObservableObject {
         waitingTempoChange = nil
     }
 
-    private func sendTempo() {
-        guard metronome.isEnabled, metronome.bpm != Double(tempo) else { return }
+    /// Sends nothing if the engine got another tempo during the wait: a chart in another window set it.
+    private func sendTempo(replacing playingTempo: Double) {
+        guard metronome.isEnabled, metronome.bpm == playingTempo, playingTempo != Double(tempo) else { return }
         metronome.updateBPM(Double(tempo))
     }
 }

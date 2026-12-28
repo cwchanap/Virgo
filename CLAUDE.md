@@ -321,9 +321,10 @@ and the server list it hosts: `ServerSongsView` and `ServerSongRow`), Metronome,
 column, which stays mounted but hidden (`toyboxKeptMounted`) so Play again starts at once. All their texts come
 from one value, `SessionResultsContent`, set when a run ends. The floating-dock shell (`ToyboxAppShell`)
 paints the ground around the dock for the selected destination: Toybox for Songs and Metronome, Engraved for the
-rest (`ShellGround`). `MetronomeScreen` draws the metronome and `MetronomeControls` owns the chosen tempo and time
-signature. Each tempo or signature set on a running `MetronomeEngine` restarts the bar with an accented click, so
-`MetronomeControls` sends a tempo only after 100 ms of stillness, and both together through one stop and start.
+rest (`ShellGround`). `MetronomeScreen` draws the metronome and `MetronomeControls`, one for the whole app like
+the engine, owns the chosen tempo and time signature. Each tempo or signature set on a running `MetronomeEngine`
+restarts the bar with an accented click, so `MetronomeControls` sends a tempo only after 100 ms of stillness, and
+both together through one stop and start.
 
 **Theme & appearance:** `ToyboxTheme.light` / `.dark` / `.resolve(_ colorScheme: ColorScheme)`;
 components read `@Environment(\.colorScheme)` directly — there is no second theme

@@ -116,6 +116,49 @@ struct MetronomeScreenTests {
         #expect(playingPads(session.labels().labels).isEmpty)
     }
 
+    @Test("two windows show and change the same metronome, and so does one opened later")
+    func windowsShareTheMetronome() async throws {
+        let rig = MetronomeTestRig(timeSignature: .twoFour)
+        func window() -> HostedAccessibilitySession {
+            HostedAccessibilitySession(
+                of: MetronomeView().environmentObject(rig.metronome).environmentObject(rig.controls),
+                viewport: CGSize(width: 1024, height: 452)
+            )
+        }
+        let first = window()
+        let second = window()
+        defer {
+            first.close()
+            second.close()
+            rig.finish()
+        }
+
+        #expect(second.press(targetLabel: "Play").accepted)
+        try await rig.waitUntil("playback starts") { rig.metronome.isEnabled }
+        #expect(first.press(targetLabel: "Faster by 10 BPM").accepted)
+        try await rig.waitUntil("the wait starts") { rig.waits.count == 1 }
+
+        // The other window stops, goes from 130 to 110 and plays again before that wait ends.
+        #expect(second.press(targetLabel: "Stop").accepted)
+        try await rig.waitUntil("playback stops") { !rig.metronome.isEnabled }
+        #expect(second.press(targetLabel: "Slower by 10 BPM").accepted)
+        #expect(second.press(targetLabel: "Slower by 10 BPM").accepted)
+        #expect(second.press(targetLabel: "Play").accepted)
+        try await rig.waitUntil("playback starts again") { rig.metronome.isEnabled }
+        await rig.endWait(0)
+        #expect(rig.metronome.bpm == 110)
+
+        #expect(second.press(targetLabel: "5/4").accepted)
+        let later = window()
+        defer { later.close() }
+        for session in [first, second, later] {
+            let labels = session.labels().labels
+            #expect(labels.contains("110 BPM"))
+            #expect(labels.contains("Stop"))
+            #expect(labels.contains { $0 == "5" || $0 == "5, playing" }, "no fifth pad: \(labels)")
+        }
+    }
+
     @Test("a waiting tempo is dropped when the screen goes away")
     func screenGoesAway() async throws {
         let rig = MetronomeTestRig()

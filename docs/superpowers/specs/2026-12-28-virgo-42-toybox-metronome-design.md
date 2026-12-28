@@ -24,7 +24,7 @@ In scope:
 Non-goals:
 
 - Any change to the metronome engines or their timing.
-- Tap tempo, subdivisions, saved presets, or remembering the tempo after gameplay or a restart.
+- Tap tempo, subdivisions, saved presets, or remembering the tempo after a restart.
 - A keyboard shortcut for Play/Stop.
 - Security hardening and rare edge cases.
 
@@ -48,20 +48,23 @@ The new pieces live beside the screen, because nothing else uses them. `Metronom
 
 The rest is shared: screen header, card, segmented control, slider, outline and round buttons, confetti. Shared code changes in two places: a pad strength for the pale tint (see Beat row), and `ToyboxRoundIconButton` passes on the shadow that its style already has.
 
-**The screen owns the choice, the engine only plays it.** Gameplay uses the same engine and leaves its own tempo in it, so the screen keeps its own values, as today.
+**The controls own the choice, the engine only plays it.** Gameplay uses the same engine and leaves its own tempo in it, so the controls keep their own values and never read them back from the engine.
+
+**One engine, one `MetronomeControls`.** The app creates both, and every window uses them. So two iPad windows, or a Mac window opened again while the metronome plays, always show the same tempo, time signature and waiting change. The choice also survives gameplay, which the old screen forgot. `MainMenuView` gets the controls as a parameter, because a modifier in `VirgoApp` would change the window's content type and break window restoration on macOS.
 
 | Event | What the engine gets |
 |---|---|
 | Play | The chosen tempo and time signature |
 | Stop | Stop. A waiting tempo change is dropped, because Play passes the tempo anyway |
-| Tempo change while running | The new tempo, once it has been still for 100 ms, and only if the engine still runs and has another tempo. Each further change starts the wait again |
+| Tempo change while running | The new tempo, once it has been still for 100 ms, and only if the engine still runs, still has the tempo it had before the change, and that is another one. Each further change starts the wait again |
 | Time signature change while running | The new signature at once, and the bar starts again at beat 1. If the engine also lacks the chosen tempo, the wait ends, and the engine is stopped and started once with both values |
 | The selected time signature is tapped again | Nothing |
 | Any change while stopped | Nothing. Play passes both values |
 | Volume | The new volume at once. The gameplay click shares it, as today |
 | Test | One accented click |
 | The screen goes away (a chart opens) | Nothing. A waiting tempo change is dropped |
-| A new window opens while the metronome plays (macOS) | Nothing. The screen starts with the tempo and time signature that play |
+| Another window opens | Nothing. It shows the same choice |
+| A chart sets its own tempo during the wait (another iPad window) | Nothing. The waiting tempo change is not sent |
 
 The tempo is sent along with a signature change, not dropped, so the engine never plays another tempo than the one on screen. Both go through one stop and start, because the engine's setters restart the bar one by one, also in its combined `update` and `configure` calls, and the first restart can already have queued a click. Stopping also clears queued clicks. The button and pads may show the stopped state for a frame, which is accepted for this rare case.
 
@@ -114,4 +117,5 @@ VoiceOver: "120 BPM", "Slower by 10 BPM" (and so on), "Tempo", "Volume, 70 perce
 
 - **A tempo change is heard about a tenth of a second late,** in exchange for a slider without a burst of clicks. The beat still restarts once per change, because that is how the engine works.
 - **A third arrangement for short windows.** It costs one more layout, but without it the main button is hidden in the app's default Mac window. The iPad mini in landscape uses it too.
+- **A chart that plays in another iPad window shares the engine.** Stop, tempo and time signature on the Metronome screen then change that chart's click, as on the old screen. Separating the two needs a change to the engine.
 - **Existing confetti and slider looks win over the board** where they differ in detail, so the app has one version of each.

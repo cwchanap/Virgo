@@ -20,7 +20,8 @@ struct VirgoApp: App {
     @NSApplicationDelegateAdaptor(MacSingleWindowDelegate.self) private var appDelegate
     #endif
 
-    @StateObject private var sharedMetronome = MetronomeEngine()
+    @StateObject private var sharedMetronome: MetronomeEngine
+    @StateObject private var sharedMetronomeControls: MetronomeControls
     @StateObject private var sharedPracticeSettings = PracticeSettingsService()
 
     var sharedModelContainer: ModelContainer = {
@@ -48,6 +49,9 @@ struct VirgoApp: App {
     }()
 
     init() {
+        let metronome = MetronomeEngine()
+        _sharedMetronome = StateObject(wrappedValue: metronome)
+        _sharedMetronomeControls = StateObject(wrappedValue: MetronomeControls(metronome: metronome))
         AppFonts.registerAll()
         if VirgoAppLaunchBehavior.shouldDisableAnimations(arguments: ProcessInfo.processInfo.arguments) {
             #if canImport(UIKit)
@@ -65,7 +69,7 @@ struct VirgoApp: App {
         // window state restoration to fail (window=0x0), leaving the app running
         // with no window. These modifiers are applied inside MainMenuView.body
         // instead, which keeps the WindowGroup content type stable.
-        MainMenuView()
+        MainMenuView(metronomeControls: sharedMetronomeControls)
             .environmentObject(sharedMetronome)
             .environmentObject(sharedPracticeSettings)
     }
