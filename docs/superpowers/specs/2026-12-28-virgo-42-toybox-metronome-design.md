@@ -105,7 +105,7 @@ VoiceOver: "120 BPM", "Slower by 10 BPM" (and so on), "Tempo", "Volume, 70 perce
 | Narrow | Below 800pt | One column: volume under the time signature, step buttons under the number. Step buttons and pads shrink to fit the card |
 
 - The card is at most 900 × 640pt and centred. In the narrow arrangement it fills the width.
-- Confetti shows from 1100pt. From there the card is `0.76 × width − 64` wide, up to 900pt, which leaves at least 8pt between the card's shadow and the nearest shape. That gives the board's 900pt at 1280, and about 845pt on an 11-inch iPad.
+- Confetti shows from 1100pt. From there the card is `0.76 × width − 68` wide, up to 900pt, which leaves at least 8pt between the card's shadow and the nearest shape. That gives the board's 900pt at 1280, and about 840pt on an 11-inch iPad.
 - When the content does not fit, the whole screen scrolls.
 - Text grows with the system setting up to xxxLarge. Beyond that the top row would get wider than the card. The tempo number and the pad numbers keep their size, because they are already large. They use `RubikFont` directly, since the `ToyboxType` roles always scale.
 

@@ -49,7 +49,7 @@ struct MetronomeLayout: Equatable {
     var cardWidth: CGFloat {
         let available = max(0, width - margins.leading - margins.trailing)
         if arrangement == .narrow { return available }
-        return min(900, hasConfetti ? 0.76 * width - 64 : available)
+        return min(900, hasConfetti ? 0.76 * width - 68 : available)
     }
 
     /// The card grows to this height when there is room, and no further. Narrow cards fit their content.
