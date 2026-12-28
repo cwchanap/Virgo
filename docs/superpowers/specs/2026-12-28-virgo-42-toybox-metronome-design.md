@@ -1,0 +1,104 @@
+# VIRGO-42 — Toybox metronome screen
+
+2026-12-28 · Proposed · [VIRGO-42](https://app.plane.so/cwchanap/browse/VIRGO-42/) (was HPA-1022) · Roadmap VIRGO-34 · [Implementation plan](../plans/2026-12-28-virgo-42-toybox-metronome.md)
+
+Baseline: main `566cb77`. Both blockers (VIRGO-35 foundations, VIRGO-49 Toybox refresh) are done. VIRGO-39 (song sheet) is planned but not built. Neither ticket waits for the other.
+
+Design source, all attached to the ticket:
+
+- **Update board (2026-12-19):** the running 4/4 state at 1280 × 832, Light and Dark. It wins where boards differ.
+- **States board (2026-12-28, `virgo-42-metronome-states`):** drawn for this plan. Stopped, 5/4, the default Mac window, iPad portrait and 390pt.
+- **Earlier board (2026-12-12):** history only.
+
+## Goal and scope
+
+Rebuild the Metronome screen in Toybox as one card, following Light and Dark.
+
+In scope:
+
+1. The card: time signature, volume, Test, tempo number, four step buttons, tempo slider, beat row, Play/Stop.
+2. Three arrangements: regular, short window and narrow.
+3. The Toybox ground behind the dock while Metronome is selected.
+4. Removing the old metronome views, including one that no screen uses.
+
+Non-goals:
+
+- Any change to the metronome engines or their timing.
+- Tap tempo, subdivisions, saved presets, or remembering the tempo after gameplay or a restart.
+- A keyboard shortcut for Play/Stop.
+- Security hardening and rare edge cases.
+
+## Two findings that shape the design
+
+**1. Changing the tempo while it runs restarts the beat.** The engine starts again at beat 1, with an accented click, each time its tempo is set. The old screen sets the tempo and the time signature on every slider step, so a drag from 120 to 160 can fire a burst of dozens of accented clicks. The engine is out of scope, so the screen avoids it: the number and the slider follow the finger at once, and the engine gets the tempo when it has been still for 100 ms. Gameplay's speed slider waits the same time.
+
+**2. The board does not fit the default Mac window.** That window is 1024 × 540, which leaves about 450pt above the dock. The board needs about 680pt, so Play would be below the fold, as Start is today. A short arrangement keeps every control visible.
+
+## Architecture
+
+| Unit | Responsibility |
+|---|---|
+| `MetronomeView` (rebuilt) | Owns the chosen tempo and time signature, talks to the engine, picks the arrangement. |
+| `MetronomeBeatRow` (new) | Draws the pads from two values: the number of beats and the lit beat, or none. |
+| Step button style (new) | The board's 22pt corner, drawn with the shared slab. |
+| `ToyboxAppShell` | Paints the Toybox ground for Songs and Metronome. |
+
+The two new pieces live beside the screen, because nothing else uses them. The rest is shared: screen header, card, segmented control, slider, outline and round button styles, confetti. The only change to shared code is a stronger pale tint for the pads (see Beat row).
+
+**The screen owns the choice, the engine only plays it.** Gameplay uses the same engine and leaves its own tempo in it, so the screen keeps its own values, as today.
+
+| Event | What the engine gets |
+|---|---|
+| Play | The chosen tempo and time signature |
+| Stop | Stop |
+| Tempo change while running | The new tempo, once it has been still for 100 ms and only if it differs |
+| Time signature change while running | The new signature at once. The bar starts again at beat 1 |
+| Any change while stopped | Nothing. Play passes both values |
+| Volume | The new volume at once. The gameplay click shares it, as today |
+| Test | One accented click |
+
+The old screen also set up the engine when it appeared. That is no longer needed, because Play passes both values.
+
+**The lit beat** is the engine's current beat while it runs, and none when it is stopped. So one pad at most can be lit. The screen observes the engine directly, which the ticket allows. Beats change without animation, so the light is never late.
+
+The metronome keeps running when the player opens another tab of the dock, as today.
+
+### Removed
+
+- `MetronomeSettingsView`, `MetronomeButtonStyle` and `PracticeTipRow`, replaced by the new screen.
+- `MetronomeComponent` and `BeatIndicatorState`, which only tests use.
+
+## What the screen shows
+
+**Tempo:** 60 to 200 BPM in whole steps, starting at 120, as today. The step buttons stop at the ends.
+
+**Beat row:** tomato, sun, mint and sky, then again from tomato, so beat 5 is tomato like beat 1. The downbeat pad is larger and every pad has its number, so nothing depends on colour. The lit pad has its full colour, a ring in the card colour, and sits in its shadow like a pressed button.
+
+The other pads use the board's tint, 30% colour in Light and 50% in Dark. That is stronger than the tint of song cards (16% and 22%), so the shared tint function takes an optional strength. Numbers keep a contrast of at least 3:1, the limit for text of this size.
+
+**Play/Stop:** one 84pt ink button. Play when stopped, stop when running.
+
+**Confetti:** the existing component with its own shapes and places, not the board's eight pieces.
+
+VoiceOver: "120 BPM", "Slower by 10 BPM" (and so on), "Tempo", "Volume, 70 percent", "Play one test click", "Play" or "Stop". Each pad reads its number, with "downbeat" or "playing" where it applies. Icon-only buttons get a tooltip on macOS.
+
+## Layout
+
+"Height" is the space above the dock.
+
+| Arrangement | When | Difference |
+|---|---|---|
+| Regular | 800pt or wider, and at least 680pt high | The board |
+| Short | 800pt or wider, and less high | Compact header, smaller number and pads, Play/Stop to the left of the pads |
+| Narrow | Below 800pt | One column: volume under the time signature, step buttons under the number. Step buttons and pads shrink to fit the card |
+
+- The card is at most 900 × 640pt and centred. In the narrow arrangement it fills the width.
+- Confetti shows from 1100pt. From there the card is `0.76 × width − 48` wide, up to 900pt, so it never covers a shape. That gives the board's 900pt at 1280, and about 860pt on an 11-inch iPad.
+- When the content does not fit, the whole screen scrolls.
+- Text grows with the system setting up to xxxLarge. Beyond that the top row would get wider than the card. The tempo number and the pad numbers keep their size, because they are already large.
+
+## Key trade-offs
+
+- **A tempo change is heard about a tenth of a second late,** in exchange for a slider without a burst of clicks. The beat still restarts once per change, because that is how the engine works.
+- **A third arrangement for short windows.** It costs one more layout, but without it the main button is hidden in the app's default Mac window. The iPad mini in landscape uses it too.
+- **Existing confetti and slider looks win over the board** where they differ in detail, so the app has one version of each.
