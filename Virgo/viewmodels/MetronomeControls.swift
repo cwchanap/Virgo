@@ -42,6 +42,12 @@ final class MetronomeControls: ObservableObject {
         metronome.isEnabled ? metronome.currentBeat : nil
     }
 
+    /// In whole percent. The engine's `Float` turns 0.7 into 0.69999999, and the slider's keyboard and
+    /// VoiceOver steps would then end where they started.
+    var volume: Double {
+        (Double(metronome.volume) * 100).rounded() / 100
+    }
+
     func togglePlayback() {
         dropWaitingTempoChange()
         if metronome.isEnabled {

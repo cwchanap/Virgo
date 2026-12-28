@@ -226,7 +226,22 @@ struct MetronomeControlsTests {
         #expect(rig.driver.stopCallCount == stops)
     }
 
-    // MARK: - Test click
+    // MARK: - Volume and Test click
+
+    @Test("keyboard and VoiceOver steps move the volume all the way up and down")
+    func volumeSteps() {
+        let rig = MetronomeTestRig()
+        func steps(_ direction: Int) -> [Int] {
+            (1...10).map { _ in
+                let next = ToyboxSliderMath.adjusted(rig.controls.volume, direction: direction, in: 0...1, step: nil)
+                rig.controls.setVolume(next)
+                return Int((rig.metronome.volume * 100).rounded())
+            }
+        }
+        #expect(rig.controls.volume == 0.7)
+        #expect(steps(1) == [80, 90, 100, 100, 100, 100, 100, 100, 100, 100])
+        #expect(steps(-1) == [90, 80, 70, 60, 50, 40, 30, 20, 10, 0])
+    }
 
     @Test("Test plays one accented click at the current volume, stopped or running")
     func testClick() async throws {
