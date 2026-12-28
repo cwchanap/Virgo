@@ -221,12 +221,10 @@ final class SongsTabUITests: XCTestCase {
         XCTAssertTrue(noPreview.waitForExistence(timeout: 30))
         XCTAssertFalse(noPreview.isEnabled)
 
+        // Opening the card presents the song sheet; Close returns to the grid.
         app.buttons["Play Thunder Beat"].click()
-        XCTAssertTrue(waitForStaticText(containing: "Select Difficulty", in: app, timeout: 5))
-        let done = app.buttons["difficultyPickerDoneButton"]
-        XCTAssertTrue(done.waitForExistence(timeout: 3))
-        done.click()
-        XCTAssertTrue(done.waitForNonExistence(timeout: 3))
+        try waitForSongSheet(in: app, timeout: 5)
+        try closeSongSheet(in: app, timeout: 5)
 
         // Only the bundled Soukyuu fixture has a clip.
         searchSongs("Suno")
@@ -236,123 +234,155 @@ final class SongsTabUITests: XCTestCase {
     }
 
     @MainActor
-    func testDownloadedSongOpensDifficultyPicker() throws {
+    func testSongSheetOpensAndCloses() throws {
         try tapStartButton()
 
         XCTAssertTrue(switchToDownloadedTab(app: app))
 
-        guard hasDownloadedSongs(app: app) else { return }
+        searchSongs("Thunder Beat")
+        try openSongSheet(containing: "Thunder Beat", in: app, timeout: 10)
 
-        // Grid cards and list rows both open the picker, found by song title.
-        let searchField = app.textFields["searchField"]
-        if searchField.waitForExistence(timeout: 3) {
-            searchField.clearAndEnterText("Thunder Beat")
-            app.typeKey("\u{1B}", modifierFlags: [])
-        }
-        try expandSongRow(containing: "Thunder Beat", in: app, timeout: 10)
-
-        // The difficulty selector appears.
-        XCTAssertTrue(waitForStaticText(containing: "Select Difficulty", in: app, timeout: 5))
-        let difficultyButton = app.buttons.matching(
-            NSPredicate(format: "identifier BEGINSWITH %@", "chartDifficulty")
-        ).firstMatch
-        XCTAssertTrue(difficultyButton.waitForExistence(timeout: 3))
-
-        let done = app.buttons["difficultyPickerDoneButton"]
-        XCTAssertTrue(done.waitForExistence(timeout: 2))
-        done.click()
-        XCTAssertTrue(done.waitForNonExistence(timeout: 3), "Picker sheet should dismiss on Done")
-    }
-
-    @MainActor
-    func testDifficultyScoresButtonOpensScoresSheet() throws {
-        try tapStartButton()
-
-        XCTAssertTrue(switchToDownloadedTab(app: app))
-
-        let searchField = app.textFields["searchField"]
-        if searchField.waitForExistence(timeout: 3) {
-            searchField.clearAndEnterText("Thunder Beat")
-        }
-
-        // Scope the expand button to the Thunder Beat row so we reveal the
-        // correct song's charts (which include Easy difficulty).
-        try expandSongRow(containing: "Thunder Beat", in: app, timeout: 10)
-
+        // The sheet is open: Close, the title, and an Easy and a Medium row.
+        XCTAssertTrue(app.buttons["songSheetCloseButton"].exists)
+        try requireStaticText(containing: "Thunder Beat", in: app, timeout: 5)
         _ = try requireDifficultyButton(named: "Easy", in: app, timeout: 5)
-        try tapScoresButton(named: "Easy", in: app, timeout: 5)
+        _ = try requireDifficultyButton(named: "Medium", in: app, timeout: 5)
+        attachScreenshot(named: "song-sheet-open")
 
-        try requireStaticText(containing: "Scores", in: app, timeout: 5)
-        try requireStaticText(containing: "BEST SCORE", in: app, timeout: 5)
-        try requireStaticText(containing: "No attempts yet", in: app, timeout: 5)
+        try closeSongSheet(in: app, timeout: 5)
+        // The grid is back.
+        XCTAssertTrue(
+            downloadedSongCardOpenButton(containing: "Thunder Beat", in: app).waitForExistence(timeout: 5),
+            "the song's card should be back after the sheet closes"
+        )
     }
 
     @MainActor
-    func testLibraryDeleteButtonRemovesDownloadedSong() throws {
+    func testSongSheetScoresShowSeededAttempts() throws {
         try tapStartButton()
 
-        // Scores (dock.scores) opens the Downloaded Songs library.
-        try tapDock("dock.scores", in: app, timeout: 5)
-        try requireStaticText(containing: "Downloaded Songs", in: app, timeout: 5)
-        // The count includes the 7 seeded sample songs plus the bundled Soukyuu
-        // DTX fixture (also server-imported), so expect 8 before deletion.
-        try requireStaticText(containing: "8 songs downloaded", in: app, timeout: 5)
+        XCTAssertTrue(switchToDownloadedTab(app: app))
 
-        // Seeded order is unspecified; delete whichever row is visible in the
-        // list viewport (rows below the fold are clipped and not tappable).
-        guard let deleteButton = firstVisibleDeleteButton(in: app) else {
-            XCTFail("Expected a visible Delete button in the Library list")
-            return
-        }
-        let deletedTitle = String(deleteButton.label.dropFirst("Delete ".count))
+        searchSongs("Thunder Beat")
+        try openSongSheet(containing: "Thunder Beat", in: app, timeout: 10)
+
+        // Easy holds the seeded full-speed best (grouped); Medium is slowed-only:
+        // a dash on the chip ("No full-speed score yet").
+        let easyChip = app.buttons["chartScoresEasy"]
+        XCTAssertTrue(easyChip.waitForExistence(timeout: 5))
+        XCTAssertEqual(easyChip.label, "Best score 204,310. Show scores for Easy.")
+        let mediumChip = app.buttons["chartScoresMedium"]
+        XCTAssertTrue(mediumChip.waitForExistence(timeout: 5))
+        XCTAssertEqual(mediumChip.label, "No full-speed score yet. Show scores for Medium.")
+
+        try tapScoresButton(named: "Easy", in: app, timeout: 5)
+        // SwiftUI's Text interpolation formats Ints with grouping; the seeded
+        // score shows as 204,310 at 100% speed.
+        try requireStaticText(containing: "204,310", in: app, timeout: 5)
+        try requireStaticText(containing: "100% speed", in: app, timeout: 5)
+        attachScreenshot(named: "scores-easy")
+        try closeChartScoresWithDone(in: app, timeout: 5)
+        _ = try waitForSongSheet(in: app, timeout: 5)
+
+        try tapScoresButton(named: "Medium", in: app, timeout: 5)
+        try requireStaticText(containing: "96,420", in: app, timeout: 5)
+        try requireStaticText(containing: "75% speed", in: app, timeout: 5)
+        attachScreenshot(named: "scores-medium")
+        try closeChartScoresWithDone(in: app, timeout: 5)
+    }
+
+    @MainActor
+    func testSongSheetDeleteWithConfirm() throws {
+        try tapStartButton()
+
+        XCTAssertTrue(switchToDownloadedTab(app: app))
+        XCTAssertEqual(app.buttons["songsSource.downloaded"].label, "Downloaded 8")
+
+        // A downloaded song other than Thunder Beat (whose scores the other
+        // tests assert on).
+        try openSongSheet(containing: "Jazz Groove", in: app, timeout: 10)
+
+        let deleteButton = app.buttons["songSheetDeleteButton"]
+        XCTAssertTrue(deleteButton.waitForExistence(timeout: 5))
         deleteButton.click()
 
-        if !waitForStaticText(containing: "7 songs downloaded", in: app, timeout: 10) {
-            // The tap may not have landed (or the optimistic removal was
-            // rolled back after a failed async delete) on the loaded
-            // runner: retry once while that song's Delete control is
-            // still present, then hold the same count assertion. A
-            // landed first tap already removed the row, so the retry
-            // cannot double-delete.
-            let retryDeleteButton = app.buttons.matching(
-                NSPredicate(format: "label == %@", "Delete \(deletedTitle)")
-            ).firstMatch
-            if retryDeleteButton.waitForExistence(timeout: 3) {
-                retryDeleteButton.click()
-            }
-        }
+        // The confirm carries the spec's exact message (typographic apostrophe).
+        let cancel = app.buttons["songSheetDeleteCancelButton"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        try requireStaticText(
+            containing:
+                "This removes the song’s charts and audio from this device and permanently deletes its scores.",
+            in: app,
+            timeout: 5
+        )
+        attachScreenshot(named: "delete-confirm")
+
+        // Cancel keeps the sheet and the song.
+        cancel.click()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5), "the confirm should dismiss on Cancel")
         XCTAssertTrue(
-            waitForStaticText(containing: "7 songs downloaded", in: app, timeout: 30),
-            "Library should update its downloaded-song count after deleting one fixture song"
+            app.buttons["songSheetCloseButton"].exists,
+            "the song sheet should stay open after cancelling the confirm"
         )
         XCTAssertTrue(
-            waitForNoElement(containing: deletedTitle, in: app, timeout: 5),
-            "Deleted song should no longer be listed in Library"
+            downloadedSongCardOpenButton(containing: "Jazz Groove", in: app).exists,
+            "the song's card should still exist after cancelling the confirm"
+        )
+
+        // Confirming deletes the song, closes the sheet and drops the count.
+        deleteButton.click()
+        let confirm = app.buttons["songSheetDeleteConfirmButton"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.click()
+        XCTAssertTrue(
+            app.buttons["songSheetCloseButton"].waitForNonExistence(timeout: 10),
+            "the song sheet should close after a successful delete"
+        )
+        XCTAssertTrue(
+            downloadedSongCardOpenButton(containing: "Jazz Groove", in: app).waitForNonExistence(timeout: 10),
+            "the deleted song's card should be gone from the grid"
+        )
+        XCTAssertEqual(app.buttons["songsSource.downloaded"].label, "Downloaded 7")
+    }
+
+    /// macOS only (runs in CI): Escape cancels the confirm first and closes
+    /// the sheet second, without ever deleting.
+    #if os(macOS)
+    @MainActor
+    func testEscapeCancelsConfirmThenClosesSheet() throws {
+        try tapStartButton()
+
+        XCTAssertTrue(switchToDownloadedTab(app: app))
+
+        try openSongSheet(containing: "Jazz Groove", in: app, timeout: 10)
+
+        let deleteButton = app.buttons["songSheetDeleteButton"]
+        XCTAssertTrue(deleteButton.waitForExistence(timeout: 5))
+        deleteButton.click()
+
+        let cancel = app.buttons["songSheetDeleteCancelButton"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+
+        // First Escape: only the confirm closes — the sheet stays and no
+        // delete happened.
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5), "Escape should dismiss the confirm")
+        XCTAssertTrue(
+            app.buttons["songSheetCloseButton"].exists,
+            "the song sheet must stay open after Escape dismissed the confirm"
+        )
+        XCTAssertTrue(
+            downloadedSongCardOpenButton(containing: "Jazz Groove", in: app).exists,
+            "Escape on the confirm must not delete the song"
+        )
+        attachScreenshot(named: "escape-cancelled-confirm")
+
+        // Second Escape: the sheet itself closes.
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(
+            app.buttons["songSheetCloseButton"].waitForNonExistence(timeout: 5),
+            "Escape should close the song sheet once no confirm is presented"
         )
     }
-    
-}
-
-/// First Button labelled "Delete <song>" whose center is inside the active
-/// ScrollView viewport. Library's List ScrollView reports not-hittable on
-/// macOS, so viewport geometry is the reachability gate.
-@MainActor
-private func firstVisibleDeleteButton(in app: XCUIApplication, timeout: TimeInterval = 5) -> XCUIElement? {
-    let deadline = Date().addingTimeInterval(timeout)
-    let scrollView = app.scrollViews.firstMatch
-    guard scrollView.waitForExistence(timeout: timeout) else { return nil }
-    repeat {
-        let viewport = scrollView.frame
-        if !viewport.isEmpty {
-            let buttons = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Delete "))
-            for index in 0..<buttons.count {
-                let button = buttons.element(boundBy: index)
-                let frame = button.frame
-                let center = CGPoint(x: frame.midX, y: frame.midY)
-                if !frame.isEmpty, viewport.contains(center) { return button }
-            }
-        }
-        RunLoop.current.run(until: Date().addingTimeInterval(0.15))
-    } while Date() < deadline
-    return nil
+    #endif
 }

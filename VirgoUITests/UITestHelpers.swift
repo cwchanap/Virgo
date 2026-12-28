@@ -511,23 +511,20 @@ extension XCTestCase {
         line: UInt = #line
     ) throws {
         let identifier = "chartScores\(difficulty)"
-        let scoresButton = app.buttons[identifier]
-        if scoresButton.exists {
-            scoresButton.click()
-            return
+        let chip = app.buttons[identifier]
+        let byLabel = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@", "Show scores for \(difficulty)")
+        ).firstMatch
+
+        guard let scoresButton = waitForFirstExisting([chip, byLabel], timeout: timeout) else {
+            XCTFail(
+                "Expected \(difficulty)'s trophy chip (\(identifier)) to exist",
+                file: file,
+                line: line
+            )
+            throw UITestFailure.elementNotFound(identifier)
         }
-
-        let difficultyButton = try requireDifficultyButton(
-            named: difficulty,
-            in: app,
-            timeout: timeout,
-            file: file,
-            line: line
-        )
-
-        difficultyButton.coordinate(withNormalizedOffset: CGVector(dx: 1.0, dy: 0.5))
-            .withOffset(CGVector(dx: 26, dy: 0))
-            .click()
+        scoresButton.click()
     }
 
     @discardableResult
@@ -543,9 +540,8 @@ extension XCTestCase {
         let difficultyElement = app.otherElements[identifier]
 
         // On macOS, accessibility identifiers on SwiftUI Buttons inside
-        // containers may be hidden. Fall back to label-based lookup.
-        // The play button label is "{difficulty} difficulty, N notes, Level X".
-        let labelPredicate = NSPredicate(format: "label CONTAINS[c] %@", "\(difficulty) difficulty")
+        // containers may be hidden. Fall back to the exact play label.
+        let labelPredicate = NSPredicate(format: "label == %@", "Play \(difficulty)")
         let labelButton = app.buttons.matching(labelPredicate).firstMatch
 
         if let element = waitForFirstExisting(
@@ -711,11 +707,11 @@ extension XCTestCase {
             searchField.clearAndEnterText(songTitle)
         }
 
-        // Scope the expand button to the row containing the searched title so
-        // we always reveal the correct song's charts (which include the
+        // Scope the open to the row containing the searched title so
+        // we always open the correct song's sheet (which includes the
         // requested difficulty). A global firstMatch can pick a different
         // song whose charts lack the requested difficulty.
-        try expandSongRow(
+        try openSongSheet(
             containing: songTitle,
             in: app,
             timeout: timeout,
