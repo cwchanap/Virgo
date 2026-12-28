@@ -20,15 +20,12 @@ struct SwiftUIRenderingLibraryAndResultsTests {
     @Test("LibraryView renders empty and populated downloaded-song states")
     func testLibraryViewRenderingStates() async throws {
         try await TestSetup.withTestSetup {
-            let serverSongService = ServerSongService()
-
             SwiftUITestUtilities.assertViewWithEnvironment(
-                LibraryView(songs: [], serverSongService: serverSongService)
+                LibraryView(songs: [])
             )
 
             let populatedView = LibraryView(
-                songs: [makeDownloadedSong(title: "Library Song")],
-                serverSongService: serverSongService
+                songs: [makeDownloadedSong(title: "Library Song")]
             )
             SwiftUITestUtilities.assertViewWithEnvironment(populatedView)
         }
@@ -182,33 +179,19 @@ struct SwiftUIRenderingLibraryAndResultsTests {
         }
     }
 
-    @Test("SavedSongRow renders metadata and delete states")
-    func testSavedSongRowRenderingStates() async throws {
+    @Test("SavedSongRow renders metadata")
+    func testSavedSongRowRendering() async throws {
         try await TestSetup.withTestSetup {
             let song = SwiftUICoverageFixtures.makeSong(title: "Saved Row Song")
 
-            let row = SavedSongRow(song: song, isDeleting: false, onDelete: {})
-            #expect(row.showsDeleteButton)
-
             let mountedRow = SwiftUITestUtilities.assertViewWithEnvironment(
-                row,
+                SavedSongRow(song: song),
                 size: CGSize(width: 900, height: 220)
             )
             let texts = SwiftUITestUtilities.renderedTexts(from: mountedRow.root)
             for expected in ["Saved Row Song", "Fixture Artist", "128 BPM", "2:15", "DTX Import"] {
                 #expect(texts.contains(expected), "Expected rendered texts to include '\(expected)', got \(texts)")
             }
-            #expect(!texts.contains("Deleting..."), "Expected non-deleting row; got \(texts)")
-
-            let deletingRow = SavedSongRow(song: song, isDeleting: true, onDelete: {})
-            #expect(!deletingRow.showsDeleteButton)
-
-            SwiftUITestUtilities.assertView(
-                deletingRow,
-                containsStrings: ["Saved Row Song", "Deleting..."],
-                excludesStrings: ["Delete"],
-                size: CGSize(width: 900, height: 220)
-            )
         }
     }
 

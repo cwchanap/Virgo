@@ -165,7 +165,7 @@ struct ContentView: View {
                 MetronomeView()
             case .scores:
                 // LibraryView already owns its NavigationStack.
-                LibraryView(songs: displayedSongs, serverSongService: serverSongService)
+                LibraryView(songs: displayedSongs)
             case .settings:
                 NavigationStack {
                     SettingsView()

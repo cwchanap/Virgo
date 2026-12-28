@@ -68,7 +68,6 @@ struct DownloadedSongsView: View {
             ForEach(downloadedSongs, id: \.id) { song in
                 SongRow(
                     song: song,
-                    isDeleting: serverSongService.isDeleting(song),
                     onOpen: { onOpen(song) }
                 )
                 .accessibilityIdentifier(Self.rowViewID(for: song))
@@ -91,7 +90,6 @@ struct DownloadedSongsView: View {
                         previewState: previewState(of: song),
                         clock: audioPlaybackService.clock,
                         clipDuration: audioPlaybackService.duration,
-                        isDeleting: serverSongService.isDeleting(song),
                         onOpen: { onOpen(song) },
                         onPreviewTap: { onPreviewTap(song) }
                     )

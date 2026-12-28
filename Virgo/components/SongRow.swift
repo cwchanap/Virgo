@@ -11,7 +11,6 @@ import SwiftData
 
 struct SongRow: View {
     let song: Song
-    let isDeleting: Bool
     let onOpen: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -47,7 +46,6 @@ struct SongRow: View {
             }
         }
         .buttonStyle(SongRowButtonStyle(tint: tint))
-        .disabled(isDeleting)
         .loadSongRelationships(for: song) { data in
             availableDifficulties = data.availableDifficulties
         }

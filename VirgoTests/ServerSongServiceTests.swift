@@ -257,7 +257,7 @@ struct ServerSongServiceTests {
         }
     }
 
-    @Test("deleteLocalSong returns false and posts a notice when modelContext is missing")
+    @Test("deleteLocalSong returns false without a notice when modelContext is missing")
     func testDeleteLocalSongWithoutModelContext() async {
         let service = ServerSongService()
         let song = Song(title: "Missing", artist: "Context", bpm: 100.0, duration: "1:00", genre: "DTX Import")
@@ -265,7 +265,7 @@ struct ServerSongServiceTests {
         let success = await service.deleteLocalSong(song)
 
         #expect(success == false)
-        #expect(service.notices.map(\.title) == ["Couldn’t delete Missing."])
+        #expect(service.notices.isEmpty)
         #expect(service.deletingSongs.isEmpty)
     }
 
@@ -282,7 +282,7 @@ struct ServerSongServiceTests {
         #expect(service.deletingSongs == [key])
     }
 
-    @Test("deleteLocalSong posts a notice naming the song when the manager fails")
+    @Test("deleteLocalSong returns false without a notice when the manager fails")
     func testDeleteLocalSongFailureWithContext() async throws {
         try await TestSetup.withTestSetup {
             let context = TestContainer.shared.context
@@ -295,7 +295,7 @@ struct ServerSongServiceTests {
             let success = await service.deleteLocalSong(song)
 
             #expect(success == false)
-            #expect(service.notices.map(\.title) == ["Couldn’t delete Fail Local."])
+            #expect(service.notices.isEmpty)
             #expect(service.deletingSongs.isEmpty)
         }
     }
@@ -462,17 +462,14 @@ struct ServerSongServiceTests {
         #expect(service.downloadStates["no-context"]?.isFailed == true)
     }
 
-    @Test("isDownloading and isDeleting helpers reflect tracking sets")
+    @Test("isDownloading helper reflects the tracking set")
     func testHelperMethodsTrackState() async {
         let service = ServerSongService()
         let serverSong = ServerSong(songId: "song-x", title: "Song X", artist: "Artist X", bpm: 120.0)
-        let localSong = Song(title: "Mixed Case", artist: "Artist", bpm: 100.0, duration: "1:00", genre: "Rock")
 
         service.downloadStates = ["song-x": .downloading(SongDownloadProgress())]
-        service.deletingSongs = [localSong.persistentModelID]
 
         #expect(service.isDownloading(serverSong))
-        #expect(service.isDeleting(localSong))
     }
 
     @Test("downloadAndImportSong imports song without charts and marks as downloaded")
