@@ -115,10 +115,10 @@ struct MetronomeControlsTests {
 
     // MARK: - A chart in another window
 
-    /// Plays the way a chart without a rhythm schedule does: 180 BPM at 150% speed, in 6/8.
-    private func playChart(on metronome: MetronomeEngine) {
+    /// Plays the way a chart without a rhythm schedule does. 270 BPM is 180 at 150% speed.
+    private func playChart(on metronome: MetronomeEngine, bpm: Double = 270) {
         metronome.startAtTime(
-            bpm: 270, timeSignature: .sixEight, startTime: CFAbsoluteTimeGetCurrent(), totalBeatsElapsed: 0
+            bpm: bpm, timeSignature: .sixEight, startTime: CFAbsoluteTimeGetCurrent(), totalBeatsElapsed: 0
         )
     }
 
@@ -140,15 +140,15 @@ struct MetronomeControlsTests {
         #expect(rig.metronome.timeSignature == .fourFour)
     }
 
-    @Test("a waiting tempo does not reach a chart that starts during the wait")
-    func waitingTempoStaysOutOfChart() async throws {
+    @Test("a waiting tempo does not reach a chart that starts during the wait", arguments: [120.0, 270.0])
+    func waitingTempoStaysOutOfChart(chartBPM: Double) async throws {
         let (rig, spy) = try spyRig()
         defer { rig.finish() }
         try await rig.play()
         rig.controls.setTempo(130)
         try await rig.waitUntil("the wait starts") { rig.waits.count == 1 }
 
-        playChart(on: spy)
+        playChart(on: spy, bpm: chartBPM)
         await rig.settle()
         try await rig.waitUntil("the chart plays") { spy.isEnabled }
         spy.forgetWrites()
