@@ -162,8 +162,6 @@ struct ContentView: View {
                     )
                 }
             case .metronome:
-                // Kept mounted by the shell: the screen owns the chosen
-                // tempo and time signature, which a remount would reset.
                 MetronomeView()
             case .scores:
                 // LibraryView already owns its NavigationStack.
@@ -264,8 +262,10 @@ struct ContentView: View {
 }
 
 #Preview {
+    let metronome = MetronomeEngine()
     ContentView()
         .modelContainer(for: Song.self, inMemory: true)
-        .environmentObject(MetronomeEngine())
+        .environmentObject(metronome)
+        .environmentObject(MetronomeControls(metronome: metronome))
         .environmentObject(PracticeSettingsService())
 }

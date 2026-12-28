@@ -9,22 +9,17 @@ import SwiftUI
 
 struct MetronomeView: View {
     @EnvironmentObject private var metronome: MetronomeEngine
+    @EnvironmentObject private var controls: MetronomeControls
 
     var body: some View {
-        MetronomeScreen(metronome: metronome)
+        MetronomeScreen(metronome: metronome, controls: controls)
     }
 }
 
 struct MetronomeScreen: View {
     @Environment(\.colorScheme) private var colorScheme
-    @ObservedObject private var metronome: MetronomeEngine
-    @StateObject private var controls: MetronomeControls
-
-    /// - Parameter controls: Tests pass their own to start from another tempo or time signature.
-    init(metronome: MetronomeEngine, controls: MetronomeControls? = nil) {
-        self.metronome = metronome
-        _controls = StateObject(wrappedValue: controls ?? MetronomeControls(metronome: metronome))
-    }
+    @ObservedObject var metronome: MetronomeEngine
+    @ObservedObject var controls: MetronomeControls
 
     private var theme: ToyboxTheme { ToyboxTheme.resolve(colorScheme) }
 
@@ -246,6 +241,8 @@ struct MetronomeScreen: View {
 }
 
 #Preview {
+    let metronome = MetronomeEngine()
     MetronomeView()
-        .environmentObject(MetronomeEngine())
+        .environmentObject(metronome)
+        .environmentObject(MetronomeControls(metronome: metronome))
 }

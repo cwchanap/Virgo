@@ -43,6 +43,13 @@ private final class TempoWriteSpy: MetronomeEngine {
     func forgetWrites() { tempoWrites = [] }
 }
 
+extension MetronomeControls {
+    /// For hosted views that need the controls but never play.
+    static func silent() -> MetronomeControls {
+        MetronomeControls(metronome: MetronomeEngine(audioDriver: RecordingAudioDriver()))
+    }
+}
+
 /// The controls on an engine whose audio, waits and lit beat the test holds.
 @MainActor
 final class MetronomeTestRig {
@@ -106,22 +113,47 @@ struct MetronomeControlsTests {
         return (rig, try #require(rig.metronome as? TempoWriteSpy))
     }
 
-    // MARK: - A new screen
+    // MARK: - A chart in another window
 
-    @Test("a new screen shows what already plays, and its own start values while nothing plays")
-    func newScreen() async throws {
-        let rig = MetronomeTestRig(tempo: 92, timeSignature: .fiveFour)
+    /// Plays the way a chart without a rhythm schedule does: 180 BPM at 150% speed, in 6/8.
+    private func playChart(on metronome: MetronomeEngine) {
+        metronome.startAtTime(
+            bpm: 270, timeSignature: .sixEight, startTime: CFAbsoluteTimeGetCurrent(), totalBeatsElapsed: 0
+        )
+    }
+
+    @Test("a chart's tempo and signature stay out of the controls and of the next Play")
+    func chartSettingsStayOut() async throws {
+        let rig = MetronomeTestRig()
+        defer { rig.finish() }
+        playChart(on: rig.metronome)
+        try await rig.waitUntil("the chart plays") { rig.metronome.isEnabled }
+
+        let controls = MetronomeControls(metronome: rig.metronome)
+        #expect(controls.tempo == 120)
+        #expect(controls.timeSignature == .fourFour)
+
+        rig.metronome.stop()
+        try await rig.waitUntil("the chart stops") { !rig.metronome.isEnabled }
+        controls.togglePlayback()
+        #expect(rig.metronome.bpm == 120)
+        #expect(rig.metronome.timeSignature == .fourFour)
+    }
+
+    @Test("a waiting tempo does not reach a chart that starts during the wait")
+    func waitingTempoStaysOutOfChart() async throws {
+        let (rig, spy) = try spyRig()
         defer { rig.finish() }
         try await rig.play()
-        let whilePlaying = MetronomeControls(metronome: rig.metronome)
-        #expect(whilePlaying.tempo == 92)
-        #expect(whilePlaying.timeSignature == .fiveFour)
+        rig.controls.setTempo(130)
+        try await rig.waitUntil("the wait starts") { rig.waits.count == 1 }
 
-        rig.controls.togglePlayback()
-        try await rig.waitUntil("playback stops") { !rig.metronome.isEnabled }
-        let whileStopped = MetronomeControls(metronome: rig.metronome)
-        #expect(whileStopped.tempo == 120)
-        #expect(whileStopped.timeSignature == .fourFour)
+        playChart(on: spy)
+        await rig.settle()
+        try await rig.waitUntil("the chart plays") { spy.isEnabled }
+        spy.forgetWrites()
+        await rig.endWait(0)
+        #expect(spy.tempoWrites.isEmpty)
     }
 
     // MARK: - Tempo
