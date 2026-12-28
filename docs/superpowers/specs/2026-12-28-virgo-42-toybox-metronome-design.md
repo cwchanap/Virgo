@@ -54,14 +54,15 @@ The rest is shared: screen header, card, segmented control, slider, outline and 
 |---|---|
 | Play | The chosen tempo and time signature |
 | Stop | Stop. A waiting tempo change is dropped, because Play passes the tempo anyway |
-| Tempo change while running | The new tempo, once it has been still for 100 ms, and only if the engine still runs and has another tempo |
-| Time signature change while running | The new signature at once. If a tempo change is waiting, the wait ends and the engine gets both together. The bar starts again at beat 1 |
+| Tempo change while running | The new tempo, once it has been still for 100 ms, and only if the engine still runs and has another tempo. Each further change starts the wait again |
+| Time signature change while running | The new signature at once, and the bar starts again at beat 1. If the engine also lacks the chosen tempo, the wait ends, and the engine is stopped and started once with both values |
+| The selected time signature is tapped again | Nothing |
 | Any change while stopped | Nothing. Play passes both values |
 | Volume | The new volume at once. The gameplay click shares it, as today |
 | Test | One accented click |
 | The screen goes away (a chart opens) | Nothing. A waiting tempo change is dropped |
 
-The tempo is sent along with a signature change, not dropped, so the engine never plays another tempo than the one on screen. It also saves a second restart of the bar a moment later.
+The tempo is sent along with a signature change, not dropped, so the engine never plays another tempo than the one on screen. Both go through one stop and start, because the engine's setters restart the bar one by one, also in its combined `update` and `configure` calls, and the first restart can already have queued a click. Stopping also clears queued clicks. The button and pads may show the stopped state for a frame, which is accepted for this rare case.
 
 The old screen also set up the engine when it appeared. That is no longer needed, because Play passes both values.
 
