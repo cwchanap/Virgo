@@ -5,6 +5,7 @@
 //  Per-song list of charts, each linking to its scores.
 //
 
+import Combine
 import SwiftUI
 import SwiftData
 
@@ -35,7 +36,16 @@ struct SongScoresView: View {
             } else {
                 List(displayCharts, id: \.persistentModelID) { chart in
                     NavigationLink {
-                        ChartScoresView(chart: chart)
+                        if Self.isStillPresent(chart) {
+                            ChartScoresView(chart: chart)
+                        } else {
+                            // A stale row can be tapped before the save
+                            // watcher below empties the rows; ChartScoresView
+                            // reads the chart's relationships in init, so the
+                            // deleted chart must not reach it.
+                            Text("No charts available")
+                                .foregroundColor(theme.secondary)
+                        }
                     } label: {
                         HStack {
                             DifficultyPips(difficulty: chart.difficulty)
@@ -62,6 +72,18 @@ struct SongScoresView: View {
         .task {
             guard charts.isEmpty else { return }
             loadCharts()
+        }
+        // Nothing re-evaluates a view that stays mounted behind Songs, so the
+        // store's own saves are the trigger: each save re-checks the song and
+        // empties the rows once its store row is gone (the production delete
+        // path saves a background context). Delivered on the main thread.
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: ModelContext.didSave)
+                .receive(on: DispatchQueue.main)
+        ) { _ in
+            guard !charts.isEmpty, !Self.isStillPresent(song) else { return }
+            charts = []
         }
     }
 
