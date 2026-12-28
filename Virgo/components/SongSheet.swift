@@ -308,6 +308,7 @@ struct SongSheetHeader: View {
                     .foregroundStyle(theme.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
+                    .accessibilityIdentifier("songSheetTitle")
                 Text(content.artist)
                     .font(ToyboxType.rubik(16, weight: .medium))
                     .foregroundStyle(theme.mutedText)
