@@ -20,7 +20,7 @@ struct ToyboxAppShellEnvironmentTests {
         #expect(press.found && press.accepted, "dock press for real Metronome failed")
         let labels = session.labels().labels
         #expect(
-            labels.contains("Test Click"),
+            labels.contains("Play one test click"),
             "real Metronome controls did not render inside the shell: \(labels)"
         )
     }

@@ -309,24 +309,35 @@ final class VirgoUITests: XCTestCase {
         _ = try requireDock(in: app, timeout: 5)
     }
 
+    /// In the default window, Play and +10 are on screen without scrolling.
+    @MainActor
+    func testMetronomePlayAndStop() throws {
+        app.launch()
+        dismissSetupAssistantIfPresent(returningTo: app)
+        try openSongsView(in: app)
+        try setNonDefaultBPM()
+
+        let play = try requireControl(named: "metronomePlayButton", in: app)
+        XCTAssertTrue(play.isHittable, "Play should be on screen without scrolling")
+        XCTAssertEqual(play.label, "Play")
+        let playingPad = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label ENDSWITH %@", ", playing")).firstMatch
+        XCTAssertFalse(playingPad.exists)
+
+        play.click()
+        XCTAssertTrue(playingPad.waitForExistence(timeout: 5), "A pad should be lit while playing")
+        XCTAssertEqual(play.label, "Stop")
+
+        play.click()
+        XCTAssertTrue(playingPad.waitForNonExistence(timeout: 5), "No pad should be lit after Stop")
+        XCTAssertEqual(play.label, "Play")
+    }
+
     /// Switches to Metronome and raises BPM 120 -> 130 via the +10 button.
     private func setNonDefaultBPM() throws {
         try tapDock("dock.metronome", in: app)
         _ = try requireMetronomeContent(in: app)
-        // The settings card sits inside MetronomeView's ScrollView: on a
-        // short macOS window the +10 row can start below the scroll
-        // viewport fold, where a synthesized tap lands on the clipped
-        // area and never reaches the button (CI 2026-12-15). Swipe the
-        // scroll content up from its visible header first (a no-op when
-        // everything already fits, e.g. iPad), then tap the re-found
-        // button. The 130 assertion itself is unchanged.
-        let header = app.staticTexts.matching(textContainsPredicate("Perfect your timing")).firstMatch
-        if header.exists {
-            header.swipeUp()
-        }
-        let plus10Button = app.buttons["+10"]
-        XCTAssertTrue(plus10Button.waitForExistence(timeout: 5), "Metronome +10 button should exist")
-        plus10Button.click()
+        try tapControl(named: "metronomeStep10", in: app)
         XCTAssertTrue(
             waitForStaticText(containing: "130", in: app, timeout: 10),
             "BPM should show the non-default 130 after +10"
