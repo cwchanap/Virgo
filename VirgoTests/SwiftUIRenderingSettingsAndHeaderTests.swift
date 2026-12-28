@@ -198,7 +198,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
         }
     }
 
-    @Test("MetronomeView renders practice tips and settings layout")
+    @Test("MetronomeView renders with the shared engine from the environment")
     func testMetronomeViewRendering() async throws {
         try await TestSetup.withTestSetup {
             let view = NavigationStack {

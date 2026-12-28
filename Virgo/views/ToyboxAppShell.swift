@@ -54,7 +54,7 @@ enum AppDestination: String, CaseIterable, Identifiable, Sendable {
 /// Every retained slot is bounded to the GeometryReader proposal in both
 /// dimensions (explicit zero minimums + clipped): a maximum-only flexible
 /// frame lets a child whose minimum layout exceeds the proposal (e.g.
-/// the tall, non-scrolling Metronome stack in a short window) enlarge
+/// a tall, non-scrolling stack in a short window) enlarge
 /// the ZStack for ALL slots, hidden ones included, displacing the dock.
 /// Oversized ACTIVE content stays reachable by scrolling inside its own
 /// destination (MetronomeView owns a ScrollView); the shell only bounds.
@@ -110,7 +110,7 @@ struct ToyboxAppShell<Content: View>: View {
         }
         // Slots are clipped to the area above the dock; paint the destination's
         // ground here so the dock and status-bar bands match it.
-        .modifier(ShellGround(isToybox: selection == .songs))
+        .modifier(ShellGround(isToybox: selection == .songs || selection == .metronome))
         .tint(Palette.vermillion)
         // `.contain` keeps the container named without swallowing its
         // children: slot content and the four dock buttons (dock.* ids)
@@ -155,7 +155,7 @@ struct ToyboxAppShell<Content: View>: View {
 
 // MARK: - Ground
 
-/// The ground behind the dock. Songs is on Toybox; the others keep the old
+/// The ground behind the dock. Songs and Metronome are on Toybox; the others keep the old
 /// ground until their own tickets (VIRGO-46 removes the choice). Every
 /// destination still gets the old `VirgoTheme`, which the other screens draw with.
 private struct ShellGround: ViewModifier {

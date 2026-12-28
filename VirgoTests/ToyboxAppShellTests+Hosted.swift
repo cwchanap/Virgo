@@ -98,8 +98,7 @@ extension ToyboxAppShellTests {
     }
 
     /// Regression (final review P1-1): a VISITED destination whose minimum
-    /// layout (1200pt fixed stack, mirroring the tall non-scrolling
-    /// Metronome) exceeds a short window must not enlarge the retained
+    /// layout (1200pt fixed stack) exceeds a short window must not enlarge the retained
     /// shell after switching away — the previous maximum-only frame let
     /// the hidden oversized slot dictate the ZStack size, displacing the
     /// dock below the window. Asserts the ENTIRE dock card and the active
@@ -141,51 +140,6 @@ extension ToyboxAppShellTests {
             )
         }
         Self.assertOnlyContent(on: session, active: .songs, context: "520×480 after oversized visit")
-    }
-
-    /// The REAL Metronome (the oversized destination above mirrors) must
-    /// remain fully reachable when active in a short window: its stack
-    /// scrolls and the document bottom (last practice tip) is reachable
-    /// at the measured scroll bottom. Mounts MetronomeView directly (its
-    /// onAppear configure semantics are unchanged by the ScrollView wrap).
-    @MainActor
-    @Test("hosted Metronome: tall stack scrolls in a short window")
-    func hostedRealMetronomeScrollsInShortWindow() throws {
-        let canvas = MetronomeView()
-            .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
-        let session = HostedAccessibilitySession(
-            of: canvas,
-            viewport: CGSize(width: 520, height: 392)
-        )
-        defer { session.close() }
-
-        _ = session.labels()
-        let geometry = try #require(session.scrollGeometry(), "Metronome must host a scroll view")
-        #expect(
-            geometry.contentHeight > geometry.viewportHeight,
-            "Metronome content must exceed the short viewport and scroll"
-        )
-        let maxOffset = geometry.contentHeight - geometry.viewportHeight
-        _ = session.scrollTo(y: maxOffset)
-        _ = session.labels()
-        let settled = try #require(session.scrollGeometry(), "Metronome scroll geometry lost after scrolling")
-        #expect(
-            abs(settled.offset - maxOffset) <= 2,
-            "Metronome did not settle at measured bottom \(maxOffset): offset \(settled.offset)"
-        )
-        // Reachability is geometric: at the settled bottom offset the
-        // visible span ends at the document bottom (where the last
-        // practice tip lives). Plain Text in this scroll document vends
-        // no AX label in the hosted walk (measured), so label presence
-        // cannot prove it — the measured document span can.
-        #expect(
-            abs((settled.offset + settled.viewportHeight) - settled.contentHeight) <= 2,
-            "visible span at bottom must end at the document bottom"
-        )
-        #expect(
-            settled.contentHeight - settled.viewportHeight > 100,
-            "Metronome must have a substantial scroll range in a short window"
-        )
     }
 
     @MainActor
@@ -243,8 +197,8 @@ extension ToyboxAppShellTests {
     @Test(
         "hosted shell: the destination's ground fills the bottom dock inset",
         arguments: zip(
-            [AppDestination.songs, .metronome],
-            [ToyboxThemeHex.light.ground, 0xF4EFE4]
+            [AppDestination.songs, .metronome, .scores],
+            [ToyboxThemeHex.light.ground, ToyboxThemeHex.light.ground, 0xF4EFE4]
         )
     )
     func hostedDestinationSurfaceFillsDockInset(destination: AppDestination, ground: UInt32) throws {

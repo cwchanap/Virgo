@@ -1,6 +1,12 @@
 // Virgo/design/Toybox/ToyboxTheme.swift
 import SwiftUI
 
+/// How strong a candy's pale tint is: `card` for tinted cards, `pad` for the metronome's beat pads.
+enum ToyboxTintStrength: Sendable {
+    case card
+    case pad
+}
+
 /// Raw sRGB hex values for every Toybox semantic role, per color-scheme surface.
 /// Single source of truth for the palette: `ToyboxTheme` builds its `Color`s from
 /// these, so unit tests can assert the exact hex for every role without float drift.
@@ -19,6 +25,7 @@ struct ToyboxThemeHex: Equatable, Sendable {
     let progress: UInt32
     let alert: UInt32
     let paleTintOpacity: Double
+    let padTintOpacity: Double
     let tintedCardOutline: UInt32
     let tick: UInt32
 
@@ -37,6 +44,7 @@ struct ToyboxThemeHex: Equatable, Sendable {
         progress: 0xB79CFF,
         alert: 0xFF94CE,
         paleTintOpacity: 0.16,
+        padTintOpacity: 0.30,
         tintedCardOutline: 0x17131F,
         tick: 0xB9B2C9
     )
@@ -56,15 +64,17 @@ struct ToyboxThemeHex: Equatable, Sendable {
         progress: 0xB79CFF,
         alert: 0xFF94CE,
         paleTintOpacity: 0.22,
+        padTintOpacity: 0.50,
         tintedCardOutline: 0xA99FCF,
         tick: 0x5B5178
     )
 
-    /// Pale card fill for `candy`: `card + (candy - card) * paleTintOpacity`,
-    /// rounded per channel. Light `card` is white, so one formula covers both modes.
-    func paleTint(_ candy: ToyboxCandy) -> UInt32 {
+    /// Pale fill for `candy`: `card + (candy - card) * opacity`, rounded per channel.
+    /// Light `card` is white, so one formula covers both modes.
+    func paleTint(_ candy: ToyboxCandy, _ strength: ToyboxTintStrength = .card) -> UInt32 {
+        let opacity = strength == .card ? paleTintOpacity : padTintOpacity
         func blend(_ base: UInt32, _ target: UInt32) -> UInt32 {
-            let value = Double(base) + (Double(target) - Double(base)) * paleTintOpacity
+            let value = Double(base) + (Double(target) - Double(base)) * opacity
             return UInt32(value.rounded())
         }
         let target = candy.hex
@@ -120,9 +130,9 @@ struct ToyboxTheme: Equatable, Sendable {
     static let light = ToyboxTheme(hex: .light)
     static let dark = ToyboxTheme(hex: .dark)
 
-    /// Pale card fill for `candy`, paired with `tintedCardOutline`.
-    func paleTint(_ candy: ToyboxCandy) -> Color {
-        Color(hex: hex.paleTint(candy))
+    /// Pale fill for `candy`. The `card` strength is paired with `tintedCardOutline`.
+    func paleTint(_ candy: ToyboxCandy, _ strength: ToyboxTintStrength = .card) -> Color {
+        Color(hex: hex.paleTint(candy, strength))
     }
 
     /// `.dark` resolves the dark surface; `.light` (and any future unknown case)
