@@ -83,7 +83,7 @@ The metronome keeps running when the player opens another tab of the dock, as to
 
 | Pad | Fill | Number | Edge |
 |---|---|---|---|
-| Lit | The full candy colour | `textOnCandy` | `outline`, then a ring in the `card` colour inside it: 5pt, or 3pt on pads smaller than 70pt. Shifted into its shadow like a pressed button |
+| Lit | The full candy colour | `textOnCandy` | `outline`, then a ring in the `card` colour inside it: 5pt, or 3pt in rows whose normal pads are smaller than 70pt. Shifted into its shadow like a pressed button |
 | Not lit | The pad tint: 30% colour in Light, 50% in Dark | `ink` | `outline`, with the small hard shadow |
 
 The pad tint is stronger than the tint of song cards (16% and 22%). Both strengths live in `ToyboxThemeHex` as two named cases, card and pad, so no view chooses numbers per mode. With these roles every number has a contrast of at least 3.6:1. The limit for text of this size is 3:1. The outline does not reach 3:1 on the Dark tints, as on the board. That is accepted, because pads are not controls and the number carries the meaning.

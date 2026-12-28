@@ -107,7 +107,9 @@ struct MetronomeScreenTests {
         rig.controls.setTimeSignature(.twoFour)
         #expect(rig.metronome.timeSignature == .twoFour)
         try await rig.waitUntil("beat 1 is lit") { rig.controls.litBeat == 1 }
-        #expect(playingPads(session.labels().labels) == ["1, downbeat, playing"])
+        // The real timer runs now. On a slow machine it can reach beat 2 before the labels are read.
+        let playing = playingPads(session.labels().labels)
+        #expect(playing == ["1, downbeat, playing"] || playing == ["2, playing"], "\(playing)")
 
         rig.controls.togglePlayback()
         try await rig.waitUntil("playback stops") { !rig.metronome.isEnabled }

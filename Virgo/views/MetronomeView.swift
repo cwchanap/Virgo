@@ -145,7 +145,6 @@ struct MetronomeScreen: View {
         ToyboxOutlineButton("Test") { controls.playTestClick() }
             .fixedSize()
             .accessibilityLabel("Play one test click")
-            .accessibilityIdentifier("metronomeTestButton")
     }
 
     // MARK: - Tempo
@@ -188,7 +187,6 @@ struct MetronomeScreen: View {
                 .fixedSize()
                 .frame(height: layout.numberSize)
                 .accessibilityLabel("\(controls.tempo) BPM")
-                .accessibilityIdentifier("metronomeTempo")
             Text("BPM")
                 .font(ToyboxType.rubik(15, weight: .extraBold))
                 .tracking(1.05)
