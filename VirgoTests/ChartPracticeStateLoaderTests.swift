@@ -371,6 +371,31 @@ struct ChartPracticeStateLoaderTests {
 
         #expect(resolutionCount == 1)
     }
+
+    // FIX ROUND 1: a detached persisted chart (inserted, saved, then its
+    // container — with it the context — discarded) has a permanent ID and a
+    // nil context, which is exactly what `isModelAvailable` tells apart from
+    // a never-inserted mock chart — so the loader must skip it too.
+    @Test("a detached persisted chart is never resolved")
+    func loadSkipsDetachedPersistedChart() async throws {
+        let detachedChart = try await SongScoresViewAfterDeleteTests.makeDetachedPersistedChart()
+
+        // Precondition: detached and persisted — permanent ID, no context,
+        // not flagged deleted.
+        #expect(detachedChart.modelContext == nil)
+        #expect(detachedChart.isDeleted == false)
+
+        var resolutionCount = 0
+        let loader = ChartPracticeStateLoader { _ in
+            resolutionCount += 1
+            return .loading
+        }
+
+        await loader.load(chart: detachedChart)
+
+        #expect(resolutionCount == 0)
+        #expect(loader.state.isResolved == false)
+    }
 }
 
 /// Test-owned gate standing in for the loader's injected wait: `wait()`
