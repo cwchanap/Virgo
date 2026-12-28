@@ -98,7 +98,7 @@ struct MetronomeLayout: Equatable {
     /// Without the "60" and "200" at its ends. Narrow sliders fill the card.
     var tempoSliderWidth: CGFloat? {
         if arrangement == .narrow { return nil }
-        return arrangement == .regular && width < 1000 ? 480 : 520
+        return width < 1000 ? 480 : 520
     }
 
     var playButtonSize: CGFloat { arrangement == .short ? 72 : 84 }

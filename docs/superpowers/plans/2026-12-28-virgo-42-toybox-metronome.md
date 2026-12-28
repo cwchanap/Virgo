@@ -20,7 +20,7 @@ Nothing on screen changes in this step.
 - [x] Rebuild `MetronomeView`: `MetronomeControls` and the three arrangements, as the spec describes.
 - [x] Paint the Toybox ground for Metronome in `ToyboxAppShell`, and extend the pixel test for the dock band: Songs and Metronome expect the Toybox ground, and Scores, added as a third case, expects the old one.
 - [x] Delete everything the spec lists under "Removed", with the tests that only covered it, in `MetronomeBasicTests` and `ComponentRefactoringTests`. Keep the engine tests in `MetronomeBasicTests`.
-- [x] Move the tests that know the old screen to the new one: "Test Click" in `ToyboxAppShellEnvironmentTests`, the practice tips test in `SwiftUIRenderingSettingsAndHeaderTests`, and the short window test in `ToyboxAppShellTests+Hosted`, which checks that Play/Stop can be reached instead of a scroll range above 100pt. Update the comments in `ContentView` and `ToyboxAppShell` that describe the old screen.
+- [x] Move the tests that know the old screen to the new one: "Test Click" in `ToyboxAppShellEnvironmentTests` and the practice tips test in `SwiftUIRenderingSettingsAndHeaderTests`. The short window test of `ToyboxAppShellTests+Hosted` moves to `MetronomeScreenTests.tightWindow`, which checks that Play/Stop can be reached instead of a scroll range above 100pt. Update the comments in `ContentView` and `ToyboxAppShell` that describe the old screen.
 - [x] Add the hosted tests of parts B and C.
 
 ### 3. UI tests, guidance and live checks
@@ -57,9 +57,10 @@ To pin a beat, a test injects the timing engine, waits until playback has settle
    - With Stop before the wait ends, or when the screen goes away, nothing is written. Play after such a Stop starts at 123.
 4. **Limits and stopped changes:** −10 at 65 gives 60 and +10 at 195 gives 200. While stopped, tempo and signature changes do not reach the engine until Play.
 5. **Signature while running:**
-   - With beat 5 of 5/4 pinned, choosing 2/4 gives the engine 2/4 at once, and exactly one pad, pad 1, reads "playing". After Stop none does.
+   - With beat 5 of 5/4 pinned, choosing 2/4 gives the engine 2/4 at once, and the lit beat goes back to 1. Exactly one pad reads "playing": pad 1, or pad 2 if the timer has moved on before the labels are read. After Stop none does.
    - Going to 123 and then choosing 2/4 before the wait ends stops and starts the engine exactly once, with both values: the driver counts one more stop and one more resume. Ending the old wait afterwards does nothing.
    - Choosing the selected signature again does nothing.
+   - A new screen on an engine that already plays shows that tempo and signature. On a stopped engine it shows 120 and 4/4.
 6. **Test click:** Test plays exactly one accented click at the current volume, running or stopped. The test counts only clicks without a scheduled time, because the timer's own clicks always have one.
 7. **UI test, default Mac window:** Play and +10 can be clicked without scrolling. After Play the button reads "Stop" and a pad reads "playing". After Stop no pad does.
 8. **Kept state:** the existing UI test still finds 130 BPM after visiting other tabs.

@@ -61,6 +61,7 @@ The rest is shared: screen header, card, segmented control, slider, outline and 
 | Volume | The new volume at once. The gameplay click shares it, as today |
 | Test | One accented click |
 | The screen goes away (a chart opens) | Nothing. A waiting tempo change is dropped |
+| A new window opens while the metronome plays (macOS) | Nothing. The screen starts with the tempo and time signature that play |
 
 The tempo is sent along with a signature change, not dropped, so the engine never plays another tempo than the one on screen. Both go through one stop and start, because the engine's setters restart the bar one by one, also in its combined `update` and `configure` calls, and the first restart can already have queued a click. Stopping also clears queued clicks. The button and pads may show the stopped state for a frame, which is accepted for this rare case.
 

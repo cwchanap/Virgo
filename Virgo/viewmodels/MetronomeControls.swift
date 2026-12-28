@@ -35,6 +35,11 @@ final class MetronomeControls: ObservableObject {
     ) {
         self.metronome = metronome
         self.waitForStillness = waitForStillness
+        // On macOS the metronome keeps playing after its window closes. A new window shows what plays.
+        if metronome.isEnabled {
+            tempo = Int(metronome.bpm.rounded())
+            timeSignature = metronome.timeSignature
+        }
     }
 
     /// The beat that plays now, or none while stopped.

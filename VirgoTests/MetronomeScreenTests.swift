@@ -92,9 +92,9 @@ struct MetronomeScreenTests {
         #expect(labels.contains("Play"))
     }
 
-    @Test("a shorter bar chosen on beat 5 lights only pad 1")
+    @Test("a shorter bar chosen on beat 5 starts again at beat 1 and lights one of its pads")
     func signatureWhileRunning() async throws {
-        // A second between beats, so that pad 1 is still lit when the labels are read.
+        // A slow tempo, so that few beats pass before the labels are read.
         let rig = MetronomeTestRig(tempo: 60, timeSignature: .fiveFour)
         let session = session(rig, CGSize(width: 1024, height: 452))
         defer {
