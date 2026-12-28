@@ -54,14 +54,14 @@ To pin a beat, a test injects the timing engine, waits until playback has settle
    - After three steps of +1 the chosen tempo is 123 and the engine still has 120.
    - Ending the first two waits, which are out of date, writes nothing. Ending the last one writes 123, once.
    - Going to 123 and back to 120 before the wait ends writes nothing.
-   - With Stop before the wait ends, or when the screen goes away, nothing is written. Play after such a Stop starts at 123.
+   - With Stop before the wait ends, nothing is written. When the screen goes away, the waiting tempo is still written. Play after such a Stop starts at 123.
 4. **Limits and stopped changes:** −10 at 65 gives 60 and +10 at 195 gives 200. While stopped, tempo and signature changes do not reach the engine until Play.
 5. **Signature while running:**
    - With beat 5 of 5/4 pinned, choosing 2/4 gives the engine 2/4 at once, and the lit beat goes back to 1. Exactly one pad reads "playing": pad 1, or pad 2 if the timer has moved on before the labels are read. After Stop none does.
    - Going to 123 and then choosing 2/4 before the wait ends stops and starts the engine exactly once, with both values: the driver counts one more stop and one more resume. Ending the old wait afterwards does nothing.
    - Choosing the selected signature again does nothing.
    - **Windows:** with two hosted windows, a tempo change waiting in one does not reach what the other stops and starts again. Both, and a third one opened while the metronome plays, show the same tempo, the same number of pads and "Stop".
-   - **A chart in another window:** with a chart playing at 270 BPM in 6/8, the controls keep 120 and 4/4, and the next Play starts with these. A tempo change that waits when the chart starts is not sent.
+   - **A chart in another window:** with a chart playing at 270 BPM in 6/8, the controls keep 120 and 4/4, and the next Play starts with these. A tempo change that waits when the chart starts is not sent, also when the chart has the tempo that played before.
 6. **Test click:** Test plays exactly one accented click at the current volume, running or stopped. The test counts only clicks without a scheduled time, because the timer's own clicks always have one.
 7. **UI test, default Mac window:** Play and +10 can be clicked without scrolling. After Play the button reads "Stop" and a pad reads "playing". After Stop no pad does.
 8. **Kept state:** the existing UI test still finds 130 BPM after visiting other tabs.

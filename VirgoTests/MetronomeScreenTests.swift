@@ -152,14 +152,15 @@ struct MetronomeScreenTests {
         let later = window()
         defer { later.close() }
         for session in [first, second, later] {
-            let labels = session.labels().labels
-            #expect(labels.contains("110 BPM"))
+            let dump = session.labels()
+            let labels = dump.labels
+            #expect(dump.values.contains("110 BPM"), "another tempo: \(dump.values)")
             #expect(labels.contains("Stop"))
             #expect(labels.contains { $0 == "5" || $0 == "5, playing" }, "no fifth pad: \(labels)")
         }
     }
 
-    @Test("a waiting tempo is dropped when the screen goes away")
+    @Test("a waiting tempo still reaches the running engine when the screen goes away")
     func screenGoesAway() async throws {
         let rig = MetronomeTestRig()
         defer { rig.finish() }
@@ -176,7 +177,7 @@ struct MetronomeScreenTests {
         screen.isShown = false
         #expect(!session.labels().labels.contains("Stop"))
         await rig.endWait(0)
-        #expect(rig.metronome.bpm == 120)
+        #expect(rig.metronome.bpm == 123)
     }
 
     // MARK: - Renders

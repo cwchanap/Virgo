@@ -46,7 +46,6 @@ struct MetronomeScreen: View {
         // Larger text would make the top row wider than the card.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .toyboxSurface()
-        .onDisappear { controls.dropWaitingTempoChange() }
     }
 
     // MARK: - Card

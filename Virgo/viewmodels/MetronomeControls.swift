@@ -26,6 +26,7 @@ final class MetronomeControls: ObservableObject {
     private let metronome: MetronomeEngine
     private let waitForStillness: @MainActor () async -> Void
     private var waitingTempoChange: Task<Void, Never>?
+    private var playbackEnds: AnyCancellable?
 
     /// - Parameter waitForStillness: Tests pass their own, so that they decide when a wait ends.
     init(
@@ -36,6 +37,10 @@ final class MetronomeControls: ObservableObject {
     ) {
         self.metronome = metronome
         self.waitForStillness = waitForStillness
+        // Another start, such as a chart's in another window, also ends what played before.
+        playbackEnds = metronome.$isEnabled.filter { !$0 }.sink { [weak self] _ in
+            self?.dropWaitingTempoChange()
+        }
     }
 
     /// The beat that plays now, or none while stopped.
@@ -101,7 +106,7 @@ final class MetronomeControls: ObservableObject {
         waitingTempoChange = nil
     }
 
-    /// Sends nothing if the engine got another tempo during the wait: a chart in another window set it.
+    /// Sends nothing if the engine got another tempo during the wait: opening a chart sets the chart's.
     private func sendTempo(replacing playingTempo: Double) {
         guard metronome.isEnabled, metronome.bpm == playingTempo, playingTempo != Double(tempo) else { return }
         metronome.updateBPM(Double(tempo))
