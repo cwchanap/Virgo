@@ -19,7 +19,6 @@ struct DownloadedSongsView: View {
     }
 
     let songs: [Song]
-    @ObservedObject var serverSongService: ServerSongService
     @ObservedObject var audioPlaybackService: AudioPlaybackService
     let layoutMode: SongsLayoutMode
     /// Reports which song a card or row opened; `SongsTabView` owns the sheet.

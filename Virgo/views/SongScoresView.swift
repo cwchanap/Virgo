@@ -76,27 +76,15 @@ struct SongScoresView: View {
     }
 
     /// A background delete (the production delete path) leaves a retained
-    /// model reporting `isDeleted == false`, so `isModelAvailable` alone
-    /// cannot see it — the store itself is asked, exactly like
-    /// `ChartPracticeStateLoader` (pinned in ChartPracticeStateLoaderTests).
-    /// A context fetch includes pending changes, so unsaved models stay.
+    /// model reporting `isDeleted == false`, and a model whose context was
+    /// torn down reports `modelContext == nil`; the shared availability guard
+    /// plus the shared store probe see both — exactly what
+    /// `ChartPracticeStateLoader` uses (pinned in ChartPracticeStateLoaderTests).
     private static func isStillPresent(_ chart: Chart) -> Bool {
-        guard !chart.isDeleted else { return false }
-        guard let context = chart.modelContext else { return true }
-        let chartID = chart.persistentModelID
-        let remaining = (try? context.fetchCount(FetchDescriptor<Chart>(
-            predicate: #Predicate<Chart> { $0.persistentModelID == chartID }
-        ))) ?? 0
-        return remaining > 0
+        SongRelationshipLoader.isModelAvailable(chart) && SongRelationshipLoader.hasStoreRow(chart)
     }
 
     private static func isStillPresent(_ song: Song) -> Bool {
-        guard !song.isDeleted else { return false }
-        guard let context = song.modelContext else { return true }
-        let songID = song.persistentModelID
-        let remaining = (try? context.fetchCount(FetchDescriptor<Song>(
-            predicate: #Predicate<Song> { $0.persistentModelID == songID }
-        ))) ?? 0
-        return remaining > 0
+        SongRelationshipLoader.isModelAvailable(song) && SongRelationshipLoader.hasStoreRow(song)
     }
 }
