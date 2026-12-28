@@ -1,11 +1,9 @@
 name: macOS UI Tests
 
+# Heavy: runs on every push to main and on manual runs, not on pull requests.
 on:
   push:
     branches: [ main ]
-  pull_request:
-    branches: [ main ]
-    types: [opened, synchronize, reopened, ready_for_review]
   # Allow manual trigger for testing
   workflow_dispatch:
     inputs:
@@ -29,7 +27,6 @@ on:
 
 jobs:
   setup:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: Setup Test Matrix
     runs-on: ubuntu-latest
     outputs:

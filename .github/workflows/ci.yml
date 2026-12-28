@@ -6,6 +6,7 @@ on:
   pull_request:
     branches: [ main ]
     types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 
 jobs:
   test:
@@ -295,7 +296,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
   test-ipad-unit:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    # Heavy: runs on every push to main and on manual runs, not on pull requests.
+    if: ${{ github.event_name != 'pull_request' }}
     name: Run Toybox Type Tests on iPad Simulator
     runs-on: macos-latest
 
