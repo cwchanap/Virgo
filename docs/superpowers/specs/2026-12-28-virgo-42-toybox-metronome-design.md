@@ -65,6 +65,7 @@ The rest is shared: screen header, card, segmented control, slider, outline and 
 | The screen goes away | Nothing. A waiting tempo change is still sent, so the engine keeps playing the chosen tempo |
 | Another window opens | Nothing. It shows the same choice |
 | A chart opens or starts during the wait | Nothing. The waiting tempo change is not sent: a new start ends the wait, and so does another tempo in the engine |
+| Tempo or time signature change while a chart plays | Nothing. The next Play passes both values |
 
 The tempo is sent along with a signature change, not dropped, so the engine never plays another tempo than the one on screen. Both go through one stop and start, because the engine's setters restart the bar one by one, also in its combined `update` and `configure` calls, and the first restart can already have queued a click. Stopping also clears queued clicks. The button and pads may show the stopped state for a frame, which is accepted for this rare case.
 
@@ -117,5 +118,5 @@ VoiceOver: "120 BPM", "Slower by 10 BPM" (and so on), "Tempo", "Volume, 70 perce
 
 - **A tempo change is heard about a tenth of a second late,** in exchange for a slider without a burst of clicks. The beat still restarts once per change, because that is how the engine works.
 - **A third arrangement for short windows.** It costs one more layout, but without it the main button is hidden in the app's default Mac window. The iPad mini in landscape uses it too.
-- **A chart that plays in another iPad window shares the engine.** Stop, tempo and time signature on the Metronome screen then change that chart's click, as on the old screen. Separating the two needs a change to the engine.
+- **A chart that plays in another iPad window shares the engine.** The Metronome screen then shows Stop, and Stop ends the chart's click, as on the old screen. Tempo and time signature changes do not reach the chart, because its playhead follows the engine's clock. They apply from the next Play. Separating the two fully needs a change to the engine.
 - **Existing confetti and slider looks win over the board** where they differ in detail, so the app has one version of each.

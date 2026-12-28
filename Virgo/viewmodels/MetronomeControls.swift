@@ -27,6 +27,9 @@ final class MetronomeControls: ObservableObject {
     private let waitForStillness: @MainActor () async -> Void
     private var waitingTempoChange: Task<Void, Never>?
     private var playbackEnds: AnyCancellable?
+    /// Whether these controls started what plays. A chart, also one in another window, plays on the same
+    /// engine and reads its clock. So its tempo and time signature are not theirs to change.
+    private var ownsPlayback = false
 
     /// - Parameter waitForStillness: Tests pass their own, so that they decide when a wait ends.
     init(
@@ -37,8 +40,9 @@ final class MetronomeControls: ObservableObject {
     ) {
         self.metronome = metronome
         self.waitForStillness = waitForStillness
-        // Another start, such as a chart's in another window, also ends what played before.
+        // A chart that starts while the metronome plays stops it first.
         playbackEnds = metronome.$isEnabled.filter { !$0 }.sink { [weak self] _ in
+            self?.ownsPlayback = false
             self?.dropWaitingTempoChange()
         }
     }
@@ -59,7 +63,7 @@ final class MetronomeControls: ObservableObject {
         if metronome.isEnabled {
             metronome.stop()
         } else {
-            metronome.start(bpm: Double(tempo), timeSignature: timeSignature)
+            startPlayback()
         }
     }
 
@@ -67,7 +71,7 @@ final class MetronomeControls: ObservableObject {
         let newTempo = min(max(newTempo, Self.tempoRange.lowerBound), Self.tempoRange.upperBound)
         guard newTempo != tempo else { return }
         tempo = newTempo
-        guard metronome.isEnabled else { return }
+        guard ownsPlayback else { return }
 
         dropWaitingTempoChange()
         let playingTempo = metronome.bpm
@@ -81,7 +85,7 @@ final class MetronomeControls: ObservableObject {
     func setTimeSignature(_ newTimeSignature: TimeSignature) {
         guard newTimeSignature != timeSignature else { return }
         timeSignature = newTimeSignature
-        guard metronome.isEnabled else { return }
+        guard ownsPlayback else { return }
 
         dropWaitingTempoChange()
         if metronome.bpm == Double(tempo) {
@@ -89,7 +93,7 @@ final class MetronomeControls: ObservableObject {
         } else {
             // Setting both on a running engine would start the bar twice.
             metronome.stop()
-            metronome.start(bpm: Double(tempo), timeSignature: timeSignature)
+            startPlayback()
         }
     }
 
@@ -106,9 +110,18 @@ final class MetronomeControls: ObservableObject {
         waitingTempoChange = nil
     }
 
+    private func startPlayback() {
+        metronome.start(bpm: Double(tempo), timeSignature: timeSignature)
+        // The engine publishes `isEnabled` through the main queue. Behind that, this follows the stop
+        // before a restart and comes ahead of a chart that starts later.
+        DispatchQueue.main.async { [weak self] in
+            self?.ownsPlayback = true
+        }
+    }
+
     /// Sends nothing if the engine got another tempo during the wait: opening a chart sets the chart's.
     private func sendTempo(replacing playingTempo: Double) {
-        guard metronome.isEnabled, metronome.bpm == playingTempo, playingTempo != Double(tempo) else { return }
+        guard ownsPlayback, metronome.bpm == playingTempo, playingTempo != Double(tempo) else { return }
         metronome.updateBPM(Double(tempo))
     }
 }
