@@ -98,7 +98,7 @@ so a fresh checkout still builds and tests green.
 - File: 600 / 1000 lines
 
 ### CI
-GitHub Actions: `.github/workflows/ci.yml` (macOS build + unit tests and both local packages' tests, plus a guard that rejects iPhone targeting), `ui-tests.yml` (macOS UI tests). The workflows use Xcode 26.6: `PianoScore`'s library needs Swift 6.3, so local builds need Xcode 26.4 or later. If simulator UI tests are added later, use iPad simulator destinations only.
+GitHub Actions: `.github/workflows/ci.yml` (macOS build + unit tests and both local packages' tests, plus a guard that rejects iPhone targeting), `ui-tests.yml` (macOS UI tests). The UI tests and the iPad simulator tests run on pushes to `main` and manual runs only, not on pull requests. The workflows use Xcode 26.6: `PianoScore`'s library needs Swift 6.3, so local builds need Xcode 26.4 or later. If simulator UI tests are added later, use iPad simulator destinations only.
 
 ## Architecture
 
