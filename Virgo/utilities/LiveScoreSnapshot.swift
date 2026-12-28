@@ -16,6 +16,25 @@ struct LiveScoreSnapshot: Equatable {
 
     static let empty = LiveScoreSnapshot(scoreEngine: ScoreEngine())
 
+    /// Fixed-value initializer for the UI-test score seeds (VIRGO-39): the
+    /// seed picks the score for its readable grouped form ("204,310"), which
+    /// simulated play cannot reach exactly. Unjudged fields stay empty.
+    init(score: Int, maxCombo: Int, hitAccuracy: Double) {
+        self.score = score
+        self.currentCombo = 0
+        self.maxCombo = maxCombo
+        self.perfectCount = 0
+        self.greatCount = 0
+        self.goodCount = 0
+        self.missCount = 0
+        self.hitAccuracy = hitAccuracy
+        self.timingQuality = 0
+        self.averageTimingDeviation = nil
+        self.earlyPercentage = 0
+        self.latePercentage = 0
+        self.timingTendency = .balanced
+    }
+
     init(scoreEngine: ScoreEngine) {
         self.score = scoreEngine.score
         self.currentCombo = scoreEngine.combo

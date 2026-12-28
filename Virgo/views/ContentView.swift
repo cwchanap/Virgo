@@ -223,6 +223,35 @@ struct ContentView: View {
         }
     }
 
+    /// The two Thunder Beat score attempts the UI tests rely on (VIRGO-39):
+    /// a full-speed Easy run whose score sets the best ("204,310" on the
+    /// sheet's chip), and a 75% Medium run that only records history, so the
+    /// Medium chip shows a dash. Through `ScorePersistenceService.recordAttempt`
+    /// because a bare `ScoreRecord` never sets the best score.
+    @MainActor
+    static func seedThunderBeatScoreAttempts(in context: ModelContext, for song: Song) {
+        let service = ScorePersistenceService(modelContext: context)
+        // A memorable full-speed best for Easy (grouped "204,310" on the chip).
+        if let easyChart = song.charts.first(where: { $0.difficulty == .easy }) {
+            service.recordAttempt(
+                LiveScoreSnapshot(score: 204_310, maxCombo: 48, hitAccuracy: 96.4),
+                for: easyChart,
+                atFullSpeed: true,
+                speedMultiplier: 1.0
+            )
+        }
+        // A 75% Medium run: history only, so Medium's chip shows a dash.
+        if let mediumChart = song.charts.first(where: { $0.difficulty == .medium }) {
+            service.recordAttempt(
+                LiveScoreSnapshot(score: 96_420, maxCombo: 31, hitAccuracy: 88.2),
+                for: mediumChart,
+                atFullSpeed: false,
+                speedMultiplier: 0.75
+            )
+        }
+        try? context.save()
+    }
+
     private func seedUITestData(missingFixtures: Set<String>? = nil) {
         let fixturesToSeed = missingFixtures ?? Set(Song.sampleData.map { $0.title })
         let sampleSongs = Song.sampleData.filter { fixturesToSeed.contains($0.title) }
@@ -245,6 +274,13 @@ struct ContentView: View {
         } catch {
             Logger.databaseError(error)
             assertionFailure("Failed to seed UI test data: \(error.localizedDescription)")
+        }
+
+        // The scores chips and scores sheet render from persisted attempts, so
+        // record them right after Thunder Beat's songs are (re-)seeded.
+        if fixturesToSeed.contains("Thunder Beat"),
+           let thunderBeat = fetchLiveSongs().first(where: { $0.title == "Thunder Beat" }) {
+            Self.seedThunderBeatScoreAttempts(in: modelContext, for: thunderBeat)
         }
     }
 
