@@ -321,7 +321,7 @@ final class VirgoUITests: XCTestCase {
         XCTAssertTrue(play.isHittable, "Play should be on screen without scrolling")
         XCTAssertEqual(play.label, "Play")
         let playingPad = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label ENDSWITH %@", ", playing")).firstMatch
+            .matching(textContainsPredicate(", playing")).firstMatch
         XCTAssertFalse(playingPad.exists)
 
         play.click()

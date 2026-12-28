@@ -136,7 +136,7 @@ struct MetronomeScreen: View {
             .foregroundStyle(theme.ink)
             .accessibilityHidden(true)
         ToyboxSlider(
-            value: Binding(get: { Double(metronome.volume) }, set: { controls.setVolume($0) }),
+            value: Binding(get: { controls.volume }, set: { controls.setVolume($0) }),
             range: 0...1,
             label: "Volume",
             valueText: { "\(Int(($0 * 100).rounded())) percent" }

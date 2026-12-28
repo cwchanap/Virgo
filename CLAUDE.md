@@ -432,10 +432,10 @@ Virgo/
 ├── Virgo.xcodeproj/
 ├── Virgo/
 │   ├── VirgoApp.swift           # App entry point; SwiftData Schema, MetronomeEngine, font registration
-│   ├── components/              # Reusable UI components (song rows, difficulty badges, metronome)
+│   ├── components/              # Reusable UI components (song rows, difficulty badges, Toybox parts)
 │   ├── views/                   # Feature views (MainMenuView is the root screen, GameplayView, etc.)
 │   │   └── subviews/            # View decompositions
-│   ├── viewmodels/              # GameplayViewModel + its 5 extension files
+│   ├── viewmodels/              # GameplayViewModel + its 5 extension files, MetronomeControls
 │   ├── models/                  # SwiftData models + rhythm value types
 │   ├── services/                # Business logic services (ScorePersistenceService, PracticeSettingsService, etc.)
 │   ├── utilities/               # Audio engines, DTX/rhythm parsing, timeline, input, MIDI, server, logging
