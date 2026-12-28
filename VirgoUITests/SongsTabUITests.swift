@@ -296,6 +296,18 @@ final class SongsTabUITests: XCTestCase {
         // containing both the seeded score's text and its speed's text.
         try requireStaticText(containing: "204,310", in: app, timeout: 5)
         try requireStaticText(containing: "100% speed", in: app, timeout: 5)
+        // The header ALSO carries the seeded score, separate from the row:
+        // at least two static texts carry it OUTSIDE the attempt list. iOS
+        // does not expose the presented sheet as a queryable container, so
+        // the attempt-row match is excluded via its cell instead, leaving
+        // the header plus the song sheet's retained trophy chip behind — a
+        // header-only change leaves one and fails here.
+        let seededTexts = app.staticTexts.matching(NSPredicate(format: "label == %@", "204,310"))
+        let inCellTexts = app.cells.staticTexts.matching(NSPredicate(format: "label == %@", "204,310"))
+        XCTAssertGreaterThanOrEqual(
+            seededTexts.count - inCellTexts.count, 2,
+            "the seeded score must be drawn by the scores header (and the retained chip) beyond the attempt row"
+        )
         XCTAssertEqual(
             attemptRows(score: "204,310", speed: "100% speed", in: app).count,
             1,
