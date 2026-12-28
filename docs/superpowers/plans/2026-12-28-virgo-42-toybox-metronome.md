@@ -61,7 +61,7 @@ To pin a beat, a test injects the timing engine, waits until playback has settle
    - Going to 123 and then choosing 2/4 before the wait ends stops and starts the engine exactly once, with both values: the driver counts one more stop and one more resume. Ending the old wait afterwards does nothing.
    - Choosing the selected signature again does nothing.
    - **Windows:** with two hosted windows, a tempo change waiting in one does not reach what the other stops and starts again. Both, and a third one opened while the metronome plays, show the same tempo, the same number of pads and "Stop".
-   - **A chart in another window:** with a chart playing at 270 BPM in 6/8, the controls keep 120 and 4/4, and the next Play starts with these. A tempo change that waits when the chart starts is not sent, also when the chart has the tempo that played before.
+   - **A chart in another window:** with a chart playing at 270 BPM in 6/8, the controls keep 120 and 4/4, and the next Play starts with these. A tempo change that waits when the chart starts is not sent, also when the chart has the tempo that played before. While a chart with a rhythm schedule plays, a tempo or signature change does not reach the engine: it is not stopped, and its clock does not go back.
 6. **Test click:** Test plays exactly one accented click at the current volume, running or stopped. The test counts only clicks without a scheduled time, because the timer's own clicks always have one.
 7. **UI test, default Mac window:** Play and +10 can be clicked without scrolling. After Play the button reads "Stop" and a pad reads "playing". After Stop no pad does.
 8. **Kept state:** the existing UI test still finds 130 BPM after visiting other tabs.

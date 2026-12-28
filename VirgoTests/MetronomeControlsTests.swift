@@ -156,6 +156,55 @@ struct MetronomeControlsTests {
         #expect(spy.tempoWrites.isEmpty)
     }
 
+    @Test("tempo and signature changes leave a playing chart and its clock alone", arguments: [false, true])
+    func changesLeaveChartAlone(metronomePlaysFirst: Bool) async throws {
+        let (rig, spy) = try spyRig()
+        defer { rig.finish() }
+        rig.controls.setTempo(130)
+        if metronomePlaysFirst { try await rig.play() }
+
+        let schedule = try oneBarSchedule()
+        spy.startAtTime(schedule: schedule, speed: 1, startTime: CFAbsoluteTimeGetCurrent() - 2, elapsedTime: 0)
+        await rig.settle()
+        try await rig.waitUntil("the chart plays") { spy.isEnabled }
+        spy.forgetWrites()
+        let stops = rig.driver.stopCallCount
+        let clock = try #require(spy.getCurrentPlaybackTime())
+        #expect(clock >= 2)
+
+        rig.controls.setTimeSignature(.threeFour)
+        rig.controls.setTempo(140)
+        await rig.settle()
+        #expect(rig.driver.stopCallCount == stops)
+        let laterClock = try #require(spy.getCurrentPlaybackTime())
+        #expect(laterClock >= clock, "the chart's clock must not go back")
+        #expect(spy.tempoWrites.isEmpty)
+        #expect(spy.timeSignature == .fourFour)
+        #expect(rig.waits.isEmpty)
+        #expect(rig.controls.tempo == 140)
+        #expect(rig.controls.timeSignature == .threeFour)
+    }
+
+    /// One bar of 4/4 at 120 BPM.
+    private func oneBarSchedule() throws -> RhythmMetronomeSchedule {
+        let bar = RhythmMeasure(
+            measureIndex: 0,
+            startTick: 0,
+            durationTicks: 4,
+            timeSignature: .fourFour,
+            beatGroups: (0..<4).map {
+                RhythmBeatGroup(groupIndex: $0, startTick: $0, durationTicks: 1, isResidual: false)
+            },
+            engravingSupport: .supported
+        )
+        return try RhythmMetronomeSchedule(
+            timeline: RhythmTimeline(
+                ticksPerWholeNote: 4, measures: [bar], eventPositions: [:], bgmStartPosition: nil
+            ),
+            bpm: 120
+        )
+    }
+
     // MARK: - Tempo
 
     @Test("a running engine gets only the last tempo, once, when its own wait ends")
