@@ -92,6 +92,21 @@ extension ToyboxDesignSystemTests {
         #expect(!oldOutlineFailures.isEmpty, "old dark outline must fail 3:1 on at least one pale tint")
     }
 
+    @Test("beat pad numbers reach 3:1 on every pad colour, lit or not")
+    func beatPadNumberContrast() {
+        #expect(ToyboxThemeHex.light.padTintOpacity == 0.30)
+        #expect(ToyboxThemeHex.dark.padTintOpacity == 0.50)
+        #expect(MetronomeBeatRow.candies == [.tomato, .sun, .mint, .sky])
+        for (name, theme) in [("Light", ToyboxThemeHex.light), ("Dark", .dark)] {
+            for candy in MetronomeBeatRow.candies {
+                let unlit = contrastRatio(theme.ink, theme.paleTint(candy, .pad))
+                let lit = contrastRatio(theme.textOnCandy, candy.hex)
+                #expect(unlit >= 3.0, "\(name) \(candy) pad tint: \(unlit):1")
+                #expect(lit >= 3.0, "\(name) \(candy) lit pad: \(lit):1")
+            }
+        }
+    }
+
 #if os(macOS)
     // MARK: - ToyboxCard tint rendering
 

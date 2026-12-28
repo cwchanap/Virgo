@@ -233,7 +233,7 @@ struct ToyboxTypeAccessibilityTests {
         dynamicTypeSize: DynamicTypeSize
     ) throws -> StartScreenLayerFrames {
         let container = TestContainer.ephemeralContainer()
-        let canvas = MainMenuView()
+        let canvas = MainMenuView(metronomeControls: .silent())
             .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
             .environmentObject(PracticeSettingsService())
             .modelContainer(container.container)

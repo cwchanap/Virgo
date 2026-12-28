@@ -316,12 +316,15 @@ while screens migrate one by one; HPA-1070 removes the Engraved tokens/fonts/com
 migration completes. The Engraved guidance above stays in force until then.
 
 **Migrated screens:** Songs (`SongsTabView` with its header, song card, narrow row and empty states,
-and the server list it hosts: `ServerSongsView` and `ServerSongRow`), gameplay, and session results
+and the server list it hosts: `ServerSongsView` and `ServerSongRow`), Metronome, gameplay, and session results
 (`SessionResultsView`). Results are no sheet: `GameplayView` shows them in the same window, over the gameplay
 column, which stays mounted but hidden (`toyboxKeptMounted`) so Play again starts at once. All their texts come
 from one value, `SessionResultsContent`, set when a run ends. The floating-dock shell (`ToyboxAppShell`)
-paints the ground around the dock for the selected destination: Toybox for Songs, Engraved for the
-rest (`ShellGround`).
+paints the ground around the dock for the selected destination: Toybox for Songs and Metronome, Engraved for the
+rest (`ShellGround`). `MetronomeScreen` draws the metronome and `MetronomeControls`, one for the whole app like
+the engine, owns the chosen tempo and time signature. Each tempo or signature set on a running `MetronomeEngine`
+restarts the bar with an accented click, so `MetronomeControls` sends a tempo only after 100 ms of stillness, and
+both together through one stop and start.
 
 **Theme & appearance:** `ToyboxTheme.light` / `.dark` / `.resolve(_ colorScheme: ColorScheme)`;
 components read `@Environment(\.colorScheme)` directly — there is no second theme
@@ -331,7 +334,7 @@ effective scheme. `.toyboxSurface()` applies the resolved ground fill. Semantic 
 Dark), `shadow`, `selectedFill`/`selectedText` (inverted ink), `neutralChip`, `textOnCandy`
 (`#17131F` in both modes), `progress` (grape `#B79CFF`), `alert` (pink `#FF94CE`), six `ToyboxCandy`
 tints (`tomato`, `mint`, `sun`, `sky`, `pink`, `grape`), `paleTint(_:)` (candy card fill at
-`paleTintOpacity`, paired with `tintedCardOutline`), `tick`, exhaustive `TimingAccuracy.toyboxColor`
+`paleTintOpacity`, paired with `tintedCardOutline`; the `.pad` strength is for beat pads), `tick`, exhaustive `TimingAccuracy.toyboxColor`
 (`perfect`=mint, `great`=sky, `good`=sun, `miss`=tomato), and `toyboxCandy` extensions on
 `Difficulty` (`easy`=mint, `medium`=sky, `hard`=sun, `expert`=tomato), `DrumType` and
 `AppDestination`. Gameplay follows the Appearance setting: `GameplayView` resolves
@@ -343,7 +346,7 @@ metronome click is a round icon button.
 **Design rules (HPA-1012 roadmap; apply to every screen ticket):**
 - Selected state is always ink fill with white text (inverted in Dark).
 - Grape is progress, values, and celebration; pink is alerts and conflicts, always with a warning icon. (Status roles; the categorical mappings reuse the candy hues.)
-- For judgment and status semantics, mint/sky/sun/tomato mean Perfect/Great/Good/Miss only, on gameplay and results (labels always accompany color); the categorical level, drum and destination mappings reuse the candy hues (one colour per level, drum and destination).
+- For judgment and status semantics, mint/sky/sun/tomato mean Perfect/Great/Good/Miss only, on gameplay and results (labels always accompany color); the categorical level, drum and destination mappings and the metronome's beat pads reuse the candy hues (one colour per level, drum and destination).
 - 3pt outline = card or control; chips, status labels, and stat tiles are flat fills with no outline.
 - Dashed outline = unavailable only.
 - Hard offset shadows (6 cards, 4 small, 8 confirm, 10 sheets, 2 knob), never blurred; pressed
@@ -430,10 +433,10 @@ Virgo/
 ├── Virgo.xcodeproj/
 ├── Virgo/
 │   ├── VirgoApp.swift           # App entry point; SwiftData Schema, MetronomeEngine, font registration
-│   ├── components/              # Reusable UI components (song rows, difficulty badges, metronome)
+│   ├── components/              # Reusable UI components (song rows, difficulty badges, Toybox parts)
 │   ├── views/                   # Feature views (MainMenuView is the root screen, GameplayView, etc.)
 │   │   └── subviews/            # View decompositions
-│   ├── viewmodels/              # GameplayViewModel + its 5 extension files
+│   ├── viewmodels/              # GameplayViewModel + its 5 extension files, MetronomeControls
 │   ├── models/                  # SwiftData models + rhythm value types
 │   ├── services/                # Business logic services (ScorePersistenceService, PracticeSettingsService, etc.)
 │   ├── utilities/               # Audio engines, DTX/rhythm parsing, timeline, input, MIDI, server, logging

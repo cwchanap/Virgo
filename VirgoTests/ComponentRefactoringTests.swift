@@ -95,25 +95,6 @@ struct ComponentRefactoringTests {
         }
     }
 
-    @Test("MetronomeComponent displays correctly")
-    func testMetronomeComponent() async throws {
-        try await TestSetup.withTestSetup {
-            let mockMetronome = MetronomeEngine()
-
-            let component = MetronomeComponent(
-                metronome: mockMetronome,
-                bpm: 120,
-                timeSignature: .fourFour
-            )
-
-            #expect(component.bpm == 120)
-            #expect(component.timeSignature == .fourFour)
-            
-            // Test that view can be created with proper environment
-            SwiftUITestUtilities.assertViewWithEnvironment(component)
-        }
-    }
-
     @Test("GameplayControlsView renders correctly")
     func testGameplayControlsViewRendering() async throws {
         try await TestSetup.withTestSetup {

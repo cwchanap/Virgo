@@ -22,6 +22,14 @@ struct MainMenuView: View {
     /// pushes to retarget.
     @State private var started = false
 
+    private let metronomeControls: MetronomeControls
+
+    /// - Parameter metronomeControls: The app's only one, shared by its windows. It comes in here and not
+    ///   through a modifier in VirgoApp, which would change the WindowGroup content type (see `body`).
+    init(metronomeControls: MetronomeControls) {
+        self.metronomeControls = metronomeControls
+    }
+
     var body: some View {
         // The model container applied at the WindowGroup in VirgoApp encloses
         // this whole group, so both branches share the one stable context.
@@ -36,6 +44,7 @@ struct MainMenuView: View {
         Group {
             if started {
                 ContentView()
+                    .environmentObject(metronomeControls)
             } else {
                 ToyboxStartScreen(
                     onStart: { started = true },
@@ -265,6 +274,7 @@ struct MacWindowFitter: NSViewRepresentable {
 #endif
 
 #Preview {
-    MainMenuView()
-        .environmentObject(MetronomeEngine())
+    let metronome = MetronomeEngine()
+    MainMenuView(metronomeControls: MetronomeControls(metronome: metronome))
+        .environmentObject(metronome)
 }

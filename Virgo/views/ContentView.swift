@@ -162,10 +162,6 @@ struct ContentView: View {
                     )
                 }
             case .metronome:
-                // Built only on first visit and kept mounted by the shell:
-                // MetronomeSettingsView owns temporary BPM/time-signature
-                // state and configures the shared engine on appear, so it
-                // must not be remounted (or eagerly created) per switch.
                 MetronomeView()
             case .scores:
                 // LibraryView already owns its NavigationStack.
@@ -266,8 +262,10 @@ struct ContentView: View {
 }
 
 #Preview {
+    let metronome = MetronomeEngine()
     ContentView()
         .modelContainer(for: Song.self, inMemory: true)
-        .environmentObject(MetronomeEngine())
+        .environmentObject(metronome)
+        .environmentObject(MetronomeControls(metronome: metronome))
         .environmentObject(PracticeSettingsService())
 }

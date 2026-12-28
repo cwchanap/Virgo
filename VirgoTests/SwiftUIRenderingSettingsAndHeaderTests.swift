@@ -198,13 +198,14 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
         }
     }
 
-    @Test("MetronomeView renders practice tips and settings layout")
+    @Test("MetronomeView renders with the shared engine from the environment")
     func testMetronomeViewRendering() async throws {
         try await TestSetup.withTestSetup {
             let view = NavigationStack {
                 MetronomeView()
             }
             .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
+            .environmentObject(MetronomeControls.silent())
 
             SwiftUITestUtilities.assertViewWithEnvironment(view)
         }
@@ -374,7 +375,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
     @Test("MainMenuView renders the start menu without entering ContentView")
     func testMainMenuViewRendersStartMenu() async throws {
         try await TestSetup.withTestSetup {
-            let menu = MainMenuView()
+            let menu = MainMenuView(metronomeControls: .silent())
 
             SwiftUITestUtilities.assertView(
                 menu,

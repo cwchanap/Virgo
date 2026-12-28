@@ -7,11 +7,13 @@ import Testing
 @Suite("Toybox app shell environment")
 struct ToyboxAppShellEnvironmentTests {
     @MainActor
-    @Test("real Metronome inherits the shared environment object inside the hosted shell")
+    @Test("real Metronome inherits the shared environment objects inside the hosted shell")
     func realMetronomeInheritsSharedEnvironmentObject() {
         let metronome = MetronomeEngine(audioDriver: RecordingAudioDriver())
         let session = HostedAccessibilitySession(
-            of: ShellMetronomeHarness().environmentObject(metronome),
+            of: ShellMetronomeHarness()
+                .environmentObject(metronome)
+                .environmentObject(MetronomeControls(metronome: metronome)),
             viewport: CGSize(width: 1280, height: 1000)
         )
         defer { session.close() }
@@ -20,15 +22,15 @@ struct ToyboxAppShellEnvironmentTests {
         #expect(press.found && press.accepted, "dock press for real Metronome failed")
         let labels = session.labels().labels
         #expect(
-            labels.contains("Test Click"),
+            labels.contains("Play one test click"),
             "real Metronome controls did not render inside the shell: \(labels)"
         )
     }
 }
 
 /// Real Metronome destination inside the production shell, with stand-ins for
-/// the other slots. The environment object is injected only above the shell,
-/// matching VirgoApp's production wiring.
+/// the other slots. The environment objects are injected only above the shell,
+/// as in the app.
 private struct ShellMetronomeHarness: View {
     var body: some View {
         ToyboxAppShell { destination in

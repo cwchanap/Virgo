@@ -25,7 +25,7 @@ struct ToyboxStartScreenHostedTests {
     func testMainMenuStartClickTransitionsToContent() throws {
         let viewport = CGSize(width: 1280, height: 832)
         let container = TestContainer.ephemeralContainer()
-        let canvas = MainMenuView()
+        let canvas = MainMenuView(metronomeControls: .silent())
             .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
             .environmentObject(PracticeSettingsService())
             .modelContainer(container.container)
@@ -91,7 +91,7 @@ struct ToyboxStartScreenHostedTests {
         #expect(try songCount() == 1)
 
         let viewport = CGSize(width: 1280, height: 832)
-        let canvas = MainMenuView()
+        let canvas = MainMenuView(metronomeControls: .silent())
             .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
             .environmentObject(PracticeSettingsService())
             .modelContainer(container.container)
@@ -191,7 +191,7 @@ struct ToyboxStartScreenHostedTests {
         dynamicTypeSize: DynamicTypeSize
     ) -> (frames: [HostedAccessibilityElementFrameInfo], windowFrame: CGRect) {
         let container = TestContainer.ephemeralContainer()
-        let canvas = MainMenuView()
+        let canvas = MainMenuView(metronomeControls: .silent())
             .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
             .environmentObject(PracticeSettingsService())
             .modelContainer(container.container)
@@ -291,7 +291,7 @@ struct ToyboxStartScreenHostedTests {
     func testMainMenuStartSettingsInputBackFlow() throws {
         let container = TestContainer.ephemeralContainer()
         let viewport = CGSize(width: 1280, height: 832)
-        let canvas = MainMenuView()
+        let canvas = MainMenuView(metronomeControls: .silent())
             .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
             .environmentObject(PracticeSettingsService())
             .modelContainer(container.container)

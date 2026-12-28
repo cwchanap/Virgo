@@ -234,6 +234,7 @@ struct ToyboxRoundIconButton<Icon: View>: View {
     private let accessibilityLabel: String
     private let diameter: CGFloat
     private let prominent: Bool
+    private let shadowOffset: CGFloat
     private let previewPressed: Bool
     private let action: () -> Void
 
@@ -241,6 +242,7 @@ struct ToyboxRoundIconButton<Icon: View>: View {
         accessibilityLabel: String,
         diameter: CGFloat = ToyboxMetrics.pillHeight,
         prominent: Bool = false,
+        shadowOffset: CGFloat = ToyboxMetrics.noShadow,
         previewPressed: Bool = false,
         action: @escaping () -> Void,
         @ViewBuilder icon: () -> Icon
@@ -249,6 +251,7 @@ struct ToyboxRoundIconButton<Icon: View>: View {
         self.accessibilityLabel = accessibilityLabel
         self.diameter = diameter
         self.prominent = prominent
+        self.shadowOffset = shadowOffset
         self.previewPressed = previewPressed
         self.action = action
     }
@@ -261,6 +264,7 @@ struct ToyboxRoundIconButton<Icon: View>: View {
             ToyboxRoundIconButtonStyle(
                 diameter: diameter,
                 prominent: prominent,
+                shadowOffset: shadowOffset,
                 previewPressed: previewPressed
             )
         )
@@ -277,6 +281,7 @@ extension ToyboxRoundIconButton where Icon == Image {
         accessibilityLabel: String,
         diameter: CGFloat = ToyboxMetrics.pillHeight,
         prominent: Bool = false,
+        shadowOffset: CGFloat = ToyboxMetrics.noShadow,
         previewPressed: Bool = false,
         action: @escaping () -> Void
     ) {
@@ -284,6 +289,7 @@ extension ToyboxRoundIconButton where Icon == Image {
             accessibilityLabel: accessibilityLabel,
             diameter: diameter,
             prominent: prominent,
+            shadowOffset: shadowOffset,
             previewPressed: previewPressed,
             action: action
         ) {
