@@ -862,4 +862,10 @@ extension XCUIApplication {
     func useUnreachableCatalog() {
         launchArguments += ["-GraphQLEndpointURL", "http://127.0.0.1:1/graphql"]
     }
+
+    /// Pins English/US so grouped numbers ("204,310") and copy stay stable no matter
+    /// which region the runner machine uses. Call before `launch()`.
+    func useEnglishUSLocale() {
+        launchArguments += ["-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
+    }
 }
