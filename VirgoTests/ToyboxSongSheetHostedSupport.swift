@@ -24,19 +24,25 @@ enum SongSheetHostedSupport {
     static let lightOutline = RasterPixel(red: 0x17, green: 0x13, blue: 0x1F, alpha: 255)
     static let lightUnavailableOutline = RasterPixel(red: 0x7F, green: 0x78, blue: 0x90, alpha: 255)
 
-    /// Mounts `view` at `viewport` in an offscreen borderless window. The
-    /// root is pinned to at least the viewport (top-aligned): a
-    /// content-hugging canvas (the song sheet's fitted card) otherwise
-    /// shrinks the hosting view — and with it the window — so frames, pixels
-    /// and click points stop matching the requested viewport.
-    static func mount(_ view: some View, viewport: CGSize) -> (window: NSWindow, hostingView: NSView) {
+    /// Mounts `view` at `viewport` in an offscreen window. The root is
+    /// pinned to at least the viewport (top-aligned): a content-hugging
+    /// canvas (the song sheet's fitted card) otherwise shrinks the hosting
+    /// view — and with it the window — so frames, pixels and click points
+    /// stop matching the requested viewport. Pass `styleMask` to vary the
+    /// window chrome (e.g. `[.titled, .resizable]` when a navigation title
+    /// must draw in the title bar).
+    static func mount(
+        _ view: some View,
+        viewport: CGSize,
+        styleMask: NSWindow.StyleMask = [.borderless]
+    ) -> (window: NSWindow, hostingView: NSView) {
         let hostingView = NSHostingView(rootView: AnyView(
             view.frame(minWidth: viewport.width, minHeight: viewport.height, alignment: .top)
         ))
         hostingView.frame = CGRect(origin: .zero, size: viewport)
         let window = NSWindow(
             contentRect: CGRect(origin: .zero, size: viewport),
-            styleMask: [.borderless],
+            styleMask: styleMask,
             backing: .buffered,
             defer: false
         )
@@ -88,6 +94,44 @@ enum SongSheetHostedSupport {
         }
         if !condition(frames) {
             Issue.record("condition not met within \(timeout)s; labels seen: \(frames.map(\.label))")
+        }
+        return frames
+    }
+
+    /// Bounded condition polling shared by the sheet suites: yields so
+    /// hosted tasks resume, pumps the run loop so SwiftUI/AppKit renders,
+    /// and returns whether `condition` ever held. Never a sleep.
+    static func waitUntil(
+        _ condition: @escaping () -> Bool,
+        timeout: TimeInterval = 3
+    ) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        var done = condition()
+        while !done, Date() < deadline {
+            await Task.yield()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            done = condition()
+        }
+        return done
+    }
+
+    /// Bounded sheet-frame polling shared by the sheet suites: each pass
+    /// re-walks `hostingView`'s frames, yields to drain task hops, and
+    /// pumps the run loop so the update actually renders. Returns the
+    /// frames from the pass where `condition` held (or the deadline's).
+    static func waitUntilSheetFrames(
+        _ condition: @escaping ([HostedAccessibilityElementFrameInfo]) -> Bool,
+        window: NSWindow,
+        hostingView: NSView,
+        timeout: TimeInterval = 3
+    ) async -> [HostedAccessibilityElementFrameInfo] {
+        var frames = hostedAccessibilityFrames(in: window, hostingView: hostingView)
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(frames), Date() < deadline {
+            await Task.yield()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            hostingView.layoutSubtreeIfNeeded()
+            frames = hostedAccessibilityFrames(in: window, hostingView: hostingView)
         }
         return frames
     }
@@ -247,23 +291,28 @@ enum SongSheetFixtures {
     /// Test-owned gate standing in for the loader's injected wait. `open()`
     /// may run before the loader enters `wait()` (the row can observe
     /// `.loading` first), so the flag releases the parked call immediately.
+    /// Holds EVERY waiter — a second `wait()` parks alongside the first
+    /// instead of leaking it — and `open()` resumes all of them,
+    /// idempotently; tests still `defer { gate.open() }` so a throwing
+    /// path never leaves a waiter parked.
     final class Gate {
-        private var continuation: CheckedContinuation<Void, Never>?
+        private var continuations: [CheckedContinuation<Void, Never>] = []
         private var opened = false
 
-        /// True while a caller is parked in `wait()` — the direct proof a
-        /// test's gated loader actually entered its wait.
-        var isParked: Bool { continuation != nil }
+        /// True while at least one caller is parked in `wait()` — the
+        /// direct proof a test's gated loader actually entered its wait.
+        var isParked: Bool { !continuations.isEmpty }
 
         func wait() async {
             if opened { return }
-            await withCheckedContinuation { continuation = $0 }
+            await withCheckedContinuation { continuations.append($0) }
         }
 
         func open() {
             opened = true
-            continuation?.resume()
-            continuation = nil
+            let parked = continuations
+            continuations = []
+            parked.forEach { $0.resume() }
         }
     }
 
@@ -273,13 +322,15 @@ enum SongSheetFixtures {
     }
 
     /// Realistic count for the fatal fixture rows, next to the standard
-    /// fixture's 412/638/911 — render artifacts never show a 0 note count.
+    /// fixture's 412/638/911, so the fixture models a real chart's shape.
+    /// Unavailable rows hide the note count entirely, so no render shows
+    /// it — the count is never displayed for a fatal chart.
     private static let fatalFixtureNoteCount = 1_148
 
     /// Rhythm-fatal chart with a chosen diagnostic, so a resolving row's
-    /// reason can differ from the standard fixture's. The notes only feed the
-    /// displayed count; the persisted fatal metadata keeps the timing state
-    /// fatal regardless of them.
+    /// reason can differ from the standard fixture's. The notes only shape
+    /// the fixture's model graph; the persisted fatal metadata keeps the
+    /// timing state fatal regardless of them.
     static func makeFatalChartWithCode(
         _ code: RhythmDiagnosticCode,
         bar: Int?,

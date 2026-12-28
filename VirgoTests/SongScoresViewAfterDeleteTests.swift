@@ -52,29 +52,6 @@ private struct MountedScoresScreenHost: View {
     }
 }
 
-/// Mirrors `SongSheetHostedSupport.mount` with a TITLED window: the macOS
-/// navigation title draws in the title bar, so the screen's copied title is
-/// observable through the window's accessibility label.
-@MainActor
-private func mountScoresScreen(_ view: some View, viewport: CGSize) -> (window: NSWindow, hostingView: NSView) {
-    let hostingView = NSHostingView(rootView: AnyView(
-        view.frame(minWidth: viewport.width, minHeight: viewport.height, alignment: .top)
-    ))
-    hostingView.frame = CGRect(origin: .zero, size: viewport)
-    let window = NSWindow(
-        contentRect: CGRect(origin: .zero, size: viewport),
-        styleMask: [.titled, .resizable],
-        backing: .buffered,
-        defer: false
-    )
-    window.contentView = hostingView
-    window.orderBack(nil)
-    hostingView.layoutSubtreeIfNeeded()
-    hostingView.displayIfNeeded()
-    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-    return (window: window, hostingView: hostingView)
-}
-
 @Suite("SongScoresView survives its song's deletion", .serialized)
 @MainActor
 struct SongScoresViewAfterDeleteTests {
@@ -98,9 +75,13 @@ struct SongScoresViewAfterDeleteTests {
             // The score list is mounted BEFORE the delete, with its copied
             // title and its chart row visible in a real window.
             let nudge = RedrawNudge()
-            let (window, hostingView) = mountScoresScreen(
+            // A TITLED window: the navigation title draws in the title bar,
+            // so the copied title is observable through the window's own
+            // accessibility label (the shared mount's styleMask parameter).
+            let (window, hostingView) = SongSheetHostedSupport.mount(
                 MountedScoresScreenHost(song: song, charts: charts, nudge: nudge),
-                viewport: CGSize(width: 700, height: 500)
+                viewport: CGSize(width: 700, height: 500),
+                styleMask: [.titled, .resizable]
             )
             defer { window.orderOut(nil) }
             let mounted = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) {
@@ -124,9 +105,10 @@ struct SongScoresViewAfterDeleteTests {
             // and poll its accessibility frames until the filter has dropped
             // the deleted chart.
             nudge.tick += 1
-            let frames = await Self.redrawnFrames(window: window, hostingView: hostingView) {
-                $0.contains { $0.value == "No charts available" }
-            }
+            let frames = await SongSheetHostedSupport.waitUntilSheetFrames(
+                { $0.contains { $0.value == "No charts available" } },
+                window: window, hostingView: hostingView
+            )
 
             #expect(frames.contains { $0.value == "No charts available" },
                     "labels/values seen: \(frames.map { ($0.label, $0.value) })")
@@ -139,27 +121,6 @@ struct SongScoresViewAfterDeleteTests {
                 "the navigation title must still draw the copied title: \(frames.map(\.label))"
             )
         }
-    }
-
-    /// Bounded, condition-based redraw poll: each pass yields (drains the
-    /// delete's task hops), pumps the run loop so the SwiftUI/AppKit update
-    /// actually renders, forces layout, and re-walks the mounted window's
-    /// frames. Returns the frames from the pass where `condition` held (or
-    /// the deadline's).
-    private static func redrawnFrames(
-        window: NSWindow,
-        hostingView: NSView,
-        until condition: @escaping ([HostedAccessibilityElementFrameInfo]) -> Bool
-    ) async -> [HostedAccessibilityElementFrameInfo] {
-        let deadline = Date().addingTimeInterval(3)
-        var frames = hostedAccessibilityFrames(in: window, hostingView: hostingView)
-        while !condition(frames), Date() < deadline {
-            await Task.yield()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-            hostingView.layoutSubtreeIfNeeded()
-            frames = hostedAccessibilityFrames(in: window, hostingView: hostingView)
-        }
-        return frames
     }
 
     @Test("a chart deleted in the view's own context is dropped by the row filter on redraw")

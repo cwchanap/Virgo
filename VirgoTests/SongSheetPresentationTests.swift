@@ -87,7 +87,6 @@ private enum RingHarness {
     struct Playing {
         let fixture: Fixture
         let window: NSWindow
-        let hostingView: NSView
         let sheet: NSWindow
         let sheetHostingView: NSView
     }
@@ -95,10 +94,15 @@ private enum RingHarness {
     static func makeFixture() throws -> Fixture {
         let loader = ControlledPlayerLoader()
         let clipPath = try AudioPlaybackServiceTests().makeTemporaryWAVPath(durationSeconds: 1.0)
+        // More than one PLAYABLE row (plus the unplayable Expert): the
+        // redraw-after-delete test proves a multi-row sheet keeps drawing
+        // every copied row, including the unplayable explanation.
         let easy = SongSheetFixtures.makePlayedChart(difficulty: .easy, level: 30, noteCount: 8)
+        let medium = SongSheetFixtures.makePlayedChart(difficulty: .medium, level: 50, noteCount: 12)
+        let expert = try SongSheetFixtures.makeFatalChart(difficulty: .expert)
         let song = SwiftUICoverageFixtures.makeSong(
             title: "Ring Song",
-            charts: [easy],
+            charts: [easy, medium, expert],
             previewFilePath: clipPath
         )
         TestContainer.shared.context.insert(song)
@@ -116,9 +120,18 @@ private enum RingHarness {
     }
 
     /// Mounts the fixture's grid, opens its sheet, and plays the clip
-    /// through the ring.
+    /// through the ring. Cleanup for every step that can throw is
+    /// installed BEFORE that step: a failure here must not leak the clip
+    /// file or leave the service playing.
     static func openPlaying(viewport: CGSize) async throws -> Playing {
         let fixture = try makeFixture()
+        var failed = true
+        defer {
+            if failed {
+                fixture.service.stop()
+                try? FileManager.default.removeItem(atPath: fixture.clipPath)
+            }
+        }
         let (window, hostingView) = SongSheetHostedSupport.mount(
             SongsGridHost(
                 songs: [fixture.song],
@@ -143,11 +156,12 @@ private enum RingHarness {
         await fixture.loader.succeed(path: fixture.clipPath, player: player)
         // The sheet's ring follows the same live state as a card badge; the
         // update rides the loader's task hops, so poll with yields.
-        await SongSheetHostedSupport.waitForAsync(window: sheet, hostingView: sheetHostingView) { frames in
+        _ = await SongSheetHostedSupport.waitForAsync(window: sheet, hostingView: sheetHostingView) { frames in
             frames.contains { $0.label == "Pause preview of Ring Song" }
         }
+        failed = false
         return Playing(
-            fixture: fixture, window: window, hostingView: hostingView,
+            fixture: fixture, window: window,
             sheet: sheet, sheetHostingView: sheetHostingView
         )
     }
@@ -234,7 +248,10 @@ struct SongSheetPresentationTests {
             // Let the rows' resolvers finish before the test ends.
             await waitForSheetResolved(window: sheet, hostingView: sheetHostingView)
             try clickInSheet("songSheetCloseButton", sheet: sheet, hostingView: sheetHostingView)
-            #expect(await waitUntilAsync { window.attachedSheet == nil }, "the sheet did not close")
+            #expect(
+                await SongSheetHostedSupport.waitUntil { window.attachedSheet == nil },
+                "the sheet did not close"
+            )
         }
     }
 
@@ -294,7 +311,10 @@ struct SongSheetPresentationTests {
             SongSheetHostedSupport.click(play.frame, in: sheet, viewport: sheetHostingView.frame.size)
 
             #expect(selected.map(\.persistentModelID) == [fixture.easy.persistentModelID])
-            #expect(await waitUntilAsync { window.attachedSheet == nil }, "Play did not close the sheet")
+            #expect(
+                await SongSheetHostedSupport.waitUntil { window.attachedSheet == nil },
+                "Play did not close the sheet"
+            )
         }
     }
 
@@ -355,51 +375,26 @@ struct SongSheetPresentationTests {
             // re-derives from the copied values plus this live service state
             // alone.
             harness.fixture.service.stop()
-            let calm = await waitUntilSheet(
+            let calm = await SongSheetHostedSupport.waitUntilSheetFrames(
                 { $0.contains { $0.label == "Preview Ring Song" } },
-                sheet: harness.sheet, hostingView: harness.sheetHostingView
+                window: harness.sheet, hostingView: harness.sheetHostingView
             )
             #expect(
                 calm.contains { $0.label == "Preview Ring Song" },
                 "the sheet's body never re-ran after the deletion"
             )
-            // That redraw still draws the copied values: title and row.
+            // That redraw still draws the copied values: title, rows, and
+            // the unplayable row's explanation.
             #expect(calm.contains { $0.label == "Close Ring Song" }, "the sheet stopped drawing its copied title")
             #expect(
                 calm.contains { $0.identifier == "chartDifficultyEasy" },
                 "the sheet stopped drawing its copied rows"
             )
+            #expect(
+                calm.contains { $0.label == SongSheetFixtures.unplayableExplanation },
+                "the sheet stopped drawing its copied unplayable explanation"
+            )
         }
-    }
-
-    /// Bounded, condition-based polling for the redraw: each pass re-walks
-    /// the sheet's frames, yields to drain the loaders' task hops, and pumps
-    /// the runloop so the SwiftUI/AppKit update actually renders. Returns
-    /// the frames from the pass where `condition` held (or the deadline's).
-    private func waitUntilSheet(
-        _ condition: @escaping ([HostedAccessibilityElementFrameInfo]) -> Bool,
-        sheet: NSWindow, hostingView: NSView
-    ) async -> [HostedAccessibilityElementFrameInfo] {
-        let deadline = Date().addingTimeInterval(3)
-        var frames = hostedAccessibilityFrames(in: sheet, hostingView: hostingView)
-        while !condition(frames), Date() < deadline {
-            await Task.yield()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-            hostingView.layoutSubtreeIfNeeded()
-            frames = hostedAccessibilityFrames(in: sheet, hostingView: hostingView)
-        }
-        return frames
-    }
-
-    private func waitUntilAsync(_ condition: @escaping () -> Bool, timeout: TimeInterval = 3) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        var done = condition()
-        while !done, Date() < deadline {
-            await Task.yield()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-            done = condition()
-        }
-        return done
     }
 }
 #endif

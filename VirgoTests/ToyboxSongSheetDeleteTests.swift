@@ -39,6 +39,12 @@ private final class ResumptionMarker: @unchecked Sendable {
 private let confirmMessage =
     "This removes the song’s charts and audio from this device and permanently deletes its scores."
 
+/// Bounded wait for the sheet's dismissal — the shared closing assertion.
+@MainActor
+private func waitUntilSheetDismissed(_ opened: OpenedSheet, timeout: TimeInterval = 3) async -> Bool {
+    await SongSheetHostedSupport.waitUntil({ !opened.isPresented }, timeout: timeout)
+}
+
 private func tearDown(_ window: NSWindow) {
     window.attachedSheet?.orderOut(nil)
     window.orderOut(nil)
@@ -145,7 +151,7 @@ private func assertAllInert(
     }
     // Pump the attempts through while the gate is still held — none of
     // them may act.
-    let closedWhileHeld = await waitUntil({ !opened.isPresented }, timeout: 0.75)
+    let closedWhileHeld = await waitUntilSheetDismissed(opened, timeout: 0.75)
     #expect(!closedWhileHeld, "the sheet closed while deleting")
     #expect(
         sheetFrames(of: opened.sheet).contains { $0.label == "Preview Thunder Beat" },
@@ -185,9 +191,13 @@ struct ToyboxSongSheetDeleteTests {
             #expect(frames.contains { $0.label == confirmMessage })
 
             #expect(pressInWindow("Cancel", in: confirm))
-            #expect(await waitUntil { opened.sheet.attachedSheet == nil }, "the confirm did not dismiss")
-            let sheet = await waitUntilSheet(
-                { $0.contains { $0.identifier == "songSheetDeleteButton" } }, window: opened.sheet
+            #expect(
+                await SongSheetHostedSupport.waitUntil { opened.sheet.attachedSheet == nil },
+                "the confirm did not dismiss"
+            )
+            let sheet = await SongSheetHostedSupport.waitUntilSheetFrames(
+                { $0.contains { $0.identifier == "songSheetDeleteButton" } },
+                window: opened.sheet, hostingView: opened.sheetHostingView
             )
             #expect(sheet.contains { $0.identifier == "songSheetCloseButton" })
 
@@ -200,7 +210,7 @@ struct ToyboxSongSheetDeleteTests {
             // delete — a later real confirm counts exactly one and empties
             // the store.
             try confirmDelete(await tapDeleteSong(opened))
-            #expect(await waitUntil { !opened.isPresented }, "the sheet did not close")
+            #expect(await waitUntilSheetDismissed(opened), "the sheet did not close")
             #expect(manager.deleteCalls == 1)
             #expect(try storeCounts().songs == 0)
         }
@@ -225,7 +235,9 @@ struct ToyboxSongSheetDeleteTests {
             // EMPTY list (the store, not the host's array, is edited).
             let context = TestContainer.shared.context
             #expect(
-                await waitUntil { ((try? context.fetchCount(FetchDescriptor<Song>())) ?? 0) > 0 },
+                await SongSheetHostedSupport.waitUntil {
+                    ((try? context.fetchCount(FetchDescriptor<Song>())) ?? 0) > 0
+                },
                 "the startup seed never landed"
             )
             for song in try context.fetch(FetchDescriptor<Song>()) { context.delete(song) }
@@ -270,6 +282,9 @@ struct ToyboxSongSheetDeleteTests {
             let manager = CountingStatusManager()
             let service = makeService(manager: manager, behavior: SaveBehavior())
             let gate = SongSheetFixtures.Gate()
+            // Every path out of this test opens the gate: a parked waiter
+            // must never outlive it (checked-continuation misuse).
+            defer { gate.open() }
             let resumption = ResumptionMarker()
             let others = await SongSheetFixtures.preloadedLoaders(for: [fixture.easy, fixture.medium, fixture.expert])
             // The marker is set INSIDE the injected wait closure, right
@@ -298,11 +313,11 @@ struct ToyboxSongSheetDeleteTests {
             let opened = mounted.opened
 
             // Precondition: the gated row is parked in its timing check.
-            #expect(await waitUntil { gate.isParked }, "the gated row's loader never parked")
+            #expect(await SongSheetHostedSupport.waitUntil { gate.isParked }, "the gated row's loader never parked")
             #expect(sheetFrames(of: window).contains { $0.label == "Play Hard" }, "the gated row vanished mid-wait")
 
             try confirmDelete(await tapDeleteSong(opened))
-            #expect(await waitUntil { manager.deleteCalls == 1 }, "the delete did not run")
+            #expect(await SongSheetHostedSupport.waitUntil { manager.deleteCalls == 1 }, "the delete did not run")
             // The delete ran to completion: the store holds no song and no
             // charts of it — no orphans — before the gate opens.
             #expect(
@@ -318,7 +333,7 @@ struct ToyboxSongSheetDeleteTests {
             // poll is bounded on the ROW's own resumption — reaching it
             // proves the suspension point executed without trapping.
             gate.open()
-            #expect(await waitUntil { resumption.resumed }, "the parked load never resumed")
+            #expect(await SongSheetHostedSupport.waitUntil { resumption.resumed }, "the parked load never resumed")
             // Past the marker `load` only runs its post-wait existence check
             // and returns synchronously — pump one bounded turn so that tail
             // has run before the assertions below.
@@ -342,7 +357,10 @@ struct ToyboxSongSheetDeleteTests {
             behavior.set(.failing)
             try confirmDelete(await tapDeleteSong(opened))
             let title = alertTitle(for: fixture.song)
-            let failed = await waitUntilSheet({ $0.contains { $0.label == title } }, window: opened.sheet)
+            let failed = await SongSheetHostedSupport.waitUntilSheetFrames(
+                { $0.contains { $0.label == title } },
+                window: opened.sheet, hostingView: opened.sheetHostingView
+            )
             #expect(failed.contains { $0.label == "The song is still here. Try again." })
             #expect(opened.isPresented, "the sheet closed on a failed delete")
             #expect(try storeCounts().songs == 1)
@@ -351,15 +369,16 @@ struct ToyboxSongSheetDeleteTests {
             let semaphore = DispatchSemaphore(value: 0)
             behavior.set(.blocking(semaphore))
             try confirmDelete(await tapDeleteSong(opened))
-            let deleting = await waitUntilSheet(
-                { $0.contains { $0.label == "Deleting…" } }, window: opened.sheet
+            let deleting = await SongSheetHostedSupport.waitUntilSheetFrames(
+                { $0.contains { $0.label == "Deleting…" } },
+                window: opened.sheet, hostingView: opened.sheetHostingView
             )
             #expect(deleting.contains { $0.label == "Deleting…" })
             #expect(!deleting.contains { $0.label == title }, "the alert outlived the second delete")
             #expect(!deleting.contains { $0.label == "The song is still here. Try again." })
 
             semaphore.signal()
-            #expect(await waitUntil { !opened.isPresented }, "the second delete did not close the sheet")
+            #expect(await waitUntilSheetDismissed(opened), "the second delete did not close the sheet")
             #expect(try storeCounts().songs == 0)
             #expect(manager.deleteCalls == 2)
         }
@@ -369,14 +388,15 @@ struct ToyboxSongSheetDeleteTests {
     func deletingMakesEverythingInert() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
-            let fixture = try DeleteFixture.makeScored(withPreview: true)
+            // A loadable clip at a UNIQUE temp path the test removes itself:
+            // the real delete service removes the song's preview file, so a
+            // fixture path must never be a shared literal.
+            let clipPath = try AudioPlaybackServiceTests().makeTemporaryWAVPath(durationSeconds: 1.0)
+            defer { try? FileManager.default.removeItem(atPath: clipPath) }
+            let fixture = try DeleteFixture.makeScored(previewPath: clipPath)
             let behavior = SaveBehavior()
             let manager = CountingStatusManager(saveContext: { try behavior.perform($0) })
             let service = makeService(manager: manager, behavior: behavior)
-            // A loadable clip, so a pressed ring would observably reach
-            // playback — and the probe would catch it.
-            let clipPath = try AudioPlaybackServiceTests().makeTemporaryWAVPath(durationSeconds: 1.0)
-            defer { try? FileManager.default.removeItem(atPath: clipPath) }
             let probe = InertProbe()
             let audio = AudioPlaybackService(
                 loadPlayer: { _ in try AVAudioPlayer(contentsOf: URL(fileURLWithPath: clipPath)) },
@@ -396,15 +416,16 @@ struct ToyboxSongSheetDeleteTests {
             let semaphore = DispatchSemaphore(value: 0)
             behavior.set(.blocking(semaphore))
             try confirmDelete(await tapDeleteSong(opened))
-            let deleting = await waitUntilSheet(
-                { $0.contains { $0.label == "Deleting…" } }, window: opened.sheet
+            let deleting = await SongSheetHostedSupport.waitUntilSheetFrames(
+                { $0.contains { $0.label == "Deleting…" } },
+                window: opened.sheet, hostingView: opened.sheetHostingView
             )
             #expect(deleting.contains { $0.label == "Deleting…" })
             #expect(!deleting.contains { $0.identifier == "songSheetDeleteButton" })
             try await assertAllInert(deleting, opened: opened, probe: probe, audio: audio, manager: manager)
 
             semaphore.signal()
-            #expect(await waitUntil { !opened.isPresented })
+            #expect(await waitUntilSheetDismissed(opened))
             #expect(manager.deleteCalls == 1)
             #expect(probe.played.isEmpty)
             #expect(probe.previewStarts == 0)
@@ -426,21 +447,24 @@ struct ToyboxSongSheetDeleteTests {
             behavior.set(.blocking(semaphore))
             try confirmDelete(await tapDeleteSong(opened))
             #expect(
-                await waitUntilSheet({ $0.contains { $0.label == "Deleting…" } }, window: opened.sheet)
-                    .contains { $0.label == "Deleting…" }
+                await SongSheetHostedSupport.waitUntilSheetFrames(
+                    { $0.contains { $0.label == "Deleting…" } },
+                    window: opened.sheet, hostingView: opened.sheetHostingView
+                )
+                .contains { $0.label == "Deleting…" }
             )
 
             sendEscape(to: opened.sheet)
             // Pump until the attempt has been processed: still presented
             // while the gate is held.
-            let closedWhileHeld = await waitUntil({ !opened.isPresented }, timeout: 0.75)
+            let closedWhileHeld = await waitUntilSheetDismissed(opened, timeout: 0.75)
             #expect(!closedWhileHeld, "Escape closed the sheet while deleting")
             #expect(manager.deleteCalls == 1)
 
             // Positive control: releasing the gate closes the sheet — the
             // same observation provably detects a real dismissal.
             semaphore.signal()
-            #expect(await waitUntil { !opened.isPresented }, "the sheet did not close after the gate opened")
+            #expect(await waitUntilSheetDismissed(opened), "the sheet did not close after the gate opened")
         }
     }
 
@@ -458,14 +482,15 @@ struct ToyboxSongSheetDeleteTests {
             behavior.set(.failing)
             try confirmDelete(await tapDeleteSong(opened))
             #expect(
-                await waitUntilSheet(
-                    { $0.contains { $0.label == alertTitle(for: fixture.song) } }, window: opened.sheet
+                await SongSheetHostedSupport.waitUntilSheetFrames(
+                    { $0.contains { $0.label == alertTitle(for: fixture.song) } },
+                    window: opened.sheet, hostingView: opened.sheetHostingView
                 )
                 .contains { $0.label == alertTitle(for: fixture.song) }
             )
 
             sendEscape(to: opened.sheet)
-            #expect(await waitUntil({ !opened.isPresented }), "Escape did not close the failed sheet")
+            #expect(await waitUntilSheetDismissed(opened), "Escape did not close the failed sheet")
             #expect(try storeCounts().songs == 1)
         }
     }
@@ -499,15 +524,19 @@ struct ToyboxSongSheetDeleteTests {
 
             let confirm = try await tapDeleteSong(opened)
             try sendEscapeKey(to: confirm)
-            #expect(await waitUntil { opened.sheet.attachedSheet == nil }, "the confirm did not dismiss")
+            #expect(
+                await SongSheetHostedSupport.waitUntil { opened.sheet.attachedSheet == nil },
+                "the confirm did not dismiss"
+            )
 
             // The confirm took the whole Escape: the sheet's close path and
             // the delete never run, and the sheet keeps rendering.
             #expect(log.closes == 0, "the Escape ran the song sheet's close path")
             #expect(manager.deleteCalls == 0, "Escape with the confirm open ran a delete")
             #expect(try storeCounts().songs == 1)
-            let sheet = await waitUntilSheet(
-                { $0.contains { $0.identifier == "songSheetDeleteButton" } }, window: opened.sheet
+            let sheet = await SongSheetHostedSupport.waitUntilSheetFrames(
+                { $0.contains { $0.identifier == "songSheetDeleteButton" } },
+                window: opened.sheet, hostingView: opened.sheetHostingView
             )
             #expect(sheet.contains { $0.identifier == "songSheetCloseButton" }, "the song sheet stopped rendering")
         }

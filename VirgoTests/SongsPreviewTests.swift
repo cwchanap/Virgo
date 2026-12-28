@@ -221,8 +221,8 @@ struct SongsPreviewTests {
     }
 
     /// B.7: a clip, playing or still loading, stops as soon as its song's
-    /// delete starts — before the held delete finishes — and a stopped
-    /// pending clip never starts at all.
+    /// delete starts — proven while the delete's save is still held on the
+    /// gate — and a stopped pending clip never starts at all.
     @Test(
         "a clip stops as soon as its song's delete starts, before the delete finishes",
         arguments: [false, true]
@@ -239,7 +239,12 @@ struct SongsPreviewTests {
             }
 
             try screen.startDelete()
+            #expect(
+                await screen.waitUntilDeleteReachedTheSave(),
+                "the delete never reached its held save"
+            )
             #expect(await screen.waitUntilDeleting(), "the sheet never showed Deleting…")
+            // While the gate is still held: the clip has already stopped.
             #expect(!screen.service.isPlaying)
             #expect(screen.service.currentlyPlaying == nil)
             if loaded {
@@ -254,6 +259,60 @@ struct SongsPreviewTests {
             #expect(await screen.waitUntilAllSheetsDismissed(), "the sheets did not dismiss")
             #expect(screen.starts == (loaded ? 1 : 0))
             #expect(!screen.service.isPlaying)
+            // The real delete finished: the song is gone from the store
+            // (the other fixture song remains). The released save commits on
+            // a background hop; give the fresh read a bounded window like
+            // every other poll here.
+            #expect(
+                await SongSheetHostedSupport.waitUntil(timeout: 10) { (try? storeCounts())?.songs == 1 },
+                "the released delete never emptied the store"
+            )
+        }
+    }
+
+    /// Deleting ANOTHER song never touches this song's clip: while B's
+    /// delete is in flight, A's playing clip keeps playing and A's pending
+    /// clip still starts once released.
+    @Test(
+        "deleting another song through the sheet leaves this song's clip untouched",
+        arguments: [false, true]
+    )
+    func deletingAnotherSongKeepsTheClip(loaded: Bool) async throws {
+        try await TestSetup.withTestSetup {
+            let screen = try PreviewScreen(holdsDelete: true)
+            defer { screen.close() }
+            // A's clip starts from the grid card's badge.
+            try await screen.tapPreview()
+            if loaded {
+                await screen.loadClip()
+                #expect(screen.service.isPlaying)
+            }
+
+            // B's sheet deletes B while the save is held on the gate.
+            try screen.openSheetFromCard(title: "Other Song")
+            try screen.startDelete()
+            #expect(
+                await screen.waitUntilDeleteReachedTheSave(),
+                "B's delete never reached its held save"
+            )
+
+            // While B's delete is in flight, A's clip is untouched.
+            if loaded {
+                #expect(screen.service.isPlaying)
+                #expect(screen.starts == 1)
+            } else {
+                #expect(screen.starts == 0, "B's delete must not start or stop A's pending clip")
+            }
+
+            screen.openDeleteGate()
+            #expect(await screen.waitUntilAllSheetsDismissed(), "B's sheet did not dismiss")
+            // A survives B's delete: a pending clip still starts now, and a
+            // playing one never stopped.
+            if !loaded {
+                await screen.loadClip()
+                #expect(screen.starts == 1)
+            }
+            #expect(screen.service.isPlaying)
         }
     }
     #endif
@@ -295,17 +354,31 @@ private struct PreviewScreenHost: View {
 
 /// Holds the delete's background save until the test releases it, so the
 /// sheet is observably in its "Deleting…" state while the assertions run.
+/// Reports when the delete actually REACHED the gate, so a test can assert
+/// against the held state deterministically instead of racing the delete.
 private final class DeleteHoldGate: @unchecked Sendable {
-    private let semaphore = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var entered = false
+    private let release = DispatchSemaphore(value: 0)
 
     /// Capped so a test failing before its release cannot pin the detached
     /// delete thread forever.
     func waitBounded() {
-        _ = semaphore.wait(timeout: .now() + 60)
+        lock.lock()
+        entered = true
+        lock.unlock()
+        _ = release.wait(timeout: .now() + 60)
+    }
+
+    /// Whether a delete has reached (and is parked at) the gate.
+    var hasEntered: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return entered
     }
 
     func open() {
-        semaphore.signal()
+        release.signal()
     }
 }
 
@@ -329,11 +402,20 @@ private final class PreviewScreen {
         TestContainer.keepActiveStoreAlive()
         TestContainer.shared.context.insert(song)
         TestContainer.shared.context.insert(other)
+        // The delete's detached background context fetches the song by its
+        // persistent ID from the STORE — an unsaved insert is invisible to
+        // it (the delete would return true before ever reaching the gate).
+        try TestContainer.shared.context.save()
         let songService: ServerSongService
         if holdsDelete {
             let gate = DeleteHoldGate()
             deleteGate = gate
-            songService = ServerSongService(saveModelContext: { _ in gate.waitBounded() })
+            // The injected hook IS the delete's save: hold it on the gate,
+            // then actually save, or the background delete never commits.
+            songService = ServerSongService(saveModelContext: { context in
+                gate.waitBounded()
+                try context.save()
+            })
             songService.setModelContext(TestContainer.shared.context)
         } else {
             deleteGate = nil
@@ -394,6 +476,24 @@ private final class PreviewScreen {
         let deadline = Date().addingTimeInterval(3)
         while Date() < deadline {
             if session.presentedSheetShows(label: "Deleting…") { return true }
+            await Task.yield()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+        return false
+    }
+
+    /// Bounded wait for the delete actually reaching its held save — the
+    /// deterministic "delete has started" signal the clip assertions below
+    /// key on (the UI's Deleting… alone can predate the background work).
+    func waitUntilDeleteReachedTheSave() async -> Bool {
+        guard let deleteGate else { return false }
+        // Bounded condition polling in the suite's established idiom: yield
+        // so the detached delete's background work can proceed, then pump
+        // the run loop so the flag read is fresh. The delete observably
+        // reaches its held save within a few seconds of the confirm press.
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            if deleteGate.hasEntered { return true }
             await Task.yield()
             RunLoop.current.run(until: Date().addingTimeInterval(0.02))
         }

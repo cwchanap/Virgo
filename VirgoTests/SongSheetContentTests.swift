@@ -55,6 +55,26 @@ struct SongSheetContentTests {
         )
     }
 
+    @Test("prepared chart references match the content entries in the same order by construction")
+    func preparedReferencesMatchContentOrder() throws {
+        let expert = SwiftUICoverageFixtures.makeChart(difficulty: .expert, level: 90)
+        let easyHigh = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 50)
+        let medium = SwiftUICoverageFixtures.makeChart(difficulty: .medium, level: 70)
+        let easyLow = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+        let song = makeSong(charts: [expert, easyHigh, medium, easyLow])
+        _ = try insert(song)
+
+        let prepared = SongSheetPrepared(song: song)
+
+        // One walk feeds both: the rows pair by index, so the references
+        // must be exactly the content's entries, in the content's order.
+        #expect(prepared.charts.map(\.persistentModelID) == prepared.content.charts.map(\.id))
+        #expect(
+            prepared.content.charts.map(\.id)
+                == [easyLow, easyHigh, medium, expert].map(\.persistentModelID)
+        )
+    }
+
     @Test("the three score states, and deleted attempt rows do not count")
     func scoreStatesFollowBestAndAttempts() throws {
         let bestWithAttempts = SwiftUICoverageFixtures.makeChart(difficulty: .easy)

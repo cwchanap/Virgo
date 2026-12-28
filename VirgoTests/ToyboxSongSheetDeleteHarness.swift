@@ -41,7 +41,7 @@ struct DeleteSheetHost: View {
 /// Counts `deleteLocalSong` calls and forwards to the real manager, so the
 /// tests prove the delete ran exactly once while the store really changes.
 @MainActor
-final class CountingStatusManager: ServerSongStatusManager {
+final class CountingStatusManager: ServerSongStatusManager, @unchecked Sendable {
     private(set) var deleteCalls = 0
 
     override func deleteLocalSong(_ song: Song, container: ModelContainer) async -> Bool {
@@ -96,13 +96,18 @@ enum DeleteFixture {
         let easy: Chart
     }
 
-    static func makeScored(withPreview: Bool = false) throws -> Scored {
+    /// One scored fixture song: best-score Easy, plain Medium, one saved
+    /// attempt. `previewPath` must be a file the TEST created at a unique
+    /// temp path and removes itself — the real delete service removes
+    /// whatever path the song carries, so a shared literal here could
+    /// destroy a developer's own file at that path.
+    static func makeScored(previewPath: String? = nil) throws -> Scored {
         let easy = SongSheetFixtures.makePlayedChart(difficulty: .easy, level: 30, noteCount: 8)
         let medium = SongSheetFixtures.makePlayedChart(difficulty: .medium, level: 50, noteCount: 12)
         let song = SwiftUICoverageFixtures.makeSong(
             title: "Thunder Beat",
             charts: [easy, medium],
-            previewFilePath: withPreview ? "/tmp/clip.m4a" : nil
+            previewFilePath: previewPath
         )
         let context = TestContainer.shared.context
         context.insert(song)
@@ -135,36 +140,9 @@ struct OpenedSheet {
 // MARK: - Harness
 
 @MainActor
-func waitUntil(_ condition: @escaping () -> Bool, timeout: TimeInterval = 3) async -> Bool {
-    let deadline = Date().addingTimeInterval(timeout)
-    var done = condition()
-    while !done, Date() < deadline {
-        await Task.yield()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        done = condition()
-    }
-    return done
-}
-
-@MainActor
 func sheetFrames(of window: NSWindow) -> [HostedAccessibilityElementFrameInfo] {
     guard let view = window.contentView else { return [] }
     return hostedAccessibilityFrames(in: window, hostingView: view)
-}
-
-@MainActor
-func waitUntilSheet(
-    _ condition: @escaping ([HostedAccessibilityElementFrameInfo]) -> Bool,
-    window: NSWindow
-) async -> [HostedAccessibilityElementFrameInfo] {
-    let deadline = Date().addingTimeInterval(3)
-    var frames = sheetFrames(of: window)
-    while !condition(frames), Date() < deadline {
-        await Task.yield()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        frames = sheetFrames(of: window)
-    }
-    return frames
 }
 
 @MainActor
@@ -292,7 +270,7 @@ func sendEscapeKey(to window: NSWindow) throws {
 /// delete leaves no orphans behind.
 @MainActor
 func waitUntilStoreEmptyOfSongAndCharts() async -> Bool {
-    await waitUntil {
+    await SongSheetHostedSupport.waitUntil {
         (try? storeCounts()).map { $0.songs == 0 && $0.charts == 0 } ?? false
     }
 }

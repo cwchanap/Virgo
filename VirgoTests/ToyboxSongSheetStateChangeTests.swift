@@ -66,6 +66,67 @@ struct ToyboxSongSheetStateChangeTests {
         }
     }
 
+    @Test("compact 390 filled: a checking row resolving to the longest reason shows it whole; Delete reachable")
+    func checkingRowResolvesToLongestReasonAtCompactFilledWidth() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let fixture = try SongSheetFixtures.makeStandardFixture()
+            let gate = SongSheetFixtures.Gate()
+            // Every path out of this test opens the gate: a parked waiter
+            // must never outlive it (checked-continuation misuse).
+            defer { gate.open() }
+            let resolution = ControlledResolution()
+            let longestReason = SongSheetFixtures.unplayableExplanation
+            let resolving = try SongSheetFixtures.makeFatalChartWithCode(.malformedTimeSignature, bar: 33)
+            let override = try await makeGatedOverride(
+                fixture: fixture, gate: gate, resolution: resolution, unresolved: fixture.hard
+            )
+            let compactViewport = CGSize(width: 390, height: 1000)
+            let canvas = SongSheetFixtures.sheetCanvas(
+                prepared: fixture.prepared,
+                log: SongSheetFixtures.HitLog(),
+                style: .filled,
+                isCompactWidth: true,
+                rowLoaderOverride: override
+            )
+            let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: compactViewport)
+            defer { window.orderOut(nil) }
+
+            // While being checked: the row renders normally with Play
+            // disabled, and only the expert row shows the reason so far.
+            let loading = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
+                frames.contains { $0.label == "Play Hard" }
+            }
+            #expect(loading.first { $0.label == "Play Hard" }?.isEnabled == false)
+            #expect(loading.filter { $0.label == longestReason }.count == 1)
+
+            // Make THE MOUNTED row resolve: install the fatal state, then
+            // open the gate — the row's own task picks it up; no second sheet.
+            resolution.state = ChartPracticeState.initial(chart: resolving)
+            gate.open()
+
+            let frames = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) { frames in
+                !frames.contains { $0.label == "Play Hard" }
+                    && frames.filter { $0.label == longestReason }.count == 2
+            }
+            let windowFrame = SongSheetHostedSupport.windowFrame(of: window, viewport: compactViewport)
+            let sheetBounds = CGRect(origin: .zero, size: compactViewport).insetBy(dx: -2, dy: -2)
+            // Every reason frame sits whole inside the filled compact sheet.
+            for reason in frames.filter({ $0.label == longestReason }) {
+                #expect(
+                    sheetBounds.contains(SongSheetHostedSupport.viewportRect(reason.frame, windowFrame: windowFrame)),
+                    "reason clipped: \(reason.frame)"
+                )
+            }
+            #expect(!frames.contains { $0.label == "Play Hard" }, "the resolved row shows no Play")
+            let delete = try #require(frames.first { $0.label == "Delete song…" }, "no Delete button")
+            #expect(
+                sheetBounds.contains(SongSheetHostedSupport.viewportRect(delete.frame, windowFrame: windowFrame)),
+                "Delete not reachable: \(delete.frame)"
+            )
+        }
+    }
+
     // MARK: - Delete during redraw
 
     @Test("redrawing the sheet after the song is gone does not crash")
@@ -107,6 +168,9 @@ struct ToyboxSongSheetStateChangeTests {
             TestContainer.keepActiveStoreAlive()
             let fixture = try SongSheetFixtures.makeStandardFixture()
             let gate = SongSheetFixtures.Gate()
+            // Every path out of this test opens the gate: a parked waiter
+            // must never outlive it (checked-continuation misuse).
+            defer { gate.open() }
             let resolution = ControlledResolution()
             // The resolving reason is the LONGEST one — the malformed time
             // signature naming bar 34, the same string the preloaded expert

@@ -337,41 +337,63 @@ struct ToyboxSongSheetDeleteArtifactsTests {
             try session.snapshot(
                 to: directory.appendingPathComponent("song-sheet-delete-failed-dark.png"), colorScheme: .dark
             )
-            let frames = session.frames()
-            let alertBar = try #require(
-                frames.first { $0.identifier == "songSheetDeleteAlert" }, "no alert bar element"
-            )
-            let alert = try #require(frames.first { $0.label == alertTitle }, "no alert title")
-            let message = try #require(
-                frames.first { $0.label == "The song is still here. Try again." }, "no alert message"
-            )
-            let delete = try #require(
-                frames.first { $0.identifier == "songSheetDeleteButton" }, "no Delete control"
-            )
-            let barRect = viewportFrame(alertBar, windowFrame: session.hostingWindowFrame)
-            let alertRect = viewportFrame(alert, windowFrame: session.hostingWindowFrame)
-            let deleteRect = viewportFrame(delete, windowFrame: session.hostingWindowFrame)
-            #expect(barRect.maxY <= deleteRect.minY + 2, "the alert bar must sit above the Delete control")
-            assertInsideViewport(frames, windowFrame: session.hostingWindowFrame, size: failedViewport)
-
-            // The bar's layout frame lies inside the CARD — nothing of the
-            // bar is clipped. The drawn slab sits a strict `sheetPadding`
-            // inside; the probe's AX frames carry AppKit's focus-frame
-            // inflation (~4pt wider than the drawn bounds), so the
-            // containment is the card itself plus a 2pt raster tolerance for
-            // the pixel-found card bounds. Both text lines lie inside the
-            // bar's frame.
-            let lightRender = try session.bitmap(colorScheme: .light)
-            let card = try #require(
-                SongSheetHostedSupport.cardBounds(of: lightRender, cardColor: SongSheetHostedSupport.lightCard),
-                "no card found in the failed render"
-            )
-            let allowed = card.insetBy(dx: -2, dy: -2)
-            let messageRect = viewportFrame(message, windowFrame: session.hostingWindowFrame)
-            #expect(allowed.contains(barRect), "the alert bar is clipped by the card")
-            #expect(barRect.contains(alertRect), "the alert title line is outside the bar")
-            #expect(barRect.contains(messageRect), "the alert message line is outside the bar")
+            try assertFailedArtifactGeometry(session, alertTitle: alertTitle)
         }
+    }
+
+    /// The delete-failed geometry: the bar spans the rows' width and sits
+    /// above the Delete control, everything stays inside the viewport, and
+    /// the bar's frame lies inside the card with both text lines inside it.
+    private func assertFailedArtifactGeometry(
+        _ session: HostedAccessibilitySession,
+        alertTitle: String
+    ) throws {
+        let frames = session.frames()
+        let alertBar = try #require(
+            frames.first { $0.identifier == "songSheetDeleteAlert" }, "no alert bar element"
+        )
+        let alert = try #require(frames.first { $0.label == alertTitle }, "no alert title")
+        let message = try #require(
+            frames.first { $0.label == "The song is still here. Try again." }, "no alert message"
+        )
+        let delete = try #require(
+            frames.first { $0.identifier == "songSheetDeleteButton" }, "no Delete control"
+        )
+        let barRect = viewportFrame(alertBar, windowFrame: session.hostingWindowFrame)
+        let alertRect = viewportFrame(alert, windowFrame: session.hostingWindowFrame)
+        let deleteRect = viewportFrame(delete, windowFrame: session.hostingWindowFrame)
+        // Like-for-like horizontal bounds: the bar spans the same card
+        // content width as a row slab, and the sheet content container
+        // (all rows) carries that width — both frames carry the same AX
+        // inflation, so ±1pt is exact.
+        let rows = try #require(
+            frames.first { $0.label == "Thunder Beat: choose difficulty" },
+            "no sheet content container"
+        )
+        let rowsRect = viewportFrame(rows, windowFrame: session.hostingWindowFrame)
+        let wideMessage = Comment("the alert bar is wider than the rows: \(barRect) vs \(rowsRect)")
+        #expect(barRect.minX >= rowsRect.minX - 1, wideMessage)
+        #expect(barRect.maxX <= rowsRect.maxX + 1, wideMessage)
+        #expect(barRect.maxY <= deleteRect.minY, "the alert bar must sit above the Delete control")
+        assertInsideViewport(frames, windowFrame: session.hostingWindowFrame, size: failedViewport)
+
+        // The bar's layout frame lies inside the CARD — nothing of the
+        // bar is clipped. The drawn slab sits a strict `sheetPadding`
+        // inside; the probe's AX frames carry AppKit's focus-frame
+        // inflation (~4pt wider than the drawn bounds), so the
+        // containment is the card itself plus a 2pt raster tolerance for
+        // the pixel-found card bounds. Both text lines lie inside the
+        // bar's frame.
+        let lightRender = try session.bitmap(colorScheme: .light)
+        let card = try #require(
+            SongSheetHostedSupport.cardBounds(of: lightRender, cardColor: SongSheetHostedSupport.lightCard),
+            "no card found in the failed render"
+        )
+        let allowed = card.insetBy(dx: -2, dy: -2)
+        let messageRect = viewportFrame(message, windowFrame: session.hostingWindowFrame)
+        #expect(allowed.contains(barRect), "the alert bar is clipped by the card")
+        #expect(barRect.contains(alertRect), "the alert title line is outside the bar")
+        #expect(barRect.contains(messageRect), "the alert message line is outside the bar")
     }
 }
 #endif

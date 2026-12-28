@@ -167,11 +167,13 @@ struct ToyboxSongSheetChartRowTests {
             let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
                 frames.contains { $0.label == SongSheetFixtures.unplayableExplanation }
             }
-            // No Play control, no trophy chip, no note count on an unplayable row.
+            // No Play control, no trophy chip, and NO note count of any
+            // number on an unplayable row (unavailable rows hide the count,
+            // whatever the fixture's note total is).
             #expect(!frames.contains { $0.label == "Play Expert" })
             #expect(!frames.contains { $0.label == "Best score 204,310. Show scores for Expert." })
             #expect(!frames.contains { $0.identifier == "chartScoresExpert" })
-            #expect(!frames.contains { $0.label == "0 notes" })
+            #expect(!frames.contains { $0.label.hasSuffix(" notes") })
             // The reason chip is there; VoiceOver reads the long explanation.
             #expect(frames.contains { $0.label == SongSheetFixtures.unplayableExplanation })
             #expect(log.played.isEmpty && log.scores.isEmpty)
@@ -220,6 +222,9 @@ struct ToyboxSongSheetChartRowTests {
             let content = try SongSheetFixtures.makeContent(charts: [hard])
             let log = SongSheetFixtures.HitLog()
             let gate = SongSheetFixtures.Gate()
+            // Every path out of this test opens the gate: a parked waiter
+            // must never outlive it (checked-continuation misuse).
+            defer { gate.open() }
             let canvas = rowCanvas(
                 try entry(content, difficulty: .hard),
                 chart: hard,
@@ -306,8 +311,12 @@ struct ToyboxSongSheetChartRowTests {
             let hard = SongSheetFixtures.makePlayedChart(difficulty: .hard, level: 70, noteCount: 16)
             let content = try SongSheetFixtures.makeContent(charts: [easy, expert, hard])
             let log = SongSheetFixtures.HitLog()
-            let gate = SongSheetFixtures.Gate()
-            let neverResolves = ChartPracticeStateLoader(wait: { await gate.wait() })
+            // A static raster never runs the row's `.task`, so nothing ever
+            // parks; and if one ever did, this loader's wait returns
+            // immediately (no continuation) and its resolver re-answers
+            // .loading — the loading artifact never resolves, without a
+            // gate that a leaked continuation could pin.
+            let neverResolves = ChartPracticeStateLoader(resolver: { _ in .loading }, wait: {})
             // A plain raster never runs the row's `.task`, so the playable
             // artifact preloads its loader — otherwise it would show the
             // checking appearance (Play greyed) like the loading artifact.
