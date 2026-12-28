@@ -271,6 +271,9 @@ struct ChartPracticeStateLoaderTests {
         try #require(resolvedInitial.isResolved)
         var resolutionCount = 0
         let gate = WaitGate()
+        // Every path out of this test opens the gate: a parked waiter must
+        // never outlive it (checked-continuation misuse).
+        defer { gate.open() }
         let loader = ChartPracticeStateLoader(
             initialState: resolvedInitial,
             resolver: { _ in
@@ -326,6 +329,9 @@ struct ChartPracticeStateLoaderTests {
         try #require(resolvedInitial.isResolved)
         var resolutionCount = 0
         let gate = WaitGate()
+        // Every path out of this test opens the gate: a parked waiter must
+        // never outlive it (checked-continuation misuse).
+        defer { gate.open() }
         let loader = ChartPracticeStateLoader(
             initialState: resolvedInitial,
             resolver: { _ in

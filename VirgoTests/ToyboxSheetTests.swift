@@ -198,13 +198,15 @@ struct ToyboxSheetTests {
     @MainActor
     @Test("filled chrome at compact width: 16pt inset on every side, spans the sheet, card colour")
     func filledCompactChromeGeometry() throws {
-        let viewport = CGSize(width: 700, height: 400)
+        // Wider than the 680pt floating cap plus 2×16: the child spanning
+        // 800 − 32 = 768 proves the compact sheet really has NO 680pt cap.
+        let viewport = CGSize(width: 800, height: 400)
         // Expanding child, 368 tall = 400 − 2×16.
         let (bitmap, child) = try chromeProbe(
             style: .filled, isCompactWidth: true, viewport: viewport, childHeight: 368
         )
         assertInset(child, viewport: viewport, expected: 16)
-        #expect(abs(child.width - 668) <= 0.5, "compact child spans the sheet minus padding; got \(child.width)")
+        #expect(abs(child.width - 768) <= 0.5, "compact child spans the sheet minus padding; got \(child.width)")
         assertMargin(bitmap, viewport: viewport, equals: Self.cardPixel)
     }
 

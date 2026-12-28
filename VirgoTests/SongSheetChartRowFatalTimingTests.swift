@@ -103,6 +103,9 @@ struct SongSheetChartRowFatalTimingTests {
 
             let hard = SwiftUICoverageFixtures.makeChart(difficulty: .hard)
             let gate = SongSheetFixtures.Gate()
+            // Every path out of this test opens the gate: a parked waiter
+            // must never outlive it (checked-continuation misuse).
+            defer { gate.open() }
             let checking = ChartPracticeStateLoader(wait: { await gate.wait() })
             let hardFrames = try await mountedRowFrames(
                 try entry(try SongSheetFixtures.makeContent(charts: [hard]), difficulty: .hard),
