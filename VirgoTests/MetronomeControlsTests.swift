@@ -15,6 +15,7 @@ final class HeldWaits {
     private var held: [CheckedContinuation<Void, Never>?] = []
 
     var count: Int { held.count }
+    var isEmpty: Bool { held.isEmpty }
 
     func wait() async {
         await withCheckedContinuation { held.append($0) }
@@ -176,7 +177,7 @@ struct MetronomeControlsTests {
         await rig.settle()
         #expect(spy.tempoWrites.isEmpty)
         #expect(spy.timeSignature == .fourFour)
-        #expect(rig.waits.count == 0)
+        #expect(rig.waits.isEmpty)
 
         try await rig.play()
         #expect(spy.tempoWrites == [200])
