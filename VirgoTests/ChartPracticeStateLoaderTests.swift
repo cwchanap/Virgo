@@ -378,7 +378,7 @@ struct ChartPracticeStateLoaderTests {
     // a never-inserted mock chart — so the loader must skip it too.
     @Test("a detached persisted chart is never resolved")
     func loadSkipsDetachedPersistedChart() async throws {
-        let detachedChart = try await SongScoresViewAfterDeleteTests.makeDetachedPersistedChart()
+        let detachedChart = try await DetachedPersistedChartFixture.make()
 
         // Precondition: detached and persisted — permanent ID, no context,
         // not flagged deleted.
