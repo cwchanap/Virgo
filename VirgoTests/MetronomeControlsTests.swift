@@ -106,6 +106,24 @@ struct MetronomeControlsTests {
         return (rig, try #require(rig.metronome as? TempoWriteSpy))
     }
 
+    // MARK: - A new screen
+
+    @Test("a new screen shows what already plays, and its own start values while nothing plays")
+    func newScreen() async throws {
+        let rig = MetronomeTestRig(tempo: 92, timeSignature: .fiveFour)
+        defer { rig.finish() }
+        try await rig.play()
+        let whilePlaying = MetronomeControls(metronome: rig.metronome)
+        #expect(whilePlaying.tempo == 92)
+        #expect(whilePlaying.timeSignature == .fiveFour)
+
+        rig.controls.togglePlayback()
+        try await rig.waitUntil("playback stops") { !rig.metronome.isEnabled }
+        let whileStopped = MetronomeControls(metronome: rig.metronome)
+        #expect(whileStopped.tempo == 120)
+        #expect(whileStopped.timeSignature == .fourFour)
+    }
+
     // MARK: - Tempo
 
     @Test("a running engine gets only the last tempo, once, when its own wait ends")
