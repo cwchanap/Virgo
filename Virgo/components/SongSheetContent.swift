@@ -86,9 +86,9 @@ struct SongSheetChartEntry: Equatable {
 
 // MARK: - Content
 
-/// Everything the song sheet draws, copied from the tapped `Song` through
-/// `SongRelationshipLoader.relationshipData(for:)`, which already drops
-/// unavailable models.
+/// Everything the song sheet draws, copied from the tapped `Song` — one
+/// walk over its available charts, sorted once, at tap time outside
+/// rendering.
 @MainActor
 struct SongSheetContent: Equatable {
     let songID: PersistentIdentifier
@@ -104,7 +104,19 @@ struct SongSheetContent: Equatable {
     /// Sorted by difficulty, then level.
     let charts: [SongSheetChartEntry]
 
+    /// Copies the tapped song's values. The one chart walk of the sheet:
+    /// available charts are sorted once and both the entries and the sheet's
+    /// action references (`SongSheetPrepared.charts`) derive from that one
+    /// list — never `relationshipData(for:)`, whose measure-count walk the
+    /// sheet never uses.
     init(song: Song) {
+        self.init(song: song, availableCharts: Self.availableCharts(of: song))
+    }
+
+    /// The copy from an already-sorted available chart list — the tap path's
+    /// single walk; `SongSheetPrepared` hands the same list back as the rows'
+    /// action references, so both orders match by construction.
+    init(song: Song, availableCharts: [Chart]) {
         guard SongRelationshipLoader.isModelAvailable(song) else {
             self.songID = song.persistentModelID
             self.title = ""
@@ -116,7 +128,6 @@ struct SongSheetContent: Equatable {
             self.charts = []
             return
         }
-        let data = SongRelationshipLoader.relationshipData(for: song)
         self.songID = song.persistentModelID
         self.title = song.title
         self.artist = song.artist
@@ -125,9 +136,7 @@ struct SongSheetContent: Equatable {
         self.hasPreview = ContentStartupPolicy.shouldUsePreviewPlayer(for: song)
         self.headerChips = [song.timeSignature.rawValue, song.duration, song.genre]
             .filter { !$0.isEmpty }
-        self.charts = data.charts
-            .map(Self.entry(for:))
-            .sorted { ($0.difficulty.sortOrder, $0.level) < ($1.difficulty.sortOrder, $1.level) }
+        self.charts = availableCharts.map(Self.entry(for:))
     }
 
     var tint: ToyboxCandy {
@@ -137,6 +146,16 @@ struct SongSheetContent: Equatable {
     /// The sheet's VoiceOver title.
     var accessibilityTitle: String {
         "\(title): choose difficulty"
+    }
+
+    /// The tapped song's available charts, sorted by difficulty then level —
+    /// the sheet's single walk, computed once per init and shared by the
+    /// content's entries and `SongSheetPrepared.charts`.
+    static func availableCharts(of song: Song) -> [Chart] {
+        guard SongRelationshipLoader.isModelAvailable(song) else { return [] }
+        return song.charts
+            .filter { SongRelationshipLoader.isModelAvailable($0) }
+            .sorted { ($0.difficulty.sortOrder, $0.level) < ($1.difficulty.sortOrder, $1.level) }
     }
 
     private static func entry(for chart: Chart) -> SongSheetChartEntry {
@@ -178,14 +197,11 @@ struct SongSheetPrepared {
     let song: Song
 
     init(song: Song) {
-        self.content = SongSheetContent(song: song)
+        // One walk: the content copies from the same sorted list it keeps as
+        // the rows' action references, so both orders match by construction.
+        let availableCharts = SongSheetContent.availableCharts(of: song)
+        self.content = SongSheetContent(song: song, availableCharts: availableCharts)
         self.song = song
-        let chartsByID = Dictionary(
-            SongRelationshipLoader.relationshipData(for: song).charts.map {
-                ($0.persistentModelID, $0)
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
-        self.charts = content.charts.compactMap { chartsByID[$0.id] }
+        self.charts = availableCharts
     }
 }

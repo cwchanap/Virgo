@@ -8,6 +8,7 @@
 import SwiftUI
 import AVFoundation
 import Combine
+import SwiftData
 
 @MainActor
 struct GameplayView: View {
