@@ -306,6 +306,9 @@ final class SongsTabUITests: XCTestCase {
             1,
             "exactly one attempt row should pair the Easy score with its speed"
         )
+        // The AX tree settles before the rows paint; let the render catch up
+        // so the capture shows them (VIRGO-39 run-2 evidence).
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         attachScreenshot(named: "scores-easy")
         try closeChartScoresWithDone(in: app, timeout: 5)
         _ = try waitForSongSheet(in: app, timeout: 5)
@@ -318,6 +321,7 @@ final class SongsTabUITests: XCTestCase {
             1,
             "exactly one attempt row should pair the Medium score with its speed"
         )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         attachScreenshot(named: "scores-medium")
         try closeChartScoresWithDone(in: app, timeout: 5)
     }
