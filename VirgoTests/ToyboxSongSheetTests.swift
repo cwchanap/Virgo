@@ -135,6 +135,65 @@ struct ToyboxSongSheetTests {
         #expect(closed)
     }
 
+    /// Deterministic per-row text (score grouping is locale-dependent; the
+    /// speed percentage is not).
+    private static let attemptSpeedLabels = ["100% speed", "75% speed"]
+
+    @Test("the content-fitting macOS sheet leaves the attempt rows visible")
+    func fittingSheetShowsAttemptRows() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            // Two recorded attempts — the CI screenshot state: a content-sized
+            // macOS sheet showed the header and Done with nothing between them.
+            let context = TestContainer.shared.context
+            let chart = SwiftUICoverageFixtures.makeChart(difficulty: .easy)
+            context.insert(chart)
+            let service = ScorePersistenceService(modelContext: context)
+            var full = ScoreEngine()
+            for _ in 0..<10 { full.processHit(accuracy: .perfect, timingError: 0) }
+            service.recordAttempt(
+                LiveScoreSnapshot(scoreEngine: full), for: chart, atFullSpeed: true, speedMultiplier: 1.0
+            )
+            var slowed = ScoreEngine()
+            for _ in 0..<6 { slowed.processHit(accuracy: .good, timingError: 0) }
+            service.recordAttempt(
+                LiveScoreSnapshot(scoreEngine: slowed), for: chart, atFullSpeed: false, speedMultiplier: 0.75
+            )
+
+            // Measure the way a macOS sheet does — the content's fittingSize —
+            // then mount at exactly that size: whatever has no height or lies
+            // outside it is what the sheet would never show.
+            let fitting = NSHostingView(rootView: SongSheetScores(chart: chart, onDone: {})).fittingSize
+            #expect(fitting.width > 0 && fitting.height > 0)
+
+            let (window, hostingView) = SongSheetHostedSupport.mount(
+                SongSheetScores(chart: chart, onDone: {}), viewport: fitting
+            )
+            defer { window.orderOut(nil) }
+
+            let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
+                Self.attemptSpeedLabels.allSatisfy { speed in
+                    frames.contains { $0.label == speed || $0.value == speed }
+                }
+            }
+            let sheetFrame = SongSheetHostedSupport.windowFrame(of: window, viewport: fitting)
+            var seenRowMids: Set<CGFloat> = []
+            for speed in Self.attemptSpeedLabels {
+                let rowText = try #require(
+                    frames.first { $0.label == speed || $0.value == speed },
+                    "attempt row text “\(speed)” missing"
+                )
+                #expect(rowText.frame.height > 0, "“\(speed)” has no visible height in a fitting-sized sheet")
+                #expect(sheetFrame.contains(rowText.frame), "“\(speed)” lies outside the fitting-sized sheet")
+                seenRowMids.insert(rowText.frame.midY)
+            }
+            #expect(
+                seenRowMids.count == Self.attemptSpeedLabels.count,
+                "both attempt rows must be visible, not one over the other"
+            )
+        }
+    }
+
     // MARK: - Accessibility
 
     @Test("hosted accessibility: sheet title, control labels, and tooltips equal labels")
