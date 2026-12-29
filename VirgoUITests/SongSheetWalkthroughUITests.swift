@@ -71,7 +71,12 @@ final class SongSheetWalkthroughUITests: XCTestCase {
     ) throws {
         let deadline = Date().addingTimeInterval(timeout)
         while !row.isHittable, Date() < deadline {
+            // macOS has no app-level swipe (it throws "Unable to find hit
+            // point"); callers there pass already-hittable rows, so macOS
+            // just polls until the deadline.
+            #if !os(macOS)
             app.swipeUp()
+            #endif
         }
         guard row.isHittable else {
             XCTFail("Expected the row to become hittable", file: file, line: line)
@@ -208,27 +213,59 @@ final class SongSheetWalkthroughUITests: XCTestCase {
 
     // MARK: - D.5/D.6 Delete with the Scores list open behind
 
-    /// Pushes the song's score list open on the Scores tab and waits for its
+    /// Pushes a song's score list open on the Scores tab, waits for its
     /// title (the row is a `library-song-row-` NavigationLink; scoping to
     /// that identifier keeps the retained Songs grid's same-titled card
-    /// behind the slot from matching instead).
+    /// behind the slot from matching instead), and returns the pushed
+    /// song's title. On macOS the delete target is the list's first
+    /// already-hittable row whose song is not `excluding` — the window's
+    /// hit area ends above the list's lower rows and app-level swipes
+    /// throw there — with the title read from the row's "Title, Artist"
+    /// label; the pushed list and the Songs grid share one ordering, so
+    /// that song's grid card is also on screen. Other platforms push
+    /// `fallback`.
     @MainActor
-    private func openScoresSongList(titled songTitle: String) throws {
+    private func openScoresSongList(
+        excluding excluded: String,
+        fallingBackTo fallback: String
+    ) throws -> String {
         try tapDock("dock.scores", in: app)
         _ = try requireScoresContent(in: app, timeout: 10)
+
+        #if os(macOS)
+        let listRows = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "library-song-row-")
+        ).allElementsBoundByIndex
+        let target = listRows.first { $0.isHittable && !$0.label.contains(excluded) }
+        let songTitle = target?.label
+            .split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
+            .first
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let songTitle, !songTitle.isEmpty else {
+            XCTFail("Expected a hittable Scores row whose song is not \(excluded)")
+            throw UITestFailure.elementNotFound("hittable Scores row")
+        }
+        #else
+        let songTitle = fallback
+        #endif
+
         let row = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
             "library-song-row-", songTitle
         )).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "\(songTitle) should be in the Scores list")
         try tapRowWhenHittable(row, in: app, timeout: 10)
+        // The pushed list's title rides the window toolbar on macOS as a
+        // value-only static text; the navigation bar carries it on iPad.
+        let titled = NSPredicate(format: "label == %@ OR value == %@", songTitle, songTitle)
         XCTAssertNotNil(
             waitForFirstExisting([
-                app.navigationBars.matching(NSPredicate(format: "label == %@", songTitle)).firstMatch,
-                app.staticTexts.matching(NSPredicate(format: "label == %@", songTitle)).firstMatch
+                app.navigationBars.matching(titled).firstMatch,
+                app.staticTexts.matching(titled).firstMatch
             ], timeout: 10),
             "the pushed score list should be titled with the song"
         )
+        return songTitle
     }
 
     /// Cancels the song sheet's delete confirm: the confirm dismisses and the
@@ -286,19 +323,21 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         XCTAssertTrue(switchToDownloadedTab(app: app))
         XCTAssertEqual(app.buttons["songsSource.downloaded"].label, "Downloaded 8")
 
-        // Leave Hip Hop Foundation's score list OPEN on the Scores tab.
-        try openScoresSongList(titled: "Hip Hop Foundation")
+        // Leave the target's score list OPEN on the Scores tab. macOS picks
+        // an already-hittable row (no app-level swipe there); iPad keeps
+        // Hip Hop Foundation (whose scores no other test asserts on).
+        let songTitle = try openScoresSongList(excluding: "Thunder Beat", fallingBackTo: "Hip Hop Foundation")
 
         // Back to Songs; open the same song's sheet.
         try tapDock("dock.songs", in: app)
         _ = try requireSongsContent(in: app, timeout: 10)
-        try openSongSheet(containing: "Hip Hop Foundation", in: app, timeout: 10)
+        try openSongSheet(containing: songTitle, in: app, timeout: 10)
 
         let deleteButton = app.buttons["songSheetDeleteButton"]
         XCTAssertTrue(deleteButton.waitForExistence(timeout: 5))
 
         // Cancel first: the confirm closes, the sheet and the song stay.
-        try cancelDeleteConfirm(forSong: "Hip Hop Foundation", deleting: deleteButton)
+        try cancelDeleteConfirm(forSong: songTitle, deleting: deleteButton)
 
         // Delete for real: the sheet closes and the count drops by one.
         try confirmDelete(deleting: deleteButton, expectingCount: "Downloaded 7")
@@ -310,7 +349,7 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         try popBackToScoresList()
         let deletedListRows = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
-            "library-song-row-", "Hip Hop Foundation"
+            "library-song-row-", songTitle
         ))
         XCTAssertTrue(
             deletedListRows.firstMatch.waitForNonExistence(timeout: 10),
@@ -332,7 +371,7 @@ final class SongSheetWalkthroughUITests: XCTestCase {
             "the count must survive the relaunch unchanged"
         )
         XCTAssertTrue(
-            downloadedSongCardOpenButton(containing: "Hip Hop Foundation", in: app)
+            downloadedSongCardOpenButton(containing: songTitle, in: app)
                 .waitForNonExistence(timeout: 10),
             "the deleted song must stay deleted after the relaunch"
         )

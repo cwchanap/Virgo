@@ -92,4 +92,55 @@ extension XCTestCase {
             "Done should close the scores sheet"
         )
     }
+
+    /// The song-sheet trophy chip's drawn text: on macOS the chip is one
+    /// button carrying its text only in the label (no child static texts,
+    /// per the real-macOS-ui-tests axtree-5 dump), so the label must contain
+    /// the fragment; on iPad the drawn static text must exist.
+    @MainActor
+    func requireChipDrawsText(
+        _ chip: XCUIElement,
+        macOSLabelFragment: String,
+        iPadDrawnText: String
+    ) {
+        #if os(macOS)
+        XCTAssertTrue(
+            chip.label.contains(macOSLabelFragment),
+            "the chip's label should carry \(macOSLabelFragment)"
+        )
+        #else
+        XCTAssertTrue(
+            chip.staticTexts[iPadDrawnText].waitForExistence(timeout: 5),
+            "the chip should draw \(iPadDrawnText)"
+        )
+        #endif
+    }
+
+    /// Whole-app static texts reading `text` (label or value — macOS
+    /// exposes Text strings as value), minus those inside the covered song
+    /// sheet's trophy chips (`chartScoresEasy`/`Medium`; on macOS those
+    /// chips carry their text only in the button label, so they are
+    /// matched by `app.staticTexts` never): the remainder is the presented
+    /// scores sheet's own header plus its attempt rows.
+    @MainActor
+    func scoreTexts(_ text: String, outsideCoveredChipsIn app: XCUIApplication) -> Int {
+        let labeled = NSPredicate(format: "label == %@ OR value == %@", text, text)
+        let covered = app.buttons["chartScoresEasy"].staticTexts.matching(labeled).count
+            + app.buttons["chartScoresMedium"].staticTexts.matching(labeled).count
+        return app.staticTexts.matching(labeled).count - covered
+    }
+
+    /// The List rows (attempt rows) containing both the score's text and the
+    /// speed's text in the same row. The row cell itself has no combined
+    /// label — SwiftUI keeps its four texts as separate static texts — so
+    /// the pairing is checked against the row's subtree, which independent
+    /// whole-app queries cannot prove. Label-or-value matching: macOS
+    /// exposes the row texts as value.
+    @MainActor
+    func attemptRows(score: String, speed: String, in app: XCUIApplication) -> [XCUIElement] {
+        app.cells.allElementsBoundByIndex.filter { row in
+            row.staticTexts.matching(textContainsPredicate(score)).firstMatch.exists
+                && row.staticTexts.matching(textContainsPredicate(speed)).firstMatch.exists
+        }
+    }
 }
