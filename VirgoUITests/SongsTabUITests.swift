@@ -276,7 +276,7 @@ final class SongsTabUITests: XCTestCase {
         try openSongSheet(containing: "Thunder Beat", in: app, timeout: 10)
 
         // Easy holds the seeded full-speed best (grouped); Medium is slowed-only:
-        // a dash on the chip ("No full-speed score yet"). Assert the drawn chip
+        // a dash on the chip ("No best score yet"). Assert the drawn chip
         // text, not only the controls' accessibility labels.
         let easyChip = app.buttons["chartScoresEasy"]
         XCTAssertTrue(easyChip.waitForExistence(timeout: 5))
@@ -284,8 +284,8 @@ final class SongsTabUITests: XCTestCase {
         requireChipDrawsText(easyChip, macOSLabelFragment: "204,310", iPadDrawnText: "204,310")
         let mediumChip = app.buttons["chartScoresMedium"]
         XCTAssertTrue(mediumChip.waitForExistence(timeout: 5))
-        XCTAssertEqual(mediumChip.label, "No full-speed score yet. Show scores for Medium.")
-        requireChipDrawsText(mediumChip, macOSLabelFragment: "No full-speed score yet", iPadDrawnText: "–")
+        XCTAssertEqual(mediumChip.label, "No best score yet. Show scores for Medium.")
+        requireChipDrawsText(mediumChip, macOSLabelFragment: "No best score yet", iPadDrawnText: "–")
 
         try tapScoresButton(named: "Easy", in: app, timeout: 5)
         // The best-score header and one attempt row, paired: exactly one row

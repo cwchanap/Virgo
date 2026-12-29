@@ -201,10 +201,10 @@ struct ToyboxSongSheetChartRowTests {
             defer { window.orderOut(nil) }
 
             let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
-                frames.contains { $0.label == "No full-speed score yet. Show scores for Medium." }
+                frames.contains { $0.label == "No best score yet. Show scores for Medium." }
             }
             let trophy = try #require(
-                frames.first { $0.label == "No full-speed score yet. Show scores for Medium." },
+                frames.first { $0.label == "No best score yet. Show scores for Medium." },
                 "no slowed-only trophy chip"
             )
             #expect(trophy.identifier == "chartScoresMedium")

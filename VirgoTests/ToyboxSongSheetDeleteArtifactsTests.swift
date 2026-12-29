@@ -211,7 +211,7 @@ struct ToyboxSongSheetDeleteArtifactsTests {
             let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) {
                 $0.first { $0.label == "Play Easy" }?.isEnabled == true
             }
-            #expect(frames.contains { $0.label == "No full-speed score yet. Show scores for Medium." })
+            #expect(frames.contains { $0.label == "No best score yet. Show scores for Medium." })
             #expect(frames.contains { $0.label == "Pause preview of Thunder Beat" })
             assertInsideViewport(
                 frames,

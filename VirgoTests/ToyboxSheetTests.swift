@@ -209,51 +209,70 @@ struct ToyboxSheetTests {
     @Test("each sheet style writes a PNG artifact when TOYBOX_ARTIFACT_DIR is set")
     func sheetStyleArtifacts() throws {
         let directory = Self.artifactDirectory()
-        func card(style: ToyboxSheetStyle) -> some View {
-            ToyboxConfirmationModifier(
-                isPresented: .constant(false),
-                title: "Delete song?",
-                message: "This removes the song from your library.",
-                confirmLabel: "Delete",
-                cancelLabel: "Cancel",
-                confirmSystemImage: "trash",
-                isConfirmDisabled: false,
-                onConfirm: {}
-            )
-            .confirmationCard(style: style)
-        }
         // Human artifacts only: hand-built backgrounds, and neither render
         // mounts the real sheet chrome — the hosted chrome tests above cover
         // that. These PNGs just show the confirm card per style for review.
-        let floating = try rasterizeHostedView(
-            card(style: .floating)
+        let floatingURL = directory.appendingPathComponent("sheet-style-floating.png")
+        let filledURL = directory.appendingPathComponent("sheet-style-filled.png")
+        _ = try rasterizeHostedView(
+            confirmationCard(style: .floating)
                 .padding(30)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .toyboxSurface(),
             size: Self.canvasSize,
             colorScheme: .light,
-            outputURL: directory.appendingPathComponent("sheet-style-floating.png")
+            outputURL: floatingURL
         )
-        let filled = try rasterizeHostedView(
-            card(style: .filled)
+        _ = try rasterizeHostedView(
+            confirmationCard(style: .filled)
                 .padding(30)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(ToyboxTheme.light.card),
             size: Self.canvasSize,
             colorScheme: .light,
-            outputURL: directory.appendingPathComponent("sheet-style-filled.png")
+            outputURL: filledURL
+        )
+        // The artifacts use different backdrops for review. The assertion uses
+        // one shared backdrop so the margin colour alone cannot make it pass.
+        let floatingChrome = try rasterizeHostedView(
+            confirmationCard(style: .floating)
+                .padding(30)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(ToyboxTheme.light.card),
+            size: Self.canvasSize,
+            colorScheme: .light
+        )
+        let filledChrome = try rasterizeHostedView(
+            confirmationCard(style: .filled)
+                .padding(30)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(ToyboxTheme.light.card),
+            size: Self.canvasSize,
+            colorScheme: .light
         )
         #expect(
-            differingPixelFraction(floating, filled) > 0.005,
+            differingPixelFraction(floatingChrome, filledChrome) > 0.005,
             "the card's own slab chrome (outline/shadow) must differ per style"
         )
-        for url in [
-            directory.appendingPathComponent("sheet-style-floating.png"),
-            directory.appendingPathComponent("sheet-style-filled.png")
-        ] {
+        for url in [floatingURL, filledURL] {
             let data = try #require(try? Data(contentsOf: url), "missing PNG at \(url.path)")
             #expect(data.count > 8, "PNG at \(url.path) is empty")
         }
+    }
+
+    @MainActor
+    private func confirmationCard(style: ToyboxSheetStyle) -> some View {
+        ToyboxConfirmationModifier(
+            isPresented: .constant(false),
+            title: "Delete song?",
+            message: "This removes the song from your library.",
+            confirmLabel: "Delete",
+            cancelLabel: "Cancel",
+            confirmSystemImage: "trash",
+            isConfirmDisabled: false,
+            onConfirm: {}
+        )
+        .confirmationCard(style: style)
     }
 
     private static let canvasSize = CGSize(width: 560, height: 320)
