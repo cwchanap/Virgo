@@ -6,7 +6,9 @@ import SwiftUI
 /// The two chrome treatments the shared Toybox sheet can draw around its
 /// card (VIRGO-39): **floating** — the sheet's own background is clear so the
 /// card shows its outline and hard shadow; **filled** — the card colour
-/// fills the whole sheet, and the card drops its outline and shadow.
+/// fills the whole sheet, and the card drops its outline and shadow. No
+/// supported platform currently draws a clear sheet, so production resolves
+/// to `filled` at every width and `floating` is reached only by tests.
 enum ToyboxSheetStyle: Equatable, Sendable {
     case floating
     case filled
@@ -14,18 +16,17 @@ enum ToyboxSheetStyle: Equatable, Sendable {
     /// Whether this platform draws a `.sheet` with a truly clear background,
     /// so a card's outline and its whole hard shadow show with no opaque
     /// system panel behind or around the card (a soft system shadow is not a
-    /// panel). Set by the VIRGO-39 real-sheet probes, not by taste. iOS: no —
-    /// real iPadOS 26.5 sheet probe on 2026-12-26: system panel behind a clear-background sheet
-    /// (`probe/sheet-ipad-floating-attempt.png`), so iPadOS resolves filled at
-    /// every width. macOS keeps floating, explicitly NOT yet screenshot-verified:
-    /// the dev host's GUI session blocks every macOS UI test, and the rule
-    /// flips to filled if the macOS probe shows a panel.
+    /// panel). Set by the VIRGO-39 real-sheet evidence, not by taste — no
+    /// platform does: iPadOS 26.5 real-sheet probe on 2026-12-26 shows a
+    /// system panel behind a clear-background sheet
+    /// (`probe/sheet-ipad-floating-attempt.png`), and the macOS CI UI-test
+    /// screenshots of 2026-12-29 (GitHub run 52416052929) show an opaque
+    /// light-grey system panel surrounding the floating card on all four
+    /// sides. Both platforms therefore resolve filled at every width; the
+    /// floating style stays in code and tests because it is the spec's
+    /// two-style design and may fit a future platform.
     static var platformDrawsClearSheet: Bool {
-        #if os(iOS)
         false
-        #else
-        true
-        #endif
     }
 
     /// "Compact → filled, otherwise platform rule." Pure so tests can pin the
