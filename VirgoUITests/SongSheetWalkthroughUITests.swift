@@ -91,12 +91,13 @@ final class SongSheetWalkthroughUITests: XCTestCase {
 
     /// Taps the presented sheet's preview ring ONCE (the same-labeled button
     /// with NO accessibility identifier — the covered card's badge behind
-    /// keeps its `downloadedSongPreviewButton-…` identifier) and waits for
-    /// that single request's outcome: retapping starts a new load and
+    /// keeps its `downloadedSongPreviewButton-…` identifier). First waits up
+    /// to 10 s for a ring reading `previewLabel` to exist and become
+    /// hittable, then taps once — retapping starts a new load and
     /// invalidates the previous one (the audio service's generation guard),
-    /// so a consistently slow load could never finish. The generous
-    /// existence wait on `pauseLabel` covers the settle animation and a
-    /// slow first load.
+    /// so a consistently slow load could never finish — and finally waits
+    /// for the pause label. The generous `pauseLabel` wait covers the settle
+    /// animation and a slow first load.
     @MainActor
     private func tapRingUntilItReads(
         _ pauseLabel: String,
@@ -115,7 +116,8 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         let previewRing = app.buttons
             .matching(NSPredicate(format: "label == %@", previewLabel))
             .matching(noIdentifier)
-        guard let ring = previewRing.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
+        let ring = previewRing.firstMatch
+        guard ring.waitForExistenceAndHittable(on: self, timeout: 10) else {
             XCTFail("Expected a hittable preview ring reading \(previewLabel)", file: file, line: line)
             throw UITestFailure.elementNotFound("hittable preview ring")
         }
@@ -319,8 +321,6 @@ final class SongSheetWalkthroughUITests: XCTestCase {
             0,
             "no Delete button may exist anywhere after a delete"
         )
-        XCTAssertFalse(app.buttons["libraryDeleteButton"].exists)
-        XCTAssertFalse(app.buttons["savedSongDeleteButton"].exists)
 
         // Relaunch KEEPING data (-SkipSeed, no -ResetState): still gone, count unchanged.
         relaunchKeepingData()
