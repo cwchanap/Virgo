@@ -201,9 +201,19 @@ struct ToyboxConfirmationModifier: ViewModifier {
         ViewThatFits(in: .vertical) {
             confirmationCard(style: style)
                 .fixedSize(horizontal: false, vertical: true)
-            ScrollView {
+            ScrollView(.vertical, showsIndicators: false) {
                 confirmationCard(style: style)
             }
+            // A real macOS sheet proposes a few points less than the card's
+            // ideal (window chrome/safe-area inset), so ViewThatFits can pick
+            // this branch over a hair's overflow and draw a persistent
+            // scrollbar over fully visible content (VIRGO-39 CI evidence).
+            // Recovering the exact shortfall would pin a system constant, so
+            // this branch drops the indicator outright: hosted probes show
+            // `.scrollIndicators(.hidden)` leaves the AppKit scroller in
+            // place on macOS, while `showsIndicators: false` removes it. The
+            // branch exists only for the extreme accessibility-size case,
+            // where scrolling is the point.
         }
         // A cancel that reaches the confirm's own content — macOS Escape —
         // is consumed HERE with the Cancel semantics: it dismisses only this
