@@ -30,6 +30,12 @@ struct SongSheetScores: View {
     let chart: Chart
     let onDone: () -> Void
 
+    #if os(macOS)
+    /// Sized so the best-score header plus at least three attempt rows fit in
+    /// a content-sized macOS sheet (see the body comment).
+    private static let contentMinHeight: CGFloat = 300
+    #endif
+
     var body: some View {
         NavigationStack {
             ChartScoresView(chart: chart)
@@ -40,6 +46,15 @@ struct SongSheetScores: View {
                     }
                 }
         }
+        #if os(macOS)
+        // CI's macOS scores-sheet screenshots (VIRGO-39) showed the best-score
+        // header and the Done button with nothing between them: a `List` has no
+        // intrinsic height, so a content-sized macOS sheet hugs the header and
+        // gives the list nothing. The minimum keeps the header plus at least
+        // three attempt rows visible; more attempts scroll inside the list.
+        // iPad needs nothing — its sheet has a fixed form height.
+        .frame(minHeight: Self.contentMinHeight)
+        #endif
     }
 }
 
