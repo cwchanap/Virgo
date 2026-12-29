@@ -59,7 +59,7 @@ Delete removes the song while its sheet is still on screen. Reading a deleted Sw
 - for the song: its ID, title, artist, chips, and whether it has a preview
 - for each chart: its ID, difficulty, level, note count, score state, and what is already known about its timing
 
-The score state is one of three: no attempts, attempts without a full-speed best, or a best score.
+The score state is one of three: no attempts, attempts without a positive best score, or a best score.
 
 The sheet never reads the `Song` or `Chart` again to draw, and that includes the preview badge and the trigger that starts a row's timing check. A row keeps its `Chart` only to start it, to open its scores and to check its timing. The timing check first makes sure the chart still exists, and again after it has waited.
 
@@ -153,7 +153,7 @@ The number on the tile is the chart's own level, so it can differ from the board
 ### Accessibility
 
 - The sheet's title for VoiceOver is "*title*: choose difficulty".
-- Play reads "Play Easy". The trophy chip reads "Best score 204,310. Show scores for Easy.", or "No full-speed score yet. Show scores for Medium." Both have the same tooltip on macOS.
+- Play reads "Play Easy". The trophy chip reads "Best score 204,310. Show scores for Easy.", or "No best score yet. Show scores for Medium." Both have the same tooltip on macOS.
 - `chartDifficulty<Level>` and `chartScores<Level>` keep their identifiers. The picker's Done button becomes `songSheetCloseButton`.
 
 The scores sheet that the trophy chip opens gets a Done button. It has none today, so on macOS nothing on screen closes it. The button belongs to the sheet and not to `ChartScoresView`, which the Scores tab also opens with a Back button.

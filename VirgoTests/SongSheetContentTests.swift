@@ -150,6 +150,27 @@ struct SongSheetContentTests {
         #expect(!SongSheetScoreState.noAttempts.showsScoresChip)
     }
 
+    @Test("a zero-score full-speed attempt uses the neutral no-best wording")
+    func zeroScoreFullSpeedAttemptUsesNoBestWording() throws {
+        let chart = SwiftUICoverageFixtures.makeChart(difficulty: .easy)
+        let song = makeSong(charts: [chart])
+        let context = try insert(song)
+        context.insert(ScoreRecord(
+            score: 0,
+            maxCombo: 0,
+            accuracy: 0,
+            speedMultiplier: 1,
+            playedAt: Date(),
+            chart: chart
+        ))
+        try context.save()
+
+        let entry = try #require(SongSheetContent(song: song).charts.first)
+
+        #expect(entry.scoreState == .slowedOnly)
+        #expect(entry.scoresAccessibilityLabel == "No best score yet. Show scores for Easy.")
+    }
+
     @Test("header chips are time signature, duration, genre; an empty genre is omitted")
     func headerChipsInOrderSkippingEmpty() throws {
         let song = makeSong(genre: "Rock")
@@ -181,7 +202,7 @@ struct SongSheetContentTests {
         #expect(best.scoresAccessibilityLabel == "Best score 204,310. Show scores for Easy.")
 
         let slowed = entry(difficulty: .medium, state: .slowedOnly)
-        #expect(slowed.scoresAccessibilityLabel == "No full-speed score yet. Show scores for Medium.")
+        #expect(slowed.scoresAccessibilityLabel == "No best score yet. Show scores for Medium.")
     }
 
     @Test("nothing is read from the model after construction")

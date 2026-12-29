@@ -53,13 +53,23 @@ struct SongSheetChartRowFatalTimingTests {
             let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
                 frames.contains { $0.label.hasPrefix("Practice unavailable") }
             }
+            try #require(
+                frames.contains { $0.label.hasPrefix("Practice unavailable") },
+                "the unavailable-practice row never rendered"
+            )
             #expect(!frames.contains { $0.label == "Play Hard" })
-            #expect(!frames.contains { $0.label == "4,200" }, "no trophy chip, even with a best score")
+            #expect(!frames.contains { $0.identifier == "chartScoresHard" }, "no trophy chip, even with a best score")
             // Nothing on the row reaches onPlay or onScores: only Play carried it.
-            for label in ["Level 70", "Hard"] {
-                if let element = frames.first(where: { $0.label == label }) {
-                    SongSheetHostedSupport.click(element.frame, in: window, viewport: viewport)
-                }
+            let level = try #require(
+                frames.first(where: { $0.label == "Level 70" }),
+                "missing row element Level 70"
+            )
+            let difficulty = try #require(
+                frames.first(where: { $0.value == "Hard" }),
+                "missing row element Hard"
+            )
+            for element in [level, difficulty] {
+                SongSheetHostedSupport.click(element.frame, in: window, viewport: viewport)
             }
             #expect(log.played.isEmpty && log.scores.isEmpty)
         }

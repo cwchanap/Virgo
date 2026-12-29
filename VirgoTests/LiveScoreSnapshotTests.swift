@@ -17,6 +17,17 @@ struct LiveScoreSnapshotTests {
         #expect(snapshot.timingQualityPercentText == "0%")
     }
 
+    @Test("fixed-value snapshot carries its seed values with empty timing counts")
+    func fixedValueSnapshotInitializesTimingCounts() {
+        let snapshot = LiveScoreSnapshot(score: 204_310, maxCombo: 48, hitAccuracy: 96.4)
+
+        #expect(snapshot.score == 204_310)
+        #expect(snapshot.maxCombo == 48)
+        #expect(snapshot.hitAccuracy == 96.4)
+        #expect(snapshot.earlyCount == 0)
+        #expect(snapshot.lateCount == 0)
+    }
+
     @Test("snapshot exposes score combo and counts from ScoreEngine")
     func snapshotExposesScoreComboAndCounts() {
         var engine = ScoreEngine()

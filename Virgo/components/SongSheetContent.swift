@@ -14,7 +14,7 @@ import SwiftUI
 // MARK: - Score state
 
 /// The three score states a song-sheet chart row can show. A best score wins
-/// even when no attempt rows are saved; attempts without a full-speed best
+/// even when no attempt rows are saved; attempts without a positive best
 /// show a dash; no attempts shows no chip at all.
 enum SongSheetScoreState: Equatable {
     case best(Int)
@@ -71,13 +71,13 @@ struct SongSheetChartEntry: Equatable {
     }
 
     /// The trophy chip reads "Best score 204,310. Show scores for Easy." or
-    /// "No full-speed score yet. Show scores for Medium."
+    /// "No best score yet. Show scores for Medium."
     var scoresAccessibilityLabel: String {
         switch scoreState {
         case .best:
             return "Best score \(scoreState.chipText ?? ""). Show scores for \(difficulty.rawValue)."
         case .slowedOnly:
-            return "No full-speed score yet. Show scores for \(difficulty.rawValue)."
+            return "No best score yet. Show scores for \(difficulty.rawValue)."
         case .noAttempts:
             return ""
         }
@@ -170,8 +170,8 @@ struct SongSheetContent: Equatable {
         )
     }
 
-    /// Best wins even when no attempt rows are saved; slowed-only needs at
-    /// least one attempt that is not deleted; otherwise there are no attempts.
+    /// Best wins even when no attempt rows are saved; attempts without a
+    /// positive best need one non-deleted attempt; otherwise there are none.
     private static func scoreState(for chart: Chart) -> SongSheetScoreState {
         if chart.bestScore > 0 { return .best(chart.bestScore) }
         if chart.scoreRecords.contains(where: { !$0.isDeleted }) { return .slowedOnly }

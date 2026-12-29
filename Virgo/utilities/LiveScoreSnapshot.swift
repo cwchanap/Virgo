@@ -30,9 +30,8 @@ struct LiveScoreSnapshot: Equatable {
         self.hitAccuracy = hitAccuracy
         self.timingQuality = 0
         self.averageTimingDeviation = nil
-        self.earlyPercentage = 0
-        self.latePercentage = 0
-        self.timingTendency = .balanced
+        self.earlyCount = 0
+        self.lateCount = 0
     }
 
     init(scoreEngine: ScoreEngine) {
