@@ -5,7 +5,10 @@
 //  Hosted layout of the confirm sheet's content (VIRGO-39 fix round 2): the
 //  card hugs its content when it fits, and scrolls when it does not — at a
 //  height smaller than its content the Cancel button is reachable by
-//  scrolling instead of being clipped.
+//  scrolling instead of being clipped. Fix round 3 adds the near-fit case: a
+//  real macOS sheet proposes a few points less than the card's ideal, the
+//  scroll branch is chosen over a hair's overflow, and it must then draw no
+//  scrollbar.
 //
 
 import SwiftUI
@@ -62,6 +65,59 @@ struct ToyboxConfirmationHostedTests {
             CGRect(origin: .zero, size: viewport).insetBy(dx: -2, dy: -2).contains(cancelRect),
             "Cancel not reachable by scrolling: \(cancelRect)"
         )
+    }
+
+    /// The fixed-size card's ideal height, measured by rasterizing the bare
+    /// card at `width` and reading its painted bounds.
+    private func bareCardIdealHeight(message: String, width: CGFloat) throws -> CGFloat {
+        let bitmap = try rasterizeHostedView(
+            ToyboxConfirmationCard(
+                title: "Delete song?",
+                message: message,
+                confirmLabel: "Delete",
+                onCancel: {},
+                onConfirm: {}
+            )
+            .fixedSize(horizontal: false, vertical: true),
+            size: CGSize(width: width, height: 800),
+            colorScheme: .light
+        )
+        return CGFloat(try #require(
+            SongSheetHostedSupport.cardBounds(of: bitmap, cardColor: SongSheetHostedSupport.lightCard),
+            "no card in the render"
+        ).height)
+    }
+
+    /// Reproduces the VIRGO-39 CI defect: a real macOS sheet proposes a few
+    /// points less than the card's ideal (window chrome/safe-area inset), so
+    /// `ViewThatFits` picks the scroll branch over a hair's overflow. The
+    /// branch must then draw no scrollbar over the fully visible content.
+    @Test("a near-fit confirm's scroll branch draws no scrollbar")
+    func confirmationScrollBranchDrawsNoScrollbar() throws {
+        let message = "This removes the song's charts and audio from this device and permanently deletes its scores."
+        // The canvas gives the card the viewport minus the chrome's 26pt
+        // side padding; measure the ideal height at that width.
+        let windowWidth: CGFloat = 520
+        let cardWidth = windowWidth - 2 * ToyboxMetrics.sheetPadding
+        let cardIdealHeight = try bareCardIdealHeight(message: message, width: cardWidth)
+        // An 8pt shortfall stands in for the real sheet's few-point inset:
+        // small enough to prove the near-fit case, big enough to survive
+        // rounding. Production pins no constant — the branch is chosen by
+        // ViewThatFits exactly as before.
+        let viewport = CGSize(width: windowWidth, height: 2 * ToyboxMetrics.sheetPadding + cardIdealHeight - 8)
+        let canvas = confirmCanvas(message: message)
+        let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: viewport)
+        defer { window.orderOut(nil) }
+
+        // The scroll branch was selected and its content overflows a hair —
+        // the CI condition.
+        let scrollView = try #require(firstHostedScrollView(in: hostingView), "scroll branch not selected")
+        let overflow = (scrollView.documentView?.bounds.height ?? 0) - scrollView.contentView.bounds.height
+        #expect(overflow > 0, "expected the few-point shortfall to reproduce; overflow \(overflow)")
+        // And despite the overflow, no scrollbar: `showsIndicators: false`
+        // removes the AppKit scroller outright (hosted probes showed
+        // `.scrollIndicators(.hidden)` leaves it fully visible on macOS).
+        #expect(!scrollView.hasVerticalScroller, "the confirm's scroll branch drew a scrollbar")
     }
 
     @Test("a confirm that fits hugs its content with no surplus height")
