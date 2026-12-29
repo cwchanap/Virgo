@@ -52,25 +52,18 @@ struct ToyboxSheetTests {
 
     // MARK: - Platform rule pin (probe result, see task-1 report)
 
-    @Test("iPad is filled at every width (probed panel); macOS stays floating (probe unverified)")
+    @Test("no supported platform draws a clear sheet: filled at every width (iPad probed; macOS CI screenshots)")
     func platformRuleMatchesProbe() {
-        #if os(iOS)
         // Real iPadOS 26.5 sheet probe on 2026-12-26: a system panel sat behind
-        // the clear-background sheet (probe/sheet-ipad-floating-attempt.png),
-        // so iPadOS draws no clear sheet — filled at every width.
+        // the clear-background sheet (probe/sheet-ipad-floating-attempt.png).
+        // macOS CI UI-test screenshots of 2026-12-29 (run 52416052929): an
+        // opaque light-grey system panel surrounds the floating card on all
+        // four sides. Neither platform draws a clear sheet, so every width
+        // resolves filled on both.
         #expect(!ToyboxSheetStyle.platformDrawsClearSheet)
+        #expect(ToyboxSheetStyle.current(horizontalSizeClass: nil) == .filled)
         #expect(ToyboxSheetStyle.current(horizontalSizeClass: .regular) == .filled)
         #expect(ToyboxSheetStyle.current(horizontalSizeClass: .compact) == .filled)
-        #else
-        // macOS keeps floating by the rule's default. NO macOS screenshot
-        // exists: the dev host's GUI session blocks every macOS UI test, so
-        // this half is not screenshot-verified; if the macOS probe shows a
-        // panel, the platform rule flips to filled.
-        #expect(ToyboxSheetStyle.platformDrawsClearSheet)
-        #expect(ToyboxSheetStyle.current(horizontalSizeClass: nil) == .floating)
-        #expect(ToyboxSheetStyle.current(horizontalSizeClass: .regular) == .floating)
-        #expect(ToyboxSheetStyle.current(horizontalSizeClass: .compact) == .filled)
-        #endif
     }
 
 #if os(macOS)
