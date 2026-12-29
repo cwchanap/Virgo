@@ -415,6 +415,11 @@ struct ToyboxSongSheetDeleteTests {
 
             let semaphore = DispatchSemaphore(value: 0)
             behavior.set(.blocking(semaphore))
+            // Released on every exit before the explicit release below: if a
+            // throwing step fails while the save is held, the background
+            // delete must not stay blocked to its timeout and save after
+            // teardown. (The happy path releases it explicitly first.)
+            defer { semaphore.signal() }
             try confirmDelete(await tapDeleteSong(opened))
             let deleting = await SongSheetHostedSupport.waitUntilSheetFrames(
                 { $0.contains { $0.label == "Deleting…" } },

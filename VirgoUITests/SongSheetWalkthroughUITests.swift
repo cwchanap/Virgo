@@ -89,11 +89,14 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         )).firstMatch
     }
 
-    /// Taps the presented sheet's preview ring (the same-labeled button with
-    /// NO accessibility identifier — the covered card's badge behind keeps
-    /// its `downloadedSongPreviewButton-…` identifier) until it reads
-    /// `pauseLabel`: a tap during the sheet's settle animation can be
-    /// consumed with no effect, so the label flip is the confirmation.
+    /// Taps the presented sheet's preview ring ONCE (the same-labeled button
+    /// with NO accessibility identifier — the covered card's badge behind
+    /// keeps its `downloadedSongPreviewButton-…` identifier) and waits for
+    /// that single request's outcome: retapping starts a new load and
+    /// invalidates the previous one (the audio service's generation guard),
+    /// so a consistently slow load could never finish. The generous
+    /// existence wait on `pauseLabel` covers the settle animation and a
+    /// slow first load.
     @MainActor
     private func tapRingUntilItReads(
         _ pauseLabel: String,
@@ -104,32 +107,22 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         line: UInt = #line
     ) throws {
         let noIdentifier = NSPredicate(format: "identifier == '' OR identifier == nil")
-        let previewRing = app.buttons
-            .matching(NSPredicate(format: "label == %@", previewLabel))
-            .matching(noIdentifier)
         let pausingRing = app.buttons
             .matching(NSPredicate(format: "label == %@", pauseLabel))
             .matching(noIdentifier)
+        if pausingRing.firstMatch.exists { return }
 
-        let deadline = Date().addingTimeInterval(timeout)
-        repeat {
-            if pausingRing.firstMatch.exists {
-                return
-            }
-            if let ring = previewRing.allElementsBoundByIndex.first(where: { $0.isHittable }) {
-                ring.click()
-                let flipped = expectation(
-                    for: NSPredicate(format: "label == %@", pauseLabel),
-                    evaluatedWith: previewRing.firstMatch
-                )
-                _ = XCTWaiter.wait(for: [flipped], timeout: 3)
-            } else {
-                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-            }
-        } while !pausingRing.firstMatch.exists && Date() < deadline
+        let previewRing = app.buttons
+            .matching(NSPredicate(format: "label == %@", previewLabel))
+            .matching(noIdentifier)
+        guard let ring = previewRing.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
+            XCTFail("Expected a hittable preview ring reading \(previewLabel)", file: file, line: line)
+            throw UITestFailure.elementNotFound("hittable preview ring")
+        }
 
+        ring.click()
         XCTAssertTrue(
-            pausingRing.firstMatch.waitForExistence(timeout: 1),
+            pausingRing.firstMatch.waitForExistence(timeout: timeout),
             "the sheet's preview ring should read \(pauseLabel) while the clip plays",
             file: file,
             line: line
@@ -185,9 +178,9 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         let preview = "Preview \(soukyuuTitle)"
         let pausing = "Pause preview of \(soukyuuTitle)"
 
-        // The sheet's ring starts the clip: tap until its badge flips to the
-        // pause wording — a tap during the sheet's settle animation can be
-        // consumed with no effect, so the flip itself is the confirmation.
+        // The sheet's ring starts the clip: one tap once it is hittable,
+        // then one generous wait for the badge's flip to the pause wording —
+        // retapping would start a new load and invalidate the first one.
         try openSongSheet(containing: soukyuuTitle, in: app, timeout: 10)
         try tapRingUntilItReads(pausing, orStartsAs: preview, in: app)
         attachScreenshot(named: "sheet-preview-playing")
