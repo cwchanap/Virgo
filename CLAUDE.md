@@ -380,9 +380,9 @@ cross-platform `Font(ctFont)`. `ToyboxType` roles are `ToyboxFontSpec` values ap
   `ToyboxSongTint` (deterministic CryptoKit SHA-256 first-byte `% 6` over `ServerSong.songId` /
   `Song.serverSongId`; `nil` → `.sun`).
 - `Virgo/components/Toybox/`: `ToyboxCard`, `ToyboxButtons` (ink pill, outline, round icon,
-  destructive text), `ToyboxSheet` (the one shared `.sheet` presentation — iPad uses the **filled**
-  sheet style because iPadOS does not draw a clear sheet; macOS keeps **floating** pending
-  real-sheet confirmation), `ToyboxSegmentedControl`, `ToyboxSlider`, `ToyboxToggle`, `ToyboxFeedback`
+  destructive text), `ToyboxSheet` (the one shared `.sheet` presentation — both iPadOS and macOS use the
+  **filled** sheet style because neither draws a clear sheet (iPadOS 26.5 real-sheet probe,
+  macOS CI screenshots 2026-12-29); the **floating** style exists in code and tests only), `ToyboxSegmentedControl`, `ToyboxSlider`, `ToyboxToggle`, `ToyboxFeedback`
   (chip, status label, alert bar, empty-state card), `ToyboxConfirmation` (card, guard,
   `.toyboxConfirmation(...)` native sheet), `ToyboxDrumRing` + `ToyboxPreviewBadge`,
   `ToyboxDifficultyPads` (on the existing `Difficulty`), `ToyboxSticker` + `ToyboxJudgmentBadge`,
