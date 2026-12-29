@@ -304,12 +304,26 @@ final class SongSheetWalkthroughUITests: XCTestCase {
     /// only there is a "not in the list" check meaningful.
     @MainActor
     private func popBackToScoresList() throws {
+        #if os(macOS)
+        // The pushed list's Back rides the window toolbar on macOS (CI
+        // axtree-9: identifier 'chevron.backward', label 'Back') —
+        // not a navigation-bar button like on iPadOS.
+        let back = waitForFirstExisting(
+            [app.toolbars.buttons["chevron.backward"], app.toolbars.buttons["Back"]], timeout: 10)
+        XCTAssertNotNil(back, "the pushed score list should offer a Back control")
+        back?.click()
+        // The root list must be repopulated before the D.6 absence assertions.
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@", "library-song-row-")).firstMatch.waitForExistence(timeout: 10),
+            "the Scores root list should be back")
+        #else
         let back = waitForFirstExisting([
             app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "Back")).firstMatch,
             app.navigationBars.buttons.firstMatch
         ], timeout: 10)
         XCTAssertNotNil(back, "the pushed score list should offer a Back control")
         back?.click()
+        #endif
         _ = try requireScoresContent(in: app, timeout: 10)
     }
 
