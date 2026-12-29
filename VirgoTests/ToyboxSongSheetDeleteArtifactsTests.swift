@@ -365,7 +365,9 @@ struct ToyboxSongSheetDeleteArtifactsTests {
         // Like-for-like horizontal bounds: the bar spans the same card
         // content width as a row slab, and the sheet content container
         // (all rows) carries that width — both frames carry the same AX
-        // inflation, so ±1pt is exact.
+        // inflation, so ±1pt is exact. Comparing against this container
+        // instead of one row element is the accepted equivalent — it is
+        // width-equal to a row, same AX inflation — so keep it.
         let rows = try #require(
             frames.first { $0.label == "Thunder Beat: choose difficulty" },
             "no sheet content container"

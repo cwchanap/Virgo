@@ -258,10 +258,8 @@ final class SongsTabUITests: XCTestCase {
 
         try closeSongSheet(in: app, timeout: 5)
         // The grid is back.
-        XCTAssertTrue(
-            downloadedSongCardOpenButton(containing: "Thunder Beat", in: app).waitForExistence(timeout: 5),
-            "the song's card should be back after the sheet closes"
-        )
+        XCTAssertTrue(downloadedSongCardOpenButton(containing: "Thunder Beat", in: app).waitForExistence(timeout: 5),
+                      "the song's card should be back after the sheet closes")
     }
 
     @MainActor
@@ -297,16 +295,13 @@ final class SongsTabUITests: XCTestCase {
         try requireStaticText(containing: "204,310", in: app, timeout: 5)
         try requireStaticText(containing: "100% speed", in: app, timeout: 5)
         // The header ALSO carries the seeded score, separate from the row:
-        // at least two static texts carry it OUTSIDE the attempt list. iOS
-        // does not expose the presented sheet as a queryable container, so
-        // the attempt-row match is excluded via its cell instead, leaving
-        // the header plus the song sheet's retained trophy chip behind — a
-        // header-only change leaves one and fails here.
-        let seededTexts = app.staticTexts.matching(NSPredicate(format: "label == %@", "204,310"))
-        let inCellTexts = app.cells.staticTexts.matching(NSPredicate(format: "label == %@", "204,310"))
+        // at least two static texts carry it once the covered song sheet's
+        // trophy chips are excluded — header + attempt row, whether or not
+        // iOS exposes the covered sheet's content. A header-only change
+        // leaves one and fails here.
         XCTAssertGreaterThanOrEqual(
-            seededTexts.count - inCellTexts.count, 2,
-            "the seeded score must be drawn by the scores header (and the retained chip) beyond the attempt row"
+            scoreTexts("204,310", outsideCoveredChipsIn: app), 2,
+            "the seeded score must be drawn by the scores header and its attempt row beyond the covered chips"
         )
         XCTAssertEqual(
             attemptRows(score: "204,310", speed: "100% speed", in: app).count,
@@ -327,6 +322,19 @@ final class SongsTabUITests: XCTestCase {
         )
         attachScreenshot(named: "scores-medium")
         try closeChartScoresWithDone(in: app, timeout: 5)
+    }
+
+    /// Whole-app static texts labelled `text`, minus those inside the
+    /// covered song sheet's trophy chips (`chartScoresEasy`/`Medium`):
+    /// whether or not iOS exposes the covered sheet's content to the tree,
+    /// the remainder is the presented scores sheet's own header plus its
+    /// attempt rows.
+    @MainActor
+    private func scoreTexts(_ text: String, outsideCoveredChipsIn app: XCUIApplication) -> Int {
+        let labeled = NSPredicate(format: "label == %@", text)
+        let covered = app.buttons["chartScoresEasy"].staticTexts.matching(labeled).count
+            + app.buttons["chartScoresMedium"].staticTexts.matching(labeled).count
+        return app.staticTexts.matching(labeled).count - covered
     }
 
     /// The List rows (attempt rows) containing both the score's text and the
@@ -370,10 +378,8 @@ final class SongsTabUITests: XCTestCase {
         // Cancel keeps the sheet and the song.
         cancel.click()
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 5), "the confirm should dismiss on Cancel")
-        XCTAssertTrue(
-            app.buttons["songSheetCloseButton"].exists,
-            "the song sheet should stay open after cancelling the confirm"
-        )
+        XCTAssertTrue(app.buttons["songSheetCloseButton"].exists,
+                      "the song sheet should stay open after cancelling the confirm")
         XCTAssertTrue(
             downloadedSongCardOpenButton(containing: "Jazz Groove", in: app).exists,
             "the song's card should still exist after cancelling the confirm"
@@ -384,10 +390,8 @@ final class SongsTabUITests: XCTestCase {
         let confirm = app.buttons["songSheetDeleteConfirmButton"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.click()
-        XCTAssertTrue(
-            app.buttons["songSheetCloseButton"].waitForNonExistence(timeout: 10),
-            "the song sheet should close after a successful delete"
-        )
+        XCTAssertTrue(app.buttons["songSheetCloseButton"].waitForNonExistence(timeout: 10),
+                      "the song sheet should close after a successful delete")
         XCTAssertTrue(
             downloadedSongCardOpenButton(containing: "Jazz Groove", in: app).waitForNonExistence(timeout: 10),
             "the deleted song's card should be gone from the grid"

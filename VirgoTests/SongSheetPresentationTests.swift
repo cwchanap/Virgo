@@ -94,6 +94,14 @@ private enum RingHarness {
     static func makeFixture() throws -> Fixture {
         let loader = ControlledPlayerLoader()
         let clipPath = try AudioPlaybackServiceTests().makeTemporaryWAVPath(durationSeconds: 1.0)
+        var failed = true
+        // Installed before any throwing step: a failure while building the
+        // fixture must not leak the clip file.
+        defer {
+            if failed {
+                try? FileManager.default.removeItem(atPath: clipPath)
+            }
+        }
         // More than one PLAYABLE row (plus the unplayable Expert): the
         // redraw-after-delete test proves a multi-row sheet keeps drawing
         // every copied row, including the unplayable explanation.
@@ -108,6 +116,7 @@ private enum RingHarness {
         TestContainer.shared.context.insert(song)
         song.charts.forEach { TestContainer.shared.context.insert($0) }
         try TestContainer.shared.context.save()
+        failed = false
         return Fixture(
             loader: loader,
             service: AudioPlaybackService(
@@ -122,7 +131,7 @@ private enum RingHarness {
     /// Mounts the fixture's grid, opens its sheet, and plays the clip
     /// through the ring. Cleanup for every step that can throw is
     /// installed BEFORE that step: a failure here must not leak the clip
-    /// file or leave the service playing.
+    /// file, leave the service playing, or leave the window mounted.
     static func openPlaying(viewport: CGSize) async throws -> Playing {
         let fixture = try makeFixture()
         var failed = true
@@ -141,6 +150,15 @@ private enum RingHarness {
             ),
             viewport: viewport
         )
+        // Installed immediately after the window exists, before the next
+        // throwing step: a failure after mounting must not leave the
+        // window open.
+        defer {
+            if failed {
+                window.attachedSheet?.orderOut(nil)
+                window.orderOut(nil)
+            }
+        }
         let (sheet, sheetHostingView) = try await openCardSheet(
             window: window, hostingView: hostingView, song: fixture.song, viewport: viewport
         )
