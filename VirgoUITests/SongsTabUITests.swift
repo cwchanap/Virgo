@@ -251,7 +251,11 @@ final class SongsTabUITests: XCTestCase {
             sheetTitle.waitForExistence(timeout: 5),
             "the sheet's own title element should exist"
         )
-        XCTAssertEqual(sheetTitle.label, "Thunder Beat")
+        // macOS exposes the Text's string as value (then title) with an
+        // empty label; iPad exposes it as the label. Both must read the song.
+        let sheetTitleText = [sheetTitle.label, sheetTitle.value as? String ?? "", sheetTitle.title]
+            .first { !$0.isEmpty }
+        XCTAssertEqual(sheetTitleText, "Thunder Beat")
         _ = try requireDifficultyButton(named: "Easy", in: app, timeout: 5)
         _ = try requireDifficultyButton(named: "Medium", in: app, timeout: 5)
         attachScreenshot(named: "song-sheet-open")
@@ -277,17 +281,11 @@ final class SongsTabUITests: XCTestCase {
         let easyChip = app.buttons["chartScoresEasy"]
         XCTAssertTrue(easyChip.waitForExistence(timeout: 5))
         XCTAssertEqual(easyChip.label, "Best score 204,310. Show scores for Easy.")
-        XCTAssertTrue(
-            easyChip.staticTexts["204,310"].waitForExistence(timeout: 5),
-            "the Easy chip should draw the grouped score 204,310"
-        )
+        requireChipDrawsText(easyChip, macOSLabelFragment: "204,310", iPadDrawnText: "204,310")
         let mediumChip = app.buttons["chartScoresMedium"]
         XCTAssertTrue(mediumChip.waitForExistence(timeout: 5))
         XCTAssertEqual(mediumChip.label, "No full-speed score yet. Show scores for Medium.")
-        XCTAssertTrue(
-            mediumChip.staticTexts["–"].waitForExistence(timeout: 5),
-            "the Medium chip should draw the slowed-only dash"
-        )
+        requireChipDrawsText(mediumChip, macOSLabelFragment: "No full-speed score yet", iPadDrawnText: "–")
 
         try tapScoresButton(named: "Easy", in: app, timeout: 5)
         // The best-score header and one attempt row, paired: exactly one row
@@ -322,31 +320,6 @@ final class SongsTabUITests: XCTestCase {
         )
         attachScreenshot(named: "scores-medium")
         try closeChartScoresWithDone(in: app, timeout: 5)
-    }
-
-    /// Whole-app static texts labelled `text`, minus those inside the
-    /// covered song sheet's trophy chips (`chartScoresEasy`/`Medium`):
-    /// whether or not iOS exposes the covered sheet's content to the tree,
-    /// the remainder is the presented scores sheet's own header plus its
-    /// attempt rows.
-    @MainActor
-    private func scoreTexts(_ text: String, outsideCoveredChipsIn app: XCUIApplication) -> Int {
-        let labeled = NSPredicate(format: "label == %@", text)
-        let covered = app.buttons["chartScoresEasy"].staticTexts.matching(labeled).count
-            + app.buttons["chartScoresMedium"].staticTexts.matching(labeled).count
-        return app.staticTexts.matching(labeled).count - covered
-    }
-
-    /// The List rows (attempt rows) containing both the score's text and the
-    /// speed's text in the same row. The row cell itself has no combined
-    /// label — SwiftUI keeps its four texts as separate static texts — so
-    /// the pairing is checked against the row's subtree, which independent
-    /// whole-app queries cannot prove.
-    @MainActor
-    private func attemptRows(score: String, speed: String, in app: XCUIApplication) -> [XCUIElement] {
-        app.cells.allElementsBoundByIndex.filter { row in
-            row.staticTexts[score].exists && row.staticTexts[speed].exists
-        }
     }
 
     @MainActor
