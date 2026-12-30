@@ -25,6 +25,7 @@ struct ToyboxStartScreenHostedTests {
     func testMainMenuStartClickTransitionsToContent() throws {
         let viewport = CGSize(width: 1280, height: 832)
         let container = TestContainer.ephemeralContainer()
+        TestContainer.keepStoreAlive(container.container)
         let canvas = MainMenuView(metronomeControls: .silent())
             .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
             .environmentObject(PracticeSettingsService())
@@ -290,6 +291,7 @@ struct ToyboxStartScreenHostedTests {
     @Test("hosted MainMenuView flow: Start, Settings destination, Input push, Back lands on Settings")
     func testMainMenuStartSettingsInputBackFlow() throws {
         let container = TestContainer.ephemeralContainer()
+        TestContainer.keepStoreAlive(container.container)
         let viewport = CGSize(width: 1280, height: 832)
         let canvas = MainMenuView(metronomeControls: .silent())
             .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
