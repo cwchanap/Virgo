@@ -5,7 +5,7 @@
 //  The Toybox song sheet (VIRGO-39). Draws copied `SongSheetContent` values —
 //  never a `Song` or `Chart` — one `SongSheetChartRow` per chart, the preview
 //  ring, Close and "Delete song…". One scores sheet for the whole song sheet.
-//  The confirm/deleting/failure states arrive with the delete task.
+//  The sheet owns the delete confirm, its inert deleting state and inline failure.
 //
 
 import SwiftData
@@ -139,13 +139,13 @@ struct SongSheet: View {
                 confirmLabel: "Delete",
                 cancelLabel: "Cancel",
                 confirmSystemImage: "trash",
+                isCompactWidth: isCompactWidth,
                 confirmAccessibilityIdentifier: "songSheetDeleteConfirmButton",
                 cancelAccessibilityIdentifier: "songSheetDeleteCancelButton",
                 onConfirm: { Task { await performDelete() } }
             )
             .accessibilityElement(children: .contain)
             .accessibilityLabel(prepared.content.accessibilityTitle)
-            .accessibilityAddTraits(.isHeader)
     }
 
     /// Decision 4's exact confirm wording.
@@ -293,6 +293,7 @@ struct SongSheetHeader: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .accessibilityIdentifier("songSheetTitle")
+                    .accessibilityAddTraits(.isHeader)
                 Text(content.artist)
                     .font(ToyboxType.rubik(16, weight: .medium))
                     .foregroundStyle(theme.mutedText)

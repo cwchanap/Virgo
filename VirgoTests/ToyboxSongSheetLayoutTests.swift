@@ -248,8 +248,9 @@ struct ToyboxSongSheetLayoutTests {
         frames: [HostedAccessibilityElementFrameInfo],
         windowFrame: CGRect
     ) throws {
+        let title = SongSheetFixtures.longContentTitle
         let titleRect = SongSheetHostedSupport.viewportRect(
-            try #require(frames.first { $0.value == SongSheetFixtures.longContentTitle }, "no title element").frame,
+            try #require(frames.first { $0.value == title || $0.label == title }, "no title element").frame,
             windowFrame: windowFrame
         )
         #expect(titleRect.height <= 110, "title exceeds two lines: \(titleRect)")

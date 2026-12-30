@@ -67,14 +67,15 @@ struct ToyboxConfirmationHostedTests {
         )
     }
 
-    /// The fixed-size card's ideal height, measured by rasterizing the bare
-    /// card at `width` and reading its painted bounds.
-    private func bareCardIdealHeight(message: String, width: CGFloat) throws -> CGFloat {
+    /// The fixed-size sheet card's ideal height, measured by rasterizing it
+    /// without the bare-card padding/chrome and reading its painted bounds.
+    private func sheetCardIdealHeight(message: String, width: CGFloat) throws -> CGFloat {
         let bitmap = try rasterizeHostedView(
             ToyboxConfirmationCard(
                 title: "Delete song?",
                 message: message,
                 confirmLabel: "Delete",
+                showsCardChrome: false,
                 onCancel: {},
                 onConfirm: {}
             )
@@ -99,7 +100,7 @@ struct ToyboxConfirmationHostedTests {
         // side padding; measure the ideal height at that width.
         let windowWidth: CGFloat = 520
         let cardWidth = windowWidth - 2 * ToyboxMetrics.sheetPadding
-        let cardIdealHeight = try bareCardIdealHeight(message: message, width: cardWidth)
+        let cardIdealHeight = try sheetCardIdealHeight(message: message, width: cardWidth)
         // An 8pt shortfall stands in for the real sheet's few-point inset:
         // small enough to prove the near-fit case, big enough to survive
         // rounding. Production pins no constant — the branch is chosen by

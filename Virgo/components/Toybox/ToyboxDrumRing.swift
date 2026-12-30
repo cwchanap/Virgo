@@ -43,6 +43,7 @@ struct ToyboxPreviewAction {
 /// ring draws a 38pt badge so it stays legible next to its 104pt rim.
 struct ToyboxPreviewBadge: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.toyboxParentFadesDisabledControls) private var parentFadesDisabledControls
 
     /// Scales the symbol with the diameter so it stays centred and legible
     /// at any size (14pt in the regular 31pt badge).
@@ -85,7 +86,7 @@ struct ToyboxPreviewBadge: View {
         .overlay(
             Circle().strokeBorder(theme.outline, lineWidth: ToyboxMetrics.previewBadgeOutlineWidth)
         )
-        .opacity(state == .disabled ? 0.5 : 1)
+        .opacity(state == .disabled && !parentFadesDisabledControls ? 0.5 : 1)
     }
 }
 

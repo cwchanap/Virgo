@@ -291,10 +291,10 @@ class AudioPlaybackService: NSObject, ObservableObject {
 
     private func handlePlaybackError(_ error: Error, song: Song, generation: UInt64) {
         Logger.audioPlayback("Failed to play preview audio: \(error)")
-        Logger.audioPlayback("Failed to play preview for \(song.title): \(error.localizedDescription)")
 
         guard generation == requestGeneration else { return }
 
+        Logger.audioPlayback("Failed to play preview for \(song.title): \(error.localizedDescription)")
         isPlaying = false
         currentlyPlaying = nil
 

@@ -81,7 +81,10 @@ struct ToyboxSongSheetTests {
                 scores: scores, rowLoaderOverride: SongSheetFixtures.overrideLoaders(loaders)
             )
             let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: fullViewport)
-            defer { window.orderOut(nil) }
+            defer {
+                window.attachedSheet?.orderOut(nil)
+                window.orderOut(nil)
+            }
 
             let frames = SongSheetHostedSupport.waitForSheetReady(window: window, hostingView: hostingView)
             let easyTrophy = try #require(
@@ -93,7 +96,10 @@ struct ToyboxSongSheetTests {
             // The first click actually presented the scores sheet over this
             // window; close it again so the second click reaches its chip.
             scores.chart = nil
-            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            #expect(
+                await SongSheetHostedSupport.waitUntil { window.attachedSheet == nil },
+                "the first scores sheet did not dismiss"
+            )
 
             let mediumTrophy = try #require(
                 frames.first { $0.label == "Best score 187,450. Show scores for Medium." },
@@ -131,8 +137,7 @@ struct ToyboxSongSheetTests {
             "no Done button on the scores sheet"
         )
         SongSheetHostedSupport.click(done.frame, in: sheetWindow, viewport: sheetHostingView.frame.size)
-        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        #expect(closed)
+        #expect(await SongSheetHostedSupport.waitUntil { closed }, "Done did not close the scores sheet")
     }
 
     /// Deterministic per-row text (score grouping is locale-dependent; the

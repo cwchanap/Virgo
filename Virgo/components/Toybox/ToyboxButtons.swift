@@ -22,6 +22,7 @@ extension EnvironmentValues {
 struct ToyboxInkPillButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.toyboxParentFadesDisabledControls) private var parentFadesDisabledControls
 
     /// Matches the mockup confirm width (140pt) while still expanding for
     /// longer localized labels; clamped to the 44pt touch target.
@@ -59,7 +60,7 @@ struct ToyboxInkPillButtonStyle: ButtonStyle {
                 shadowOffset: isEnabled ? shadowOffset : ToyboxMetrics.noShadow,
                 isPressed: pressed
             )
-            .opacity(isEnabled ? 1 : 0.45)
+            .opacity(isEnabled || parentFadesDisabledControls ? 1 : 0.45)
     }
 }
 
@@ -115,6 +116,7 @@ struct ToyboxInkPillButton: View {
 struct ToyboxOutlineButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.toyboxParentFadesDisabledControls) private var parentFadesDisabledControls
 
     /// Clamped up to `ToyboxMetrics.minTouchTarget` by `resolvedMinHeight`.
     var minHeight: CGFloat = ToyboxMetrics.pillHeight
@@ -152,7 +154,7 @@ struct ToyboxOutlineButtonStyle: ButtonStyle {
                 shadowOffset: shadowOffset,
                 isPressed: shiftPressed
             )
-            .opacity(isEnabled ? 1 : 0.45)
+            .opacity(isEnabled || parentFadesDisabledControls ? 1 : 0.45)
     }
 }
 
@@ -321,6 +323,7 @@ extension ToyboxRoundIconButton where Icon == Image {
 struct ToyboxDestructiveButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.toyboxParentFadesDisabledControls) private var parentFadesDisabledControls
 
     var previewPressed: Bool = false
 
@@ -334,7 +337,7 @@ struct ToyboxDestructiveButtonStyle: ButtonStyle {
             .padding(.horizontal, 6)
             .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.minTouchTarget)
             .contentShape(Rectangle())
-            .opacity(isEnabled ? (pressed ? 0.65 : 1) : 0.45)
+            .opacity(isEnabled ? (pressed ? 0.65 : 1) : (parentFadesDisabledControls ? 1 : 0.45))
     }
 }
 

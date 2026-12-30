@@ -26,7 +26,6 @@ struct SongsTabView: View {
     /// nothing retains model references once the sheet is gone.
     @State private var openSong: SongSheetPrepared?
     @Environment(\.isDestinationActive) private var isDestinationActive
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     // Computed property for filtered songs
     var songs: [Song] {
@@ -129,6 +128,7 @@ struct SongsTabView: View {
     var body: some View {
         GeometryReader { proxy in
             let mode = SongsLayoutMode.forWidth(proxy.size.width)
+            let sheetUsesCompactLayout = mode == .rows
             let headerLayout = SongsHeaderLayout.forWidth(proxy.size.width)
             VStack(spacing: 0) {
                 SongsHeader(
@@ -171,37 +171,39 @@ struct SongsTabView: View {
                 audioPlaybackService.stop()
                 previewedSongID = nil
             }
-        }
-        // Attached at this view's root: `SongsTabView` stays mounted across
-        // layout switches and list/grid rebuilds, so the sheet survives them.
-        .toyboxSheet(isPresented: isSheetPresented) {
-            if let prepared = openSong {
-                SongSheet(
-                    prepared: prepared,
-                    previewState: sheetPreviewState(for: prepared),
-                    isCompactWidth: horizontalSizeClass == .compact,
-                    onPlay: { chart in
-                        openSong = nil
-                        onChartSelect(chart)
-                    },
-                    onPreviewTap: {
-                        previewedSongID = prepared.content.songID
-                        audioPlaybackService.togglePlayback(for: prepared.song)
-                    },
-                    onClose: { openSong = nil },
-                    // Delete removes the audio file: stop the clip at once,
-                    // playing or still loading, and clear the badge so it
-                    // never restarts — also when the delete fails. Only the
-                    // deleted song's own clip: deleting B leaves A's clip
-                    // playing or loading.
-                    onDelete: {
-                        if previewedSongID == prepared.content.songID {
-                            audioPlaybackService.stop()
-                            previewedSongID = nil
+            // Attached to this stable container inside the persistent GeometryReader:
+            // layout switches and list/grid rebuilds replace only its children, so the
+            // sheet survives them. The same measured width drives the chrome and the
+            // sheet layout; width traits do not track a narrow macOS window.
+            .toyboxSheet(isPresented: isSheetPresented, isCompactWidth: sheetUsesCompactLayout) {
+                if let prepared = openSong {
+                    SongSheet(
+                        prepared: prepared,
+                        previewState: sheetPreviewState(for: prepared),
+                        isCompactWidth: sheetUsesCompactLayout,
+                        onPlay: { chart in
+                            openSong = nil
+                            onChartSelect(chart)
+                        },
+                        onPreviewTap: {
+                            previewedSongID = prepared.content.songID
+                            audioPlaybackService.togglePlayback(for: prepared.song)
+                        },
+                        onClose: { openSong = nil },
+                        // Delete removes the audio file: stop the clip at once,
+                        // playing or still loading, and clear the badge so it
+                        // never restarts — also when the delete fails. Only the
+                        // deleted song's own clip: deleting B leaves A's clip
+                        // playing or loading.
+                        onDelete: {
+                            if previewedSongID == prepared.content.songID {
+                                audioPlaybackService.stop()
+                                previewedSongID = nil
+                            }
+                            return await serverSongService.deleteLocalSong(prepared.song)
                         }
-                        return await serverSongService.deleteLocalSong(prepared.song)
-                    }
-                )
+                    )
+                }
             }
         }
         .toyboxSurface()

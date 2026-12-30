@@ -7,16 +7,18 @@ import SwiftUI
 /// this, so the filled-sheet rule, the sheet margins and the content-fit sizing
 /// live in exactly one place.
 struct ToyboxSheetModifier<SheetContent: View>: ViewModifier {
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-
     @Binding var isPresented: Bool
+    /// The caller's geometry-driven compact decision. Width traits describe the
+    /// device/orientation, not the width this sheet actually has in a narrow macOS
+    /// window or an iPad split view, so the modifier does not infer this itself.
+    let isCompactWidth: Bool
     @ViewBuilder let content: () -> SheetContent
 
     func body(content base: Content) -> some View {
         base
             .sheet(isPresented: $isPresented) {
                 ToyboxSheetChrome(
-                    isCompactWidth: horizontalSizeClass == .compact,
+                    isCompactWidth: isCompactWidth,
                     content: self.content
                 )
             }
@@ -66,8 +68,9 @@ extension View {
     /// Presents Toybox sheet content through the shared filled presentation.
     func toyboxSheet(
         isPresented: Binding<Bool>,
+        isCompactWidth: Bool,
         @ViewBuilder content: @escaping () -> some View
     ) -> some View {
-        modifier(ToyboxSheetModifier(isPresented: isPresented, content: content))
+        modifier(ToyboxSheetModifier(isPresented: isPresented, isCompactWidth: isCompactWidth, content: content))
     }
 }

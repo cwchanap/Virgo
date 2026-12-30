@@ -143,38 +143,30 @@ struct SongScoresViewAfterDeleteTests {
 
             let charts = SongRelationshipLoader.relationshipData(for: song).charts
             #expect(charts.count == 1)
+            // Capture the row models in the view's initial state BEFORE the
+            // background delete. Mounting after that save reproduces the race
+            // with no didSave left to clean the rows up first.
+            let staleView = SongScoresView(song: song, initialCharts: charts)
+            let deleted = await ServerSongStatusManager()
+                .deleteLocalSong(song, container: TestContainer.shared.container)
+            #expect(deleted)
 
             let viewport = CGSize(width: 700, height: 500)
             let (window, hostingView) = SongSheetHostedSupport.mount(
-                NavigationStack { SongScoresView(song: song, initialCharts: charts) },
-                viewport: viewport,
-                styleMask: [.titled, .resizable]
+                NavigationStack { staleView }, viewport: viewport, styleMask: [.titled, .resizable]
             )
             defer { window.orderOut(nil) }
-            let mounted = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) {
-                $0.contains { $0.label.contains("Best 204,310") }
-            }
-            #expect(mounted.contains { $0.label.contains("Best 204,310") })
-
-            // The chart is deleted in the view's own context. The save only
-            // re-checks the SONG (still present), so the mounted view keeps
-            // its stale row — exactly the tap the user can still make.
-            context.delete(easy)
-            try context.save()
-            let stale = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) {
+            let stale = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) {
                 $0.contains { $0.label.contains("Best 204,310") }
             }
             let row = try #require(
                 stale.first { $0.label.contains("Best 204,310") },
-                "the stale row vanished before the tap"
+                "the stale row did not draw"
             )
             // Activate the row the way VoiceOver does (AX press): the
             // destination guard is under test, not hit geometry, and the
             // hosted List refuses synthesized mouse clicks.
-            let pressed = pressLabeledElement(
-                roots: [hostingView, window],
-                targetLabel: row.label
-            )
+            let pressed = pressLabeledElement(roots: [hostingView, window], targetLabel: row.label)
             #expect(pressed.accepted, "the stale row refused its activation press")
 
             // The destination guard keeps the deleted chart out of
@@ -191,6 +183,89 @@ struct SongScoresViewAfterDeleteTests {
                 "ChartScoresView must not mount for a deleted chart: \(frames.map { ($0.label, $0.value) })"
             )
         }
+    }
+
+    @Test("a chart best-score save refreshes the copied row")
+    func bestScoreSaveRefreshesCopiedRow() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let context = TestContainer.shared.container.mainContext
+            let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+            easy.bestScore = 100
+            let song = SwiftUICoverageFixtures.makeSong(title: "Refresh Best Song", charts: [easy])
+            context.insert(song)
+            context.insert(easy)
+            try context.save()
+
+            let viewport = CGSize(width: 700, height: 500)
+            let (window, hostingView) = SongSheetHostedSupport.mount(
+                NavigationStack { SongScoresView(song: song, initialCharts: [easy]) },
+                viewport: viewport,
+                styleMask: [.titled, .resizable]
+            )
+            defer { window.orderOut(nil) }
+            let initial = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) {
+                $0.contains { $0.label.contains("Best 100") }
+            }
+            #expect(initial.contains { $0.label.contains("Best 100") })
+
+            easy.bestScore = 300
+            try context.save()
+            let refreshed = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) {
+                $0.contains { $0.label.contains("Best 300") }
+            }
+            #expect(refreshed.contains { $0.label.contains("Best 300") })
+        }
+    }
+
+    @Test("the save watcher accepts only identifiers belonging to its song or rows")
+    func saveWatcherAcceptsOnlyItsOwnIdentifiers() throws {
+        let ownStore = TestContainer.ephemeralContainer()
+        let otherStore = TestContainer.ephemeralContainer()
+        let ownChart = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+        let ownSong = SwiftUICoverageFixtures.makeSong(title: "Own Save Song", charts: [ownChart])
+        let otherSong = SwiftUICoverageFixtures.makeSong(title: "Other Save Song", charts: [])
+        ownStore.context.insert(ownSong)
+        ownStore.context.insert(ownChart)
+        otherStore.context.insert(otherSong)
+        try ownStore.context.save()
+        try otherStore.context.save()
+
+        let ownSongSave = Notification(
+            name: ModelContext.didSave,
+            userInfo: [ModelContext.NotificationKey.deletedIdentifiers.rawValue: [ownSong.persistentModelID]]
+        )
+        let ownChartSave = Notification(
+            name: ModelContext.didSave,
+            userInfo: [ModelContext.NotificationKey.updatedIdentifiers.rawValue: [ownChart.persistentModelID]]
+        )
+        let otherSave = Notification(
+            name: ModelContext.didSave,
+            userInfo: [ModelContext.NotificationKey.deletedIdentifiers.rawValue: [otherSong.persistentModelID]]
+        )
+
+        #expect(
+            SongScoresView.isRelevantSave(
+                ownSongSave, songID: ownSong.persistentModelID, rowIDs: [ownChart.persistentModelID]
+            )
+        )
+        #expect(
+            SongScoresView.isRelevantSave(
+                ownChartSave, songID: ownSong.persistentModelID, rowIDs: [ownChart.persistentModelID]
+            )
+        )
+        #expect(
+            !SongScoresView.isRelevantSave(
+                otherSave, songID: ownSong.persistentModelID, rowIDs: [ownChart.persistentModelID]
+            )
+        )
+        #expect(
+            !SongScoresView.isRelevantSave(
+                Notification(name: ModelContext.didSave),
+                songID: ownSong.persistentModelID,
+                rowIDs: [ownChart.persistentModelID]
+            )
+        )
     }
 
     @Test("a detached persisted chart is rejected by the row filter")
@@ -210,7 +285,7 @@ struct SongScoresViewAfterDeleteTests {
             )
             let texts = SwiftUITestUtilities.renderedTexts(from: mount.root)
             #expect(texts.contains("No charts available"), "got \(texts)")
-            #expect(!texts.contains("Best"), "the detached chart must draw no row: \(texts)")
+            #expect(!texts.contains { $0.contains("Best") }, "the detached chart must draw no row: \(texts)")
         }
     }
 

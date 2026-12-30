@@ -51,6 +51,10 @@ struct ToyboxConfirmationCard: View {
     let cancelLabel: String
     let confirmSystemImage: String?
     let isConfirmDisabled: Bool
+    /// Bare cards keep the original card treatment; the shared filled sheet
+    /// already supplies the card-coloured surface, so its card drops padding,
+    /// outline and shadow.
+    let showsCardChrome: Bool
     let confirmAccessibilityIdentifier: String?
     let cancelAccessibilityIdentifier: String?
     let onCancel: () -> Void
@@ -63,6 +67,7 @@ struct ToyboxConfirmationCard: View {
         cancelLabel: String = "Cancel",
         confirmSystemImage: String? = "trash",
         isConfirmDisabled: Bool = false,
+        showsCardChrome: Bool = true,
         confirmAccessibilityIdentifier: String? = nil,
         cancelAccessibilityIdentifier: String? = nil,
         onCancel: @escaping () -> Void,
@@ -74,6 +79,7 @@ struct ToyboxConfirmationCard: View {
         self.cancelLabel = cancelLabel
         self.confirmSystemImage = confirmSystemImage
         self.isConfirmDisabled = isConfirmDisabled
+        self.showsCardChrome = showsCardChrome
         self.confirmAccessibilityIdentifier = confirmAccessibilityIdentifier
         self.cancelAccessibilityIdentifier = cancelAccessibilityIdentifier
         self.onCancel = onCancel
@@ -108,14 +114,14 @@ struct ToyboxConfirmationCard: View {
             }
             .padding(.top, 4)
         }
-        .padding(22)
+        .padding(showsCardChrome ? 22 : 0)
         .frame(maxWidth: ToyboxMetrics.confirmCardWidth)
         .toyboxSlab(
             fill: theme.card,
             outlineColor: theme.outline,
-            outlineWidth: 0,
+            outlineWidth: showsCardChrome ? ToyboxMetrics.outlineWidth : 0,
             cornerRadius: ToyboxMetrics.confirmCardRadius,
-            shadowOffset: ToyboxMetrics.noShadow
+            shadowOffset: showsCardChrome ? ToyboxMetrics.confirmShadow : ToyboxMetrics.noShadow
         )
     }
 }
@@ -135,6 +141,8 @@ struct ToyboxConfirmationModifier: ViewModifier {
     let isConfirmDisabled: Bool
     let confirmAccessibilityIdentifier: String?
     let cancelAccessibilityIdentifier: String?
+    /// The presenting container's geometry-driven compact decision.
+    let isCompactWidth: Bool
     let onConfirm: () -> Void
 
     init(
@@ -145,6 +153,7 @@ struct ToyboxConfirmationModifier: ViewModifier {
         cancelLabel: String,
         confirmSystemImage: String?,
         isConfirmDisabled: Bool,
+        isCompactWidth: Bool = false,
         confirmAccessibilityIdentifier: String? = nil,
         cancelAccessibilityIdentifier: String? = nil,
         onConfirm: @escaping () -> Void
@@ -156,6 +165,7 @@ struct ToyboxConfirmationModifier: ViewModifier {
         self.cancelLabel = cancelLabel
         self.confirmSystemImage = confirmSystemImage
         self.isConfirmDisabled = isConfirmDisabled
+        self.isCompactWidth = isCompactWidth
         self.confirmAccessibilityIdentifier = confirmAccessibilityIdentifier
         self.cancelAccessibilityIdentifier = cancelAccessibilityIdentifier
         self.onConfirm = onConfirm
@@ -174,6 +184,7 @@ struct ToyboxConfirmationModifier: ViewModifier {
             cancelLabel: cancelLabel,
             confirmSystemImage: confirmSystemImage,
             isConfirmDisabled: isConfirmDisabled,
+            showsCardChrome: false,
             confirmAccessibilityIdentifier: confirmAccessibilityIdentifier,
             cancelAccessibilityIdentifier: cancelAccessibilityIdentifier,
             onCancel: { guardState.cancel { isPresented = false } },
@@ -224,7 +235,7 @@ struct ToyboxConfirmationModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .toyboxSheet(isPresented: $isPresented) {
+            .toyboxSheet(isPresented: $isPresented, isCompactWidth: isCompactWidth) {
                 sheetContent()
             }
             // Re-presenting must always allow a fresh confirmation, even when
@@ -248,6 +259,7 @@ extension View {
         cancelLabel: String = "Cancel",
         confirmSystemImage: String? = "trash",
         isConfirmDisabled: Bool = false,
+        isCompactWidth: Bool = false,
         confirmAccessibilityIdentifier: String? = nil,
         cancelAccessibilityIdentifier: String? = nil,
         onConfirm: @escaping () -> Void
@@ -261,6 +273,7 @@ extension View {
                 cancelLabel: cancelLabel,
                 confirmSystemImage: confirmSystemImage,
                 isConfirmDisabled: isConfirmDisabled,
+                isCompactWidth: isCompactWidth,
                 confirmAccessibilityIdentifier: confirmAccessibilityIdentifier,
                 cancelAccessibilityIdentifier: cancelAccessibilityIdentifier,
                 onConfirm: onConfirm

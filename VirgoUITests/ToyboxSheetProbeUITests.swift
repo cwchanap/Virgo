@@ -22,11 +22,13 @@ final class ToyboxSheetProbeUITests: XCTestCase {
         app.launchArguments += ["-UITesting", "-ResetState", "-SkipSeed"]
         app.useUnreachableCatalog()
         app.launch()
+        defer { app.terminate() }
         dismissSetupAssistantIfPresent(returningTo: app)
 
         #if !os(macOS)
         // Landscape probe: the widest sheet a split-view iPad shows.
         XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
         #endif
 
         // The launched process must have a frontmost window: a background
@@ -55,7 +57,6 @@ final class ToyboxSheetProbeUITests: XCTestCase {
 
         cancel.click()
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 10), "Cancel must close the confirm sheet")
-        app.terminate()
     }
 
     /// Writes `sheet-macos.png` / `sheet-ipad.png` when `VIRGO_SCREENSHOT_DIR`
