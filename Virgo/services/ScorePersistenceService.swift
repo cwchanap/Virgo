@@ -74,10 +74,10 @@ final class ScorePersistenceService {
             maxCombo: snapshot.maxCombo,
             accuracy: snapshot.hitAccuracy,
             speedMultiplier: speedMultiplier,
-            playedAt: now
+            playedAt: now,
+            chart: chart
         )
         modelContext.insert(record)
-        chart.scoreRecords.append(record)
 
         let previousBestScore = chart.bestScore
         var isNewBest = false
