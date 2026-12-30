@@ -174,6 +174,85 @@ struct ToyboxActionsTests {
     }
 
     @MainActor
+    @Test("a parent fade suppresses the pill, outline and destructive disabled dims")
+    func parentFadeSuppressesButtonDisabledDims() throws {
+        let size = CGSize(width: 220, height: 80)
+
+        func canvas(_ control: AnyView, disabled: Bool, parentFades: Bool) -> some View {
+            control
+                .disabled(disabled)
+                .environment(\.toyboxParentFadesDisabledControls, parentFades)
+                .frame(width: size.width, height: size.height)
+                .toyboxSurface()
+        }
+
+        func assertNoSecondDim(_ name: String, control: AnyView) throws {
+            let enabled = try rasterizeHostedView(
+                canvas(control, disabled: false, parentFades: false), size: size, colorScheme: .light
+            )
+            let disabled = try rasterizeHostedView(
+                canvas(control, disabled: true, parentFades: false), size: size, colorScheme: .light
+            )
+            let parentFaded = try rasterizeHostedView(
+                canvas(control, disabled: true, parentFades: true), size: size, colorScheme: .light
+            )
+            #expect(
+                differingPixelFraction(disabled, enabled) > 0.005,
+                "the plain disabled \(name) must dim itself"
+            )
+            #expect(
+                differingPixelFraction(parentFaded, enabled) <= 0.001,
+                "the parent-faded disabled \(name) must not apply a second dim"
+            )
+        }
+
+        // Flat variants isolate opacity: the default ink pill also removes its
+        // shadow while disabled, which is a separate affordance rather than the dim.
+        try assertNoSecondDim(
+            "ink pill",
+            control: AnyView(ToyboxInkPillButton("Play", shadowOffset: ToyboxMetrics.noShadow) {})
+        )
+        try assertNoSecondDim(
+            "outline button",
+            control: AnyView(ToyboxOutlineButton("Retry") {})
+        )
+        try assertNoSecondDim(
+            "destructive button",
+            control: AnyView(ToyboxDestructiveButton("Delete song…", systemImage: nil) {})
+        )
+    }
+
+    @MainActor
+    @Test("a parent fade suppresses the disabled preview badge's own dim")
+    func parentFadeSuppressesPreviewBadgeDisabledDim() throws {
+        let size = CGSize(width: 80, height: 80)
+
+        func badge(state: ToyboxPreviewState, parentFades: Bool) -> some View {
+            ToyboxPreviewBadge(state: state)
+                .environment(\.toyboxParentFadesDisabledControls, parentFades)
+                .frame(width: size.width, height: size.height)
+                .toyboxSurface()
+        }
+
+        let idle = try rasterizeHostedView(badge(state: .idle, parentFades: false), size: size, colorScheme: .light)
+        let idleParent = try rasterizeHostedView(
+            badge(state: .idle, parentFades: true), size: size, colorScheme: .light
+        )
+        let disabled = try rasterizeHostedView(
+            badge(state: .disabled, parentFades: false), size: size, colorScheme: .light
+        )
+        let disabledParent = try rasterizeHostedView(
+            badge(state: .disabled, parentFades: true), size: size, colorScheme: .light
+        )
+
+        #expect(differingPixelFraction(idleParent, idle) <= 0.001, "the flag must not change an enabled badge")
+        #expect(
+            differingPixelFraction(disabledParent, disabled) > 0.005,
+            "the parent-faded disabled badge must not apply its own second dim"
+        )
+    }
+
+    @MainActor
     @Test("hero ink pill lays out at 300x84 and pressed/disabled differ from resting")
     func heroInkPillGeometryAndStates() throws {
         func heroPill(pressed: Bool, disabled: Bool) -> some View {

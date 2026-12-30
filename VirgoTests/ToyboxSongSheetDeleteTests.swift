@@ -372,6 +372,7 @@ struct ToyboxSongSheetDeleteTests {
 
             let semaphore = DispatchSemaphore(value: 0)
             behavior.set(.blocking(semaphore))
+            defer { semaphore.signal() }
             try confirmDelete(await tapDeleteSong(opened))
             let deleting = await SongSheetHostedSupport.waitUntilSheetFrames(
                 { $0.contains { $0.label == "Deleting…" } },
@@ -455,6 +456,7 @@ struct ToyboxSongSheetDeleteTests {
 
             let semaphore = DispatchSemaphore(value: 0)
             behavior.set(.blocking(semaphore))
+            defer { semaphore.signal() }
             try confirmDelete(await tapDeleteSong(opened))
             #expect(
                 await SongSheetHostedSupport.waitUntilSheetFrames(

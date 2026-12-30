@@ -50,7 +50,10 @@ final class ScorePersistenceService {
     }
 
     /// Records a completed run, prunes old history, and updates the chart's
-    /// all-time best when the run was full speed.
+    /// all-time best when the run was full speed. The chart must either be
+    /// detached (this service adopts it) or belong to this service's context;
+    /// a chart owned by any other context is rejected before mutating either
+    /// context.
     /// - Returns: A `RecordResult` indicating whether a new best was set, the run
     ///   was merely recorded, or the save failed (nothing persisted).
     @discardableResult
@@ -61,14 +64,17 @@ final class ScorePersistenceService {
         speedMultiplier: Double,
         now: Date = Date()
     ) -> RecordResult {
-        // The linked chart must belong to a context before we attach a ScoreRecord
-        // to it. In production the gameplay chart is already managed by the injected
-        // context; for in-memory/preview services handed a detached (context-less)
+        // The linked chart must belong to this service's context before we attach a
+        // ScoreRecord to it. In production the gameplay chart is already managed by the
+        // injected context; for in-memory/preview services handed a detached (context-less)
         // chart, adopt it so SwiftData does not crash faulting a context-less related object.
         if chart.modelContext == nil {
             modelContext.insert(chart)
         }
-        let persistenceContext = chart.modelContext ?? modelContext
+        guard let owningContext = chart.modelContext, owningContext === modelContext else {
+            Logger.error("ScorePersistenceService: chart belongs to a different model context; attempt not recorded")
+            return .saveFailed
+        }
 
         let record = ScoreRecord(
             score: snapshot.score,
@@ -77,7 +83,7 @@ final class ScorePersistenceService {
             speedMultiplier: speedMultiplier,
             playedAt: now
         )
-        persistenceContext.insert(record)
+        modelContext.insert(record)
         record.chart = chart
 
         let previousBestScore = chart.bestScore
@@ -88,20 +94,20 @@ final class ScorePersistenceService {
         }
 
         do {
-            try saveContext(persistenceContext)
+            try saveContext(modelContext)
         } catch {
             Logger.error("ScorePersistenceService: failed to save score record: \(error.localizedDescription)")
             // Restore the two pending mutations — no pruning has occurred yet so only
             // the insert and bestScore need reverting.
             chart.bestScore = previousBestScore
-            persistenceContext.delete(record)
+            modelContext.delete(record)
             return .saveFailed
         }
 
         // Prune after a successful save so a save failure never requires "undeleting"
         // pruned records.  Pruning failure is non-critical (extra records, no data loss).
-        pruneOldRecords(for: chart, in: persistenceContext)
-        try? saveContext(persistenceContext)
+        pruneOldRecords(for: chart)
+        try? saveContext(modelContext)
 
         return isNewBest ? .newBest : .recorded
     }
@@ -134,14 +140,14 @@ final class ScorePersistenceService {
 
     // MARK: - Private
 
-    private func pruneOldRecords(for chart: Chart, in persistenceContext: ModelContext) {
+    private func pruneOldRecords(for chart: Chart) {
         let sorted = chart.scoreRecords
             .filter { !$0.isDeleted }
             .sorted { $0.playedAt > $1.playedAt }
         guard sorted.count > Self.maxRecentAttempts else { return }
         let toPrune = Array(sorted[Self.maxRecentAttempts...])
         for record in toPrune {
-            persistenceContext.delete(record)
+            modelContext.delete(record)
         }
     }
 

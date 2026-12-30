@@ -9,8 +9,8 @@ One PR for the whole ticket. The spec owns the design values and decisions. This
 ### 1. Shared pieces
 
 - [ ] Add the large size to `ToyboxDrumRing`, with its preview badge, and show it in the gallery.
-- [ ] Add one shared sheet presentation with the spec's floating and filled styles, sized to content where the system supports it. Use it for `toyboxConfirmation`, whose card drops its outline and shadow in the filled style.
-- [ ] Check a really presented sheet on macOS and on iPad before building on it. A hosted render is not enough, because it draws the view in a plain window. A platform that does not draw a clear sheet uses the filled style. Note this in the PR.
+- [ ] Add one shared filled sheet presentation, sized to content where the system supports it. Use it for `toyboxConfirmation`, whose card drops its own padding, outline and shadow inside the sheet.
+- [ ] Check a really presented filled sheet on macOS and on iPad before building on it. A hosted render is not enough, because it draws the view in a plain window.
 
 ### 2. Practice state
 
@@ -71,7 +71,7 @@ Live checks run on one platform, an iPad simulator in landscape, through XcodeBu
 4. **Long content:** a very long title stops at two lines and does not push Close out. A long genre wraps to a second line of chips. Six charts in a short window scroll, and Delete can still be reached.
 5. **Accessibility:** Play, the trophy chip, Close and the preview each name what they act on, and their tooltips equal their labels.
 
-6. **Real macOS sheet:** the screenshots from the macOS UI tests show the song sheet and the confirm as presented by the system. In the floating style the outline and the whole hard shadow are visible with no system panel behind them. In the filled style there is no outline, shadow or clipped edge.
+6. **Real macOS sheet:** the screenshots from the macOS UI tests show the song sheet and the confirm as presented by the system. The filled style has no card outline, shadow or clipped edge.
 
 ### D. Live (XcodeBuildMCP, Light, then the screenshots again in Dark)
 
@@ -86,4 +86,4 @@ Launch with `-UITesting -ResetState`, tap Start.
 
 ## Handoff
 
-The implementation PR lists what differs from the ticket or board on purpose: Delete already leaves Scores, the confirm's message, the trophy chip with a dash for slowed-only charts, a sheet that stays open while deleting, the Done button on the scores sheet, and any platform that uses the filled style because it cannot draw a clear sheet.
+The implementation PR lists what differs from the ticket or board on purpose: Delete already leaves Scores, the confirm's message, the trophy chip with a dash for slowed-only charts, a sheet that stays open while deleting, the Done button on the scores sheet, and the deliberate filled-only sheet style.

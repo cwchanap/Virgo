@@ -182,15 +182,16 @@ private struct ToyboxStartScreen: View {
                     }
                 }
             }
+            .toyboxConfirmation(
+                isPresented: $showingDebugAlert,
+                title: "Clear Database",
+                message: "This will delete all local songs and their charts and scores. This action cannot be undone.",
+                confirmLabel: "Clear",
+                isCompactWidth: SongsLayoutMode.forWidth(geometry.size.width) == .rows,
+                onConfirm: onClearDatabase
+            )
         }
         .toyboxSurface()
-        .toyboxConfirmation(
-            isPresented: $showingDebugAlert,
-            title: "Clear Database",
-            message: "This will delete all local songs and their charts and scores. This action cannot be undone.",
-            confirmLabel: "Clear",
-            onConfirm: onClearDatabase
-        )
     }
 
     /// Upright 300×84 ink pill (radius = half the 84pt height), 8pt hard shadow

@@ -176,6 +176,13 @@ func openSheet(
         onChartSelect: onChartSelect
     )
     let (window, hostingView) = SongSheetHostedSupport.mount(host, viewport: viewport)
+    var succeeded = false
+    defer {
+        if !succeeded {
+            window.attachedSheet?.orderOut(nil)
+            window.orderOut(nil)
+        }
+    }
     let cardID = SongCard.cardPlayButtonID(for: songs[0])
     let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) {
         $0.contains { $0.identifier == cardID }
@@ -190,6 +197,7 @@ func openSheet(
     }
     let presented = try #require(sheet, "the song sheet did not present")
     let sheetHostingView = try #require(presented.contentView, "sheet has no content view")
+    succeeded = true
     return OpenedSheet(
         window: window, hostingView: hostingView, sheet: presented,
         sheetHostingView: sheetHostingView

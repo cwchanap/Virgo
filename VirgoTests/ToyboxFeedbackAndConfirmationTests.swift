@@ -131,11 +131,18 @@ struct ToyboxFeedbackAndConfirmationTests {
         )
         #expect(confirmation.cancelLabel == "Cancel")
         #expect(confirmation.isConfirmDisabled == false)
+        #expect(confirmation.isCompactWidth == false)
 
         let card = confirmation.confirmationCard()
         #expect(card.cancelLabel == "Cancel")
         #expect(card.isConfirmDisabled == false)
         #expect(card.confirmSystemImage == "trash")
+        #expect(card.showsCardChrome == false, "the filled sheet supplies the confirm's card surface")
+        let bareCard = ToyboxConfirmationCard(
+            title: "Delete song?", message: "This removes the song from your library.", confirmLabel: "Delete",
+            onCancel: {}, onConfirm: {}
+        )
+        #expect(bareCard.showsCardChrome, "bare construction keeps its card chrome")
     }
 
     @Test("modifier forwards cancelLabel, confirmSystemImage and isConfirmDisabled verbatim")

@@ -30,8 +30,15 @@ struct ToyboxSongSheetStateChangeTests {
         @ViewBuilder let content: () -> Content
 
         var body: some View {
-            content()
-                .id(tick.tick)
+            ZStack(alignment: .topTrailing) {
+                content()
+                    .id(tick.tick)
+                Text("redraw tick \(tick.tick)")
+                    .font(.system(size: 1))
+                    .opacity(0.01)
+                    .frame(width: 1, height: 1)
+                    .accessibilityLabel("redraw tick \(tick.tick)")
+            }
         }
     }
 
@@ -151,9 +158,11 @@ struct ToyboxSongSheetStateChangeTests {
             try fixture.context.save()
             tick.tick += 1
 
-            let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
-                frames.contains { $0.label == "Play Easy" }
+            let frames = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) { frames in
+                frames.contains { $0.label == "redraw tick 1" || $0.value == "redraw tick 1" }
+                    && frames.contains { $0.label == "Play Easy" }
             }
+            #expect(frames.contains { $0.label == "redraw tick 1" || $0.value == "redraw tick 1" })
             #expect(frames.contains { $0.label == "Thunder Beat: choose difficulty" })
             #expect(frames.contains { $0.identifier == "songSheetCloseButton" })
         }

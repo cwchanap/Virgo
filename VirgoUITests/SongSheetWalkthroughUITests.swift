@@ -233,10 +233,18 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         _ = try requireScoresContent(in: app, timeout: 10)
 
         #if os(macOS)
-        let listRows = app.descendants(matching: .any).matching(
+        let rowQuery = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "library-song-row-")
-        ).allElementsBoundByIndex
-        let target = listRows.first { $0.isHittable && !$0.label.contains(excluded) }
+        )
+        XCTAssertTrue(rowQuery.firstMatch.waitForExistence(timeout: 10), "the Scores list should have a row")
+        var target: XCUIElement?
+        let rowDeadline = Date().addingTimeInterval(10)
+        while target == nil, Date() < rowDeadline {
+            target = rowQuery.allElementsBoundByIndex.first {
+                $0.isHittable && !$0.label.isEmpty && !$0.label.contains(excluded)
+            }
+            if target == nil { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        }
         let songTitle = target?.label
             .split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
             .first
@@ -296,7 +304,16 @@ final class SongSheetWalkthroughUITests: XCTestCase {
             app.buttons["songSheetCloseButton"].waitForNonExistence(timeout: 10),
             "the sheet should close after a successful delete"
         )
-        XCTAssertEqual(app.buttons["songsSource.downloaded"].label, count)
+        let countButton = app.buttons["songsSource.downloaded"]
+        let countExpectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", count),
+            object: countButton
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [countExpectation], timeout: 10),
+            .completed,
+            "the Downloaded count should become \(count); saw \(countButton.label)"
+        )
     }
 
     /// Returns from the pushed score list to the Scores root list: the pushed

@@ -283,6 +283,7 @@ struct ToyboxSongSheetChartRowTests {
             )
             // Solid: every sample on the playable edge is the ink outline.
             let playableSamples = outlineSamples(playable, slab: playableSlab)
+            #expect(!playableSamples.isEmpty, "the playable slab shrank below the outline samples")
             #expect(
                 playableSamples.allSatisfy {
                     SongSheetHostedSupport.channelDelta($0, SongSheetHostedSupport.lightOutline) <= 60
@@ -292,6 +293,7 @@ struct ToyboxSongSheetChartRowTests {
             // Dashed: the unplayable edge interrupts between outline and the
             // card fill beneath the inset stroke (CSS borders clip that way).
             let unplayableSamples = outlineSamples(unplayable, slab: unplayableSlab)
+            #expect(!unplayableSamples.isEmpty, "the unplayable slab shrank below the outline samples")
             #expect(
                 unplayableSamples.contains {
                     SongSheetHostedSupport.channelDelta($0, SongSheetHostedSupport.lightUnavailableOutline) <= 60
