@@ -320,7 +320,12 @@ struct ToyboxSongSheetDeleteTests {
             // The delete ran to completion: the store holds no song and no
             // charts of it — no orphans — before the gate opens.
             #expect(
-                await waitUntilStoreEmptyOfSongAndCharts(),
+                await SongSheetHostedSupport.waitUntil({ manager.deleteCompletions == 1 }, timeout: 10),
+                "the delete did not finish"
+            )
+            let countsAfterDelete = try storeCounts()
+            #expect(
+                countsAfterDelete.songs == 0 && countsAfterDelete.charts == 0,
                 "the store never emptied of the song and its charts"
             )
             let during = sheetFrames(of: window)

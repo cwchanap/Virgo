@@ -43,10 +43,13 @@ struct DeleteSheetHost: View {
 @MainActor
 final class CountingStatusManager: ServerSongStatusManager, @unchecked Sendable {
     private(set) var deleteCalls = 0
+    private(set) var deleteCompletions = 0
 
     override func deleteLocalSong(_ song: Song, container: ModelContainer) async -> Bool {
         deleteCalls += 1
-        return await super.deleteLocalSong(song, container: container)
+        let result = await super.deleteLocalSong(song, container: container)
+        deleteCompletions += 1
+        return result
     }
 }
 
