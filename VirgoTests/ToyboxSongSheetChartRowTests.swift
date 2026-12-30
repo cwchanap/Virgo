@@ -64,12 +64,12 @@ struct ToyboxSongSheetChartRowTests {
         )
     }
 
-    /// Outline-band pixels down the straight part of the left edge: `slab` is
-    /// the card-coloured FILL bbox, so the 3pt outline's midpoint sits 2px
-    /// left of it. Scanning the whole straight segment makes the dashed test
+    /// Outline-band pixels down the straight part of the left edge. Column 1
+    /// lies inside the row's 3pt stroke whether the dash there is present or
+    /// not. Scanning the whole straight segment makes the dashed test
     /// independent of where the 6/5pt dash pattern happens to start.
     private func outlineSamples(_ bitmap: RasterBitmap, slab: CGRect) -> [RasterPixel] {
-        let x = Int(slab.minX) - 2
+        let x = 1
         let top = Int(slab.minY) + 20
         let bottom = Int(slab.maxY) - 20
         guard bottom >= top else { return [] }
