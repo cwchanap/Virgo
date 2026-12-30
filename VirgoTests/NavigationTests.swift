@@ -11,6 +11,7 @@ import SwiftUI
 import SwiftData
 @testable import Virgo
 
+@MainActor
 struct NavigationTests {
 
     // Schema note: This suite relies on TestContainer.shared for its

@@ -81,7 +81,12 @@ class TestContainer {
     /// and reading a model whose store is gone crashes the process. It keeps the
     /// container, because the context does not keep its container alive.
     static func keepActiveStoreAlive() {
-        keptStores.append(shared.container)
+        keepStoreAlive(shared.container)
+    }
+
+    /// Keeps an explicitly created store alive for the rest of the run.
+    static func keepStoreAlive(_ container: ModelContainer) {
+        keptStores.append(container)
     }
 
     /// Creates a `TestContainer` that is **not** registered in the static
