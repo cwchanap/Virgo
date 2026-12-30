@@ -25,20 +25,15 @@ struct ToyboxChip: View {
     private let title: String
     private let systemImage: String?
     private let style: ToyboxChipStyle
-    /// Minimum height; the default 32pt chip grows with scaled text, and the
-    /// 44pt song-sheet trophy chip (VIRGO-39) opts into the touch target.
-    private let minHeight: CGFloat
 
     init(
         _ title: String,
         systemImage: String? = nil,
-        style: ToyboxChipStyle = .neutral,
-        minHeight: CGFloat = ToyboxMetrics.chipHeight
+        style: ToyboxChipStyle = .neutral
     ) {
         self.title = title
         self.systemImage = systemImage
         self.style = style
-        self.minHeight = minHeight
     }
 
     var body: some View {
@@ -58,7 +53,7 @@ struct ToyboxChip: View {
         // minHeight, not fixed height: 32pt at default sizes, growing with
         // scaled text instead of clipping it.
         .padding(.vertical, 6)
-        .frame(minHeight: minHeight)
+        .frame(minHeight: ToyboxMetrics.chipHeight)
         .background(
             RoundedRectangle(cornerRadius: ToyboxMetrics.chipRadius)
                 .fill(Self.background(style, theme: theme))

@@ -58,7 +58,10 @@ struct SongSheetChartRowFatalTimingTests {
                 "the unavailable-practice row never rendered"
             )
             #expect(!frames.contains { $0.label == "Play Hard" })
-            #expect(!frames.contains { $0.identifier == "chartScoresHard" }, "no trophy chip, even with a best score")
+            #expect(
+                !frames.contains { $0.identifier == "chartScoresHard" },
+                "no trophy control, even with a best score"
+            )
             // Nothing on the row reaches onPlay or onScores: only Play carried it.
             let level = try #require(
                 frames.first(where: { $0.label == "Level 70" }),

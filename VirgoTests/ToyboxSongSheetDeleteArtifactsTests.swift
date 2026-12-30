@@ -5,7 +5,7 @@
 //  The VIRGO-39 states-board delete artifacts (C.2): preview playing with a
 //  slowed-only dash, deleting, and delete failed — Light and Dark PNGs plus
 //  the geometry assertions (alert bar above the Delete control, inside the
-//  card, nothing clipped). All three states render the SAME four-row song,
+//  filled sheet, nothing clipped). All three states render the SAME four-row song,
 //  so the renders are comparable.
 //
 
@@ -19,8 +19,8 @@ import AppKit
 
 /// A sheet canvas whose delete closure the test chooses: gated (deleting) or
 /// failing (the alert bar). The root is pinned to the viewport (top-aligned)
-/// like `SongSheetHostedSupport.mount` — the content-hugging fitted card
-/// would otherwise shrink the session's hosting view.
+/// like `SongSheetHostedSupport.mount` — the filled sheet must occupy the
+/// probe viewport rather than shrink the session's hosting view.
 private struct DeleteStateCanvas: View {
     let prepared: SongSheetPrepared
     let onDelete: () async -> Bool
@@ -28,11 +28,10 @@ private struct DeleteStateCanvas: View {
     let viewport: CGSize
 
     var body: some View {
-        ToyboxSheetChrome(style: .floating, isCompactWidth: false) {
+        ToyboxSheetChrome(isCompactWidth: false) {
             SongSheet(
                 prepared: prepared,
                 previewState: .idle,
-                style: .floating,
                 isCompactWidth: false,
                 onPlay: { _ in },
                 onPreviewTap: {},
@@ -50,7 +49,7 @@ private struct DeleteStateCanvas: View {
 struct ToyboxSongSheetDeleteArtifactsTests {
     private let viewport = CGSize(width: 760, height: 900)
     /// The failed state adds the alert bar above the Delete control; the
-    /// taller canvas keeps the whole four-row card visible with nothing
+    /// taller canvas keeps the whole four-row sheet visible with nothing
     /// below the fold.
     private let failedViewport = CGSize(width: 760, height: 1060)
 
@@ -225,40 +224,40 @@ struct ToyboxSongSheetDeleteArtifactsTests {
         }
     }
 
-    /// While deleting the ring and badge render dimmed (the same 0.45 a
-    /// disabled row gets): their region must differ from the pre-delete
-    /// render in BOTH schemes, and sit strictly closer to the card colour —
-    /// dimmed, not recoloured.
-    private func assertRingDimmed(
+    /// While deleting the header and rows render dimmed at 0.45: the region
+    /// must differ from the pre-delete render in BOTH schemes, and sit
+    /// strictly closer to the card colour — dimmed, not recoloured.
+    private func assertRegionDimmed(
         referenceLight: RasterBitmap,
         referenceDark: RasterBitmap,
         deletingLight: RasterBitmap,
         deletingDark: RasterBitmap,
-        ringRect: CGRect
+        regionRect: CGRect,
+        regionName: String
     ) {
         let lightCard = SongSheetHostedSupport.lightCard
         let darkCard = SongSheetHostedSupport.darkCard
         #expect(
-            (differingFraction(referenceLight, deletingLight, rect: ringRect, viewport: viewport) ?? 0) > 0.05,
-            "the ring/badge did not dim in the light deleting render"
+            (differingFraction(referenceLight, deletingLight, rect: regionRect, viewport: viewport) ?? 0) > 0.05,
+            "the \(regionName) did not dim in the light deleting render"
         )
         #expect(
-            (differingFraction(referenceDark, deletingDark, rect: ringRect, viewport: viewport) ?? 0) > 0.05,
-            "the ring/badge did not dim in the dark deleting render"
+            (differingFraction(referenceDark, deletingDark, rect: regionRect, viewport: viewport) ?? 0) > 0.05,
+            "the \(regionName) did not dim in the dark deleting render"
         )
         let lightMean: Double =
-            meanDistanceFromCard(deletingLight, rect: ringRect, viewport: viewport, card: lightCard) ?? 1
+            meanDistanceFromCard(deletingLight, rect: regionRect, viewport: viewport, card: lightCard) ?? 1
         let lightReference: Double =
-            meanDistanceFromCard(referenceLight, rect: ringRect, viewport: viewport, card: lightCard) ?? 0
+            meanDistanceFromCard(referenceLight, rect: regionRect, viewport: viewport, card: lightCard) ?? 0
         let darkMean: Double =
-            meanDistanceFromCard(deletingDark, rect: ringRect, viewport: viewport, card: darkCard) ?? 1
+            meanDistanceFromCard(deletingDark, rect: regionRect, viewport: viewport, card: darkCard) ?? 1
         let darkReference: Double =
-            meanDistanceFromCard(referenceDark, rect: ringRect, viewport: viewport, card: darkCard) ?? 0
-        #expect(lightMean < lightReference, "the light deleting ring is not dimmed toward the card")
-        #expect(darkMean < darkReference, "the dark deleting ring is not dimmed toward the card")
+            meanDistanceFromCard(referenceDark, rect: regionRect, viewport: viewport, card: darkCard) ?? 0
+        #expect(lightMean < lightReference, "the light deleting \(regionName) is not dimmed toward the card")
+        #expect(darkMean < darkReference, "the dark deleting \(regionName) is not dimmed toward the card")
     }
 
-    @Test("deleting artifact: spinner with Deleting… inside the card, Light and Dark")
+    @Test("deleting artifact: spinner with Deleting… inside the sheet, Light and Dark")
     func deletingArtifacts() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
@@ -279,10 +278,13 @@ struct ToyboxSongSheetDeleteArtifactsTests {
             }
             // The ring's geometry is fixed before the delete: the dimming
             // probe below compares this exact region pre/post deletion.
+            let initialFrames = session.frames()
             let ring = try #require(
-                session.frames().first { $0.label == "Preview Thunder Beat" }, "no preview ring"
+                initialFrames.first { $0.label == "Preview Thunder Beat" }, "no preview ring"
             )
+            let level = try #require(initialFrames.first { $0.label == "Level 30" }, "no Easy level tile")
             let ringRect = viewportFrame(ring, windowFrame: session.hostingWindowFrame)
+            let levelRect = viewportFrame(level, windowFrame: session.hostingWindowFrame)
             let referenceLight = try session.bitmap(colorScheme: .light)
             let referenceDark = try session.bitmap(colorScheme: .dark)
 
@@ -299,16 +301,25 @@ struct ToyboxSongSheetDeleteArtifactsTests {
             #expect(!frames.contains { $0.identifier == "songSheetDeleteButton" })
             assertInsideViewport(frames, windowFrame: session.hostingWindowFrame, size: viewport)
 
-            // While deleting the ring and badge render dimmed (the same
-            // 0.45 a disabled row gets) — asserted per scheme below.
+            // One probe in the header (ring/badge) and one in the rows
+            // (the static level tile) prove the whole content group fades.
             let deletingLight = try session.bitmap(colorScheme: .light)
             let deletingDark = try session.bitmap(colorScheme: .dark)
-            assertRingDimmed(
+            assertRegionDimmed(
                 referenceLight: referenceLight,
                 referenceDark: referenceDark,
                 deletingLight: deletingLight,
                 deletingDark: deletingDark,
-                ringRect: ringRect
+                regionRect: ringRect,
+                regionName: "ring/badge"
+            )
+            assertRegionDimmed(
+                referenceLight: referenceLight,
+                referenceDark: referenceDark,
+                deletingLight: deletingLight,
+                deletingDark: deletingDark,
+                regionRect: levelRect,
+                regionName: "level tile"
             )
         }
     }
@@ -343,7 +354,7 @@ struct ToyboxSongSheetDeleteArtifactsTests {
 
     /// The delete-failed geometry: the bar spans the rows' width and sits
     /// above the Delete control, everything stays inside the viewport, and
-    /// the bar's frame lies inside the card with both text lines inside it.
+    /// both text lines lie inside the bar's frame.
     private func assertFailedArtifactGeometry(
         _ session: HostedAccessibilitySession,
         alertTitle: String
@@ -362,8 +373,8 @@ struct ToyboxSongSheetDeleteArtifactsTests {
         let barRect = viewportFrame(alertBar, windowFrame: session.hostingWindowFrame)
         let alertRect = viewportFrame(alert, windowFrame: session.hostingWindowFrame)
         let deleteRect = viewportFrame(delete, windowFrame: session.hostingWindowFrame)
-        // Like-for-like horizontal bounds: the bar spans the same card
-        // content width as a row slab, and the sheet content container
+        // Like-for-like horizontal bounds: the bar spans the same sheet
+        // content width as a row slab, and the content container
         // (all rows) carries that width — both frames carry the same AX
         // inflation, so ±1pt is exact. Comparing against this container
         // instead of one row element is the accepted equivalent — it is
@@ -379,21 +390,9 @@ struct ToyboxSongSheetDeleteArtifactsTests {
         #expect(barRect.maxY <= deleteRect.minY, "the alert bar must sit above the Delete control")
         assertInsideViewport(frames, windowFrame: session.hostingWindowFrame, size: failedViewport)
 
-        // The bar's layout frame lies inside the CARD — nothing of the
-        // bar is clipped. The drawn slab sits a strict `sheetPadding`
-        // inside; the probe's AX frames carry AppKit's focus-frame
-        // inflation (~4pt wider than the drawn bounds), so the
-        // containment is the card itself plus a 2pt raster tolerance for
-        // the pixel-found card bounds. Both text lines lie inside the
-        // bar's frame.
-        let lightRender = try session.bitmap(colorScheme: .light)
-        let card = try #require(
-            SongSheetHostedSupport.cardBounds(of: lightRender, cardColor: SongSheetHostedSupport.lightCard),
-            "no card found in the failed render"
-        )
-        let allowed = card.insetBy(dx: -2, dy: -2)
+        // `assertInsideViewport` above is the clipping check in a filled
+        // sheet; both text lines must still lie inside the bar's frame.
         let messageRect = viewportFrame(message, windowFrame: session.hostingWindowFrame)
-        #expect(allowed.contains(barRect), "the alert bar is clipped by the card")
         #expect(barRect.contains(alertRect), "the alert title line is outside the bar")
         #expect(barRect.contains(messageRect), "the alert message line is outside the bar")
     }

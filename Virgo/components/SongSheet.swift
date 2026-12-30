@@ -67,7 +67,6 @@ struct SongSheet: View {
     /// references only play, open scores and start timing checks.
     private let prepared: SongSheetPrepared
     private let previewState: ToyboxPreviewState
-    private let style: ToyboxSheetStyle
     private let isCompactWidth: Bool
     private let onPlay: (Chart) -> Void
     private let onPreviewTap: () -> Void
@@ -91,7 +90,6 @@ struct SongSheet: View {
     init(
         prepared: SongSheetPrepared,
         previewState: ToyboxPreviewState,
-        style: ToyboxSheetStyle,
         isCompactWidth: Bool,
         onPlay: @escaping (Chart) -> Void,
         onPreviewTap: @escaping () -> Void,
@@ -102,7 +100,6 @@ struct SongSheet: View {
     ) {
         self.prepared = prepared
         self.previewState = previewState
-        self.style = style
         self.isCompactWidth = isCompactWidth
         self.onPlay = onPlay
         self.onPreviewTap = onPreviewTap
@@ -115,7 +112,9 @@ struct SongSheet: View {
     }
 
     var body: some View {
-        card()
+        ScrollView {
+            sheetContent
+        }
             .sheet(item: $scores.chart) { chart in
                 SongSheetScores(chart: chart, onDone: { scores.chart = nil })
             }
@@ -170,44 +169,20 @@ struct SongSheet: View {
         }
     }
 
-    /// Floating keeps the card chrome (outline + hard shadow) and caps at the
-    /// shared sheet width; filled spans the sheet with no card at all. The
-    /// content hugs the card when it fits and scrolls INSIDE it when it does
-    /// not (or directly, when filled), so the outline and shadow stay put.
-    @ViewBuilder
-    private func card() -> some View {
-        if style == .floating {
-            ToyboxCard(
-                cornerRadius: ToyboxMetrics.sheetRadius,
-                shadowOffset: ToyboxMetrics.sheetShadow,
-                padding: ToyboxMetrics.sheetPadding
-            ) {
-                ViewThatFits(in: .vertical) {
-                    sheetContent.fixedSize(horizontal: false, vertical: true)
-                    ScrollView {
-                        sheetContent
-                    }
-                }
-            }
-            .frame(maxWidth: ToyboxMetrics.sheetMaxCardWidth)
-        } else {
-            ScrollView {
-                sheetContent
-            }
-        }
-    }
-
     private var sheetContent: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SongSheetHeader(
-                content: prepared.content,
-                previewState: previewState,
-                isCompactWidth: isCompactWidth,
-                isDeleting: isDeleting,
-                onPreviewTap: onPreviewTap,
-                onClose: onClose
-            )
-            rows
+            Group {
+                SongSheetHeader(
+                    content: prepared.content,
+                    previewState: previewState,
+                    isCompactWidth: isCompactWidth,
+                    onPreviewTap: onPreviewTap,
+                    onClose: onClose
+                )
+                rows
+            }
+            .environment(\.toyboxParentFadesDisabledControls, isDeleting)
+            .opacity(isDeleting ? 0.45 : 1)
             deleteSection
         }
         // While deleting everything else in the sheet is inert: Close, the
@@ -283,8 +258,6 @@ struct SongSheetHeader: View {
     let content: SongSheetContent
     let previewState: ToyboxPreviewState
     let isCompactWidth: Bool
-    /// While deleting the sheet's content is disabled; the ring must look it.
-    let isDeleting: Bool
     let onPreviewTap: () -> Void
     let onClose: () -> Void
 
@@ -313,10 +286,6 @@ struct SongSheetHeader: View {
                     action: onPreviewTap
                 )
             )
-            // The ring keeps its rim at full colour through its own disabled
-            // Button by design, so while deleting it gets the same 0.45 dim a
-            // disabled row gets (`SongRowButtonStyle`) — ring and badge.
-            .opacity(isDeleting ? 0.45 : 1)
             VStack(alignment: .leading, spacing: 8) {
                 Text(content.title)
                     .font(ToyboxType.rubik(isCompactWidth ? 26 : 36, weight: .black))

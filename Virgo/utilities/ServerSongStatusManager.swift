@@ -65,7 +65,6 @@ class ServerSongStatusManager: @unchecked Sendable {
 
                 return true
             } catch {
-                backgroundContext.rollback()
                 Logger.error("Delete error details: \(error)")
                 return false
             }

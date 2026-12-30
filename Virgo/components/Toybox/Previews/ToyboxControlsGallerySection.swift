@@ -129,7 +129,7 @@ struct ToyboxControlsGallerySection: View {
                 .font(ToyboxType.caption)
                 .foregroundStyle(theme.mutedText)
         }
-        .padding(.bottom, ToyboxMetrics.sheetShadow)
+        .padding(.bottom, ToyboxMetrics.cardShadow)
     }
 
     private func controlsCard<Content: View>(

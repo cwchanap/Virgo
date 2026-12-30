@@ -174,12 +174,11 @@ struct SongsTabView: View {
         }
         // Attached at this view's root: `SongsTabView` stays mounted across
         // layout switches and list/grid rebuilds, so the sheet survives them.
-        .toyboxSheet(isPresented: isSheetPresented) { style in
+        .toyboxSheet(isPresented: isSheetPresented) {
             if let prepared = openSong {
                 SongSheet(
                     prepared: prepared,
                     previewState: sheetPreviewState(for: prepared),
-                    style: style,
                     isCompactWidth: horizontalSizeClass == .compact,
                     onPlay: { chart in
                         openSong = nil

@@ -24,7 +24,7 @@ In scope:
 
 Non-goals:
 
-- The new Scores screen (VIRGO-43). The trophy chip opens today's `ChartScoresView`.
+- The new Scores screen (VIRGO-43). The trophy control opens today's `ChartScoresView`.
 - Editing song details, deleting one chart, undo.
 - Changes to what delete removes, to how scores are kept, or to the rhythm rules that make a chart unplayable.
 - Security hardening and rare edge cases.
@@ -33,7 +33,7 @@ Non-goals:
 
 **1. Delete leaves Scores now, not with VIRGO-43.** The ticket says the sheet is the only place to delete a song, while VIRGO-43 also lists removing the old button. Keeping both for a while would need two failure messages. Removing it here is a few lines, and VIRGO-43 then has nothing left to do for it.
 
-**2. The trophy chip shows when a chart has attempts, not only when it has a best score.** Best counts full-speed runs only. A chart played only at 75% has saved attempts but a best of 0. The chip then shows a dash, as the Scores list in VIRGO-43 does. Hiding it would read as "never played". A chart without attempts has no chip.
+**2. The trophy control shows when a chart has attempts, not only when it has a best score.** Best counts full-speed runs only. A chart played only at 75% has saved attempts but a best of 0. The control then shows a dash, as the Scores list in VIRGO-43 does. Hiding it would read as "never played". A chart without attempts has no control.
 
 **3. The sheet cannot be closed while it deletes.** Deleting takes a moment, and closing would leave a failure with nowhere to show. This covers the system's own ways to close a sheet (swipe down, Escape) as well as the Close button.
 
@@ -118,14 +118,12 @@ A chart whose timing is still being checked looks like a normal row with Play di
 
 ### Sheet
 
-A native `.sheet`, so the system handles focus, VoiceOver and the dimmed background. Its own background is clear, so the card can show its outline and hard shadow. The same presentation is applied to the confirm, which today sits on a system-coloured panel.
-
-The presentation has two styles, and the song sheet and the confirm card both follow it: **floating** (clear sheet, card with outline and hard shadow) and **filled** (the card colour fills the sheet, no outline or shadow). Filled is used in compact width, and on any platform that turns out not to draw a clear sheet.
+A native `.sheet`, so the system handles focus, VoiceOver and the dimmed background. The card colour fills the sheet, with no outline or shadow. The same presentation is applied to the confirm, which today sits on a system-coloured panel.
 
 | Width | Sheet |
 |---|---|
-| Regular | Card up to 680pt wide, 26pt padding, 32pt radius, 10pt shadow, sized to its content |
-| Compact (iPad split view) | The card colour fills the sheet, 16pt side padding, no outline or shadow |
+| Regular | Card-coloured filled sheet, content up to 680pt wide, 26pt padding, sized to its content |
+| Compact (iPad split view) | Card-coloured filled sheet, 16pt side padding, content spans the sheet |
 
 The content scrolls when it does not fit. Sizing a sheet to its content needs iPadOS 18. On iPadOS 17 the default sheet size is used.
 
@@ -142,7 +140,7 @@ At least 72pt high, 20pt radius, 3pt outline. Rows are sorted by difficulty, the
 | Level tile, 52pt | level colour | dashed, muted number |
 | Name, 20 extra bold | ink | muted |
 | Note icon and count | yes | no |
-| Trophy chip, 44pt high | when there are attempts | no |
+| Trophy control, 44pt high | when there are attempts | no |
 | Right side | 52pt round ink Play | pink chip with the warning icon and the reason |
 | Outline | solid | dashed |
 
@@ -153,10 +151,10 @@ The number on the tile is the chart's own level, so it can differ from the board
 ### Accessibility
 
 - The sheet's title for VoiceOver is "*title*: choose difficulty".
-- Play reads "Play Easy". The trophy chip reads "Best score 204,310. Show scores for Easy.", or "No best score yet. Show scores for Medium." Both have the same tooltip on macOS.
+- Play reads "Play Easy". The trophy control reads "Best score 204,310. Show scores for Easy.", or "No best score yet. Show scores for Medium." Both have the same tooltip on macOS.
 - `chartDifficulty<Level>` and `chartScores<Level>` keep their identifiers. The picker's Done button becomes `songSheetCloseButton`.
 
-The scores sheet that the trophy chip opens gets a Done button. It has none today, so on macOS nothing on screen closes it. The button belongs to the sheet and not to `ChartScoresView`, which the Scores tab also opens with a Back button.
+The scores sheet that the trophy control opens gets a Done button. It has none today, so on macOS nothing on screen closes it. The button belongs to the sheet and not to `ChartScoresView`, which the Scores tab also opens with a Back button.
 
 ## Key trade-offs
 

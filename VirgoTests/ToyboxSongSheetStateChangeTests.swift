@@ -85,7 +85,6 @@ struct ToyboxSongSheetStateChangeTests {
             let canvas = SongSheetFixtures.sheetCanvas(
                 prepared: fixture.prepared,
                 log: SongSheetFixtures.HitLog(),
-                style: .filled,
                 isCompactWidth: true,
                 rowLoaderOverride: override
             )

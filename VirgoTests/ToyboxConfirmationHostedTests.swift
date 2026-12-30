@@ -3,7 +3,7 @@
 //  VirgoTests
 //
 //  Hosted layout of the confirm sheet's content (VIRGO-39 fix round 2): the
-//  card hugs its content when it fits, and scrolls when it does not — at a
+//  fixed-size branch is used when it fits, and scrolling when it does not — at a
 //  height smaller than its content the Cancel button is reachable by
 //  scrolling instead of being clipped. Fix round 3 adds the near-fit case: a
 //  real macOS sheet proposes a few points less than the card's ideal, the
@@ -34,8 +34,8 @@ struct ToyboxConfirmationHostedTests {
             isConfirmDisabled: false,
             onConfirm: {}
         )
-        return ToyboxSheetChrome(style: .floating, isCompactWidth: false) {
-            modifier.sheetContent(style: .floating)
+        return ToyboxSheetChrome(isCompactWidth: false) {
+            modifier.sheetContent()
         }
         .toyboxSurface()
     }
@@ -120,40 +120,25 @@ struct ToyboxConfirmationHostedTests {
         #expect(!scrollView.hasVerticalScroller, "the confirm's scroll branch drew a scrollbar")
     }
 
-    @Test("a confirm that fits hugs its content with no surplus height")
-    func confirmationHugsWhenItFits() throws {
+    @Test("a confirm that fits uses its fixed-size branch, with Cancel visible")
+    func confirmationFitsWithoutScrolling() throws {
         let viewport = CGSize(width: 520, height: 640)
         let message = "This removes the song's charts and audio from this device and permanently deletes its scores."
-        // Through the real chrome + ViewThatFits…
-        let presented = confirmCanvas(message: message)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // …the card is exactly as tall as its own ideal size — no surplus,
-        // no fill: the two renders differ only in the ViewThatFits wrapper.
-        let bare = ToyboxConfirmationCard(
-            title: "Delete song?",
-            message: message,
-            confirmLabel: "Delete",
-            onCancel: {},
-            onConfirm: {}
-        )
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        let canvas = confirmCanvas(message: message)
+        let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: viewport)
+        defer { window.orderOut(nil) }
 
-        func cardHeight(_ view: some View) throws -> CGFloat {
-            let bitmap = try rasterizeHostedView(view, size: viewport, colorScheme: .light)
-            let card = try #require(
-                SongSheetHostedSupport.cardBounds(of: bitmap, cardColor: SongSheetHostedSupport.lightCard),
-                "no card in the render"
-            )
-            return CGFloat(card.height)
-        }
-        let presentedHeight = try cardHeight(presented)
-        let bareHeight = try cardHeight(bare)
-        #expect(
-            abs(presentedHeight - bareHeight) <= 1,
-            "presented card \(presentedHeight) vs bare ideal \(bareHeight)"
+        #expect(firstHostedScrollView(in: hostingView) == nil, "a fitting confirm must not scroll")
+        let frames = hostedAccessibilityFrames(in: window, hostingView: hostingView)
+        let cancel = try #require(frames.first { $0.label == "Cancel" }, "no Cancel in a fitting confirm")
+        let cancelRect = SongSheetHostedSupport.viewportRect(
+            cancel.frame,
+            windowFrame: SongSheetHostedSupport.windowFrame(of: window, viewport: viewport)
         )
-        #expect(presentedHeight < viewport.height - 100, "card must not fill the tall viewport")
+        #expect(
+            CGRect(origin: .zero, size: viewport).insetBy(dx: -2, dy: -2).contains(cancelRect),
+            "Cancel clipped in a fitting confirm: \(cancelRect)"
+        )
     }
 }
 #endif

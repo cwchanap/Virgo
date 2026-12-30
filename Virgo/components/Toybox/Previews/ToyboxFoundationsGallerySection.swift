@@ -222,7 +222,7 @@ struct ToyboxFoundationsGallerySection: View {
                 .font(ToyboxType.caption)
                 .foregroundStyle(theme.mutedText)
         }
-        .padding(.bottom, ToyboxMetrics.sheetShadow)
+        .padding(.bottom, ToyboxMetrics.cardShadow)
     }
 
     // MARK: - Card chrome

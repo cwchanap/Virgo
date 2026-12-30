@@ -3,8 +3,8 @@
 //  VirgoTests
 //
 //  Hosted layout of the Toybox song sheet (VIRGO-39): at full width every
-//  row and Close stay inside the card; at 390pt nothing is clipped and the
-//  longest reason wraps instead of truncating; a long title stops at two
+//  row and Close stay inside the filled sheet; at 390pt nothing is clipped
+//  and the longest reason wraps instead of truncating; a long title stops at two
 //  lines without pushing Close out, a long genre wraps the chips onto a
 //  second line, and six charts in a short window scroll with Delete still
 //  reachable. Light/Dark PNG artifacts.
@@ -24,32 +24,25 @@ struct ToyboxSongSheetLayoutTests {
     private let compactViewport = CGSize(width: 390, height: 1000)
     private let shortViewport = CGSize(width: 760, height: 420)
 
-    /// Every labelled element and the Close button must sit inside the card
-    /// region of `bitmap` (plus a 4pt tolerance for the outline).
-    private func assertAllInsideCard(
+    /// Every labelled element and the Close button must sit inside the
+    /// filled sheet's viewport.
+    private func assertAllInsideSheet(
         frames: [HostedAccessibilityElementFrameInfo],
         close: HostedAccessibilityElementFrameInfo,
-        bitmap: RasterBitmap,
-        windowFrame: CGRect,
-        scheme: ColorScheme
-    ) throws {
-        let name = scheme == .dark ? "dark" : "light"
-        let cardColor = scheme == .dark ? SongSheetHostedSupport.darkCard : SongSheetHostedSupport.lightCard
-        let card = try #require(
-            SongSheetHostedSupport.cardBounds(of: bitmap, cardColor: cardColor),
-            "no card found in the \(name) render"
-        )
-        let allowed = card.insetBy(dx: -4, dy: -4)
+        viewport: CGSize,
+        windowFrame: CGRect
+    ) {
+        let allowed = CGRect(origin: .zero, size: viewport).insetBy(dx: -2, dy: -2)
         for element in frames where !element.label.isEmpty {
             let rect = SongSheetHostedSupport.viewportRect(element.frame, windowFrame: windowFrame)
-            #expect(allowed.contains(rect), "\(name) “\(element.label)” outside card: \(rect) vs \(card)")
+            #expect(allowed.contains(rect), "“\(element.label)” outside the sheet: \(rect)")
         }
         #expect(allowed.contains(SongSheetHostedSupport.viewportRect(close.frame, windowFrame: windowFrame)))
     }
 
     // MARK: - Regular width
 
-    @Test("full-width sheet keeps every row and Close inside the card, Light and Dark artifacts")
+    @Test("full-width sheet keeps every row and Close inside the sheet, Light and Dark artifacts")
     func fullWidthArtifactsAndContainment() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
@@ -76,28 +69,18 @@ struct ToyboxSongSheetLayoutTests {
             let windowFrame = SongSheetHostedSupport.windowFrame(of: window, viewport: fullViewport)
             let close = try #require(frames.first { $0.identifier == "songSheetCloseButton" })
 
-            for scheme in [ColorScheme.light, .dark] {
-                try assertAllInsideCard(
-                    frames: frames, close: close, bitmap: try #require(bitmaps[scheme]),
-                    windowFrame: windowFrame, scheme: scheme
-                )
-            }
+            #expect(bitmaps[.light] != nil, "missing light artifact")
+            #expect(bitmaps[.dark] != nil, "missing dark artifact")
+            assertAllInsideSheet(
+                frames: frames, close: close, viewport: fullViewport, windowFrame: windowFrame
+            )
 
-            // The card hugs its content when everything fits: its height
-            // equals the content span (Close top → Delete bottom) plus the
-            // 26pt chrome padding on each side, with no surplus — it no
-            // longer accepts the whole proposed viewport height.
+            // Regular width keeps the filled sheet's 680pt content cap.
             let sheetContainer = try #require(
                 frames.first { $0.label == "Thunder Beat: choose difficulty" },
                 "no sheet container element"
             )
-            let delete = try #require(frames.first { $0.label == "Delete song…" }, "no Delete button")
-            let contentSpan = SongSheetHostedSupport.viewportRect(delete.frame, windowFrame: windowFrame).maxY
-                - SongSheetHostedSupport.viewportRect(close.frame, windowFrame: windowFrame).minY
-            #expect(
-                abs(sheetContainer.frame.height - (contentSpan + 2 * ToyboxMetrics.sheetPadding)) <= 1,
-                "card \(sheetContainer.frame.height) vs content \(contentSpan) + 2 × \(ToyboxMetrics.sheetPadding)"
-            )
+            #expect(sheetContainer.frame.width <= ToyboxMetrics.sheetMaxCardWidth + 1)
             #expect(
                 SongSheetHostedSupport.differingPixelFraction(bitmaps[.light]!, bitmaps[.dark]!) > 0.02,
                 "light and dark full-width renders must differ"
@@ -115,7 +98,7 @@ struct ToyboxSongSheetLayoutTests {
             let loaders = await SongSheetFixtures.preloadedLoaders(for: fixture.charts)
             let canvas = SongSheetFixtures.sheetCanvas(
                 prepared: fixture.prepared, log: SongSheetFixtures.HitLog(),
-                style: .filled, isCompactWidth: true,
+                isCompactWidth: true,
                 rowLoaderOverride: SongSheetFixtures.overrideLoaders(loaders)
             )
             let bitmaps = try SongSheetHostedSupport.renderBothColorSchemes(
@@ -135,6 +118,18 @@ struct ToyboxSongSheetLayoutTests {
                     "compact “\(element.label)” clipped: \(rect)"
                 )
             }
+
+            // At 390pt the trophy remains on the name/Play line when that
+            // line fits, instead of making every scored row taller.
+            let trophy = try #require(
+                frames.first { $0.label == "Best score 204,310. Show scores for Easy." },
+                "no Easy trophy control"
+            )
+            let play = try #require(frames.first { $0.label == "Play Easy" }, "no Play Easy element")
+            #expect(
+                abs(trophy.frame.midY - play.frame.midY) <= 1,
+                "390pt trophy moved onto its own line: trophy \(trophy.frame), Play \(play.frame)"
+            )
 
             // The longest reason wraps to more than one line rather than
             // truncating (a single-line 32pt chip would stay under 40pt tall).
@@ -170,33 +165,19 @@ struct ToyboxSongSheetLayoutTests {
             let windowFrame = SongSheetHostedSupport.windowFrame(of: window, viewport: shortViewport)
             try assertTitleTwoLinesAndChipsWrap(frames: frames, windowFrame: windowFrame)
 
-            let bitmap = try rasterizeHostedView(
+            _ = try rasterizeHostedView(
                 canvas, size: shortViewport, colorScheme: .light,
                 outputURL: SongSheetHostedSupport.artifactDirectory()
                     .appendingPathComponent("song-sheet-long-content.png")
             )
-            let card = try #require(
-                SongSheetHostedSupport.cardBounds(of: bitmap, cardColor: SongSheetHostedSupport.lightCard)
-            )
             let close = try #require(frames.first { $0.identifier == "songSheetCloseButton" }, "no Close")
             let closeRect = SongSheetHostedSupport.viewportRect(close.frame, windowFrame: windowFrame)
-            #expect(card.insetBy(dx: -4, dy: -4).contains(closeRect), "Close pushed out: \(closeRect)")
+            #expect(
+                CGRect(origin: .zero, size: shortViewport).insetBy(dx: -2, dy: -2).contains(closeRect),
+                "Close pushed out: \(closeRect)"
+            )
 
             try assertDeleteReachableByScrolling(hostingView: hostingView, window: window, windowFrame: windowFrame)
-            // Scrolling the content must not move the card itself: with the
-            // scroll view INSIDE the card, a scrolled raster still shows the
-            // card fill at the same place (outline and shadow stay put).
-            let scrolled = try rasterizeHostedView(
-                canvas, size: shortViewport, scrollY: 4000, colorScheme: .light
-            )
-            let scrolledCard = try #require(
-                SongSheetHostedSupport.cardBounds(of: scrolled, cardColor: SongSheetHostedSupport.lightCard),
-                "no card in the scrolled render"
-            )
-            #expect(
-                abs(scrolledCard.minY - card.minY) <= 2 && abs(scrolledCard.maxY - card.maxY) <= 2,
-                "card moved while scrolling: \(card) → \(scrolledCard)"
-            )
         }
     }
 
@@ -221,7 +202,7 @@ struct ToyboxSongSheetLayoutTests {
         let prepared = try SongSheetFixtures.makePrepared(genre: genre, charts: [easy])
         let canvas = SongSheetFixtures.sheetCanvas(
             prepared: prepared, log: SongSheetFixtures.HitLog(),
-            style: .filled, isCompactWidth: true
+            isCompactWidth: true
         )
         let mount = SongSheetHostedSupport.mount(canvas, viewport: viewport)
         defer { mount.window.orderOut(nil) }

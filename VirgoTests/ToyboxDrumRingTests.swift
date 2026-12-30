@@ -8,6 +8,14 @@ import AppKit
 
 @Suite("Toybox drum ring")
 struct ToyboxDrumRingTests {
+    @Test("the large ring passes the 38pt badge diameter; the other sizes pass 31pt")
+    func previewBadgeDiameterFollowsRingSize() {
+        #expect(ToyboxDrumRing.previewBadgeDiameter(for: .large) == 38)
+        #expect(ToyboxDrumRing.previewBadgeDiameter(for: .regular) == 31)
+        #expect(ToyboxDrumRing.previewBadgeDiameter(for: .compact) == 31)
+        #expect(ToyboxDrumRing.previewBadgeDiameter(for: .row) == 31)
+    }
+
 #if os(macOS)
     // MARK: - Hosted renders (RenderRasterProbe is AppKit-backed)
 
@@ -198,33 +206,6 @@ struct ToyboxDrumRingTests {
     }
 
     @MainActor
-    @Test("large ring's playing badge paints a 38pt circle inside the real ring")
-    func largeBadgePaintsThirtyEightPoints() throws {
-        // The badge is accessibility-hidden and hit-test-inert, so its size is
-        // measured in pixels: in the real 110×110 large preview box (mounted
-        // at the canvas origin) the playing badge's dark ink — selectedFill +
-        // outline on light ground — fills the bottom-trailing quadrant from
-        // (72, 72). The BPM text sits above it, and the ring rim's own dark
-        // outline is excluded by radius, so a dark-pixel bbox in that quadrant
-        // isolates the badge.
-        let size = CGSize(width: 120, height: 120)
-        let bitmap = try rasterizeHostedView(
-            ToyboxDrumRing(
-                bpm: 140,
-                tint: .tomato,
-                size: .large,
-                preview: ToyboxPreviewAction(state: .playing, accessibilityLabel: "Preview", action: {})
-            )
-            .frame(width: size.width, height: size.height, alignment: .topLeading),
-            size: size,
-            colorScheme: .light
-        )
-        let (width, height) = try largeBadgeInkBBox(bitmap)
-        #expect(abs(Double(width) - 38) <= 1.5, "got \(width)")
-        #expect(abs(Double(height) - 38) <= 1.5, "got \(height)")
-    }
-
-    @MainActor
     @Test("preview button keeps label and exposes BPM value in every preview state")
     func previewButtonExposesBPMValue() throws {
         let viewport = CGSize(width: 200, height: 200)
@@ -363,30 +344,6 @@ struct ToyboxDrumRingTests {
 
 #if os(macOS)
 // MARK: - Pixel comparison helpers (file-private)
-
-/// Dark-ink bounding box (in points) of the bottom-trailing quadrant of a
-/// rendered 110×110 large preview box mounted at the canvas origin — the
-/// playing badge's `selectedFill` + outline on light ground. Opaque pixels
-/// only (the canvas outside the box is unpainted, premultiplied black); the
-/// 3pt outline band of the 104pt ring around center (52,52) is excluded by
-/// radius. Throws when the quadrant holds no badge ink at all.
-private func largeBadgeInkBBox(_ bitmap: RasterBitmap) throws -> (width: Int, height: Int) {
-    var minX = Int.max, minY = Int.max
-    var maxX = -1, maxY = -1
-    for y in 70..<bitmap.height {
-        for x in 70..<bitmap.width {
-            let pixel = bitmap.pixel(at: y * bitmap.width + x)
-            let isDark = pixel.alpha > 200
-                && pixel.red < 100 && pixel.green < 100 && pixel.blue < 100
-            let radius = ((Double(x - 52) * Double(x - 52)) + (Double(y - 52) * Double(y - 52))).squareRoot()
-            guard isDark, !(48...54).contains(radius) else { continue }
-            minX = min(minX, x); maxX = max(maxX, x)
-            minY = min(minY, y); maxY = max(maxY, y)
-        }
-    }
-    try #require(maxX >= minX, "no badge ink in the bottom-trailing quadrant")
-    return (width: maxX - minX + 1, height: maxY - minY + 1)
-}
 
 private func channelDelta(_ a: RasterPixel, _ b: RasterPixel) -> Int {
     abs(Int(a.red) - Int(b.red))

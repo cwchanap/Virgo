@@ -132,7 +132,6 @@ struct ToyboxDesignSystemTests {
         #expect(ToyboxMetrics.confirmCardWidth == 440)
         #expect(ToyboxMetrics.cardShadow == 6)
         #expect(ToyboxMetrics.smallShadow == 4)
-        #expect(ToyboxMetrics.sheetShadow == 10)
         #expect(ToyboxMetrics.confirmShadow == 8)
         #expect(ToyboxMetrics.knobShadow == 2)
         #expect(ToyboxMetrics.noShadow == 0)

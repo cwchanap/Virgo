@@ -1,6 +1,19 @@
 // Virgo/components/Toybox/ToyboxButtons.swift
 import SwiftUI
 
+private struct ToyboxParentFadesDisabledControlsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True when an ancestor already fades the whole control group, so a
+    /// disabled control must not apply its own second dim.
+    var toyboxParentFadesDisabledControls: Bool {
+        get { self[ToyboxParentFadesDisabledControlsKey.self] }
+        set { self[ToyboxParentFadesDisabledControlsKey.self] = newValue }
+    }
+}
+
 // MARK: - Ink Pill (primary action)
 
 /// Toybox primary "ink pill": selected ink fill, selected text, 3pt outline and
@@ -193,6 +206,7 @@ struct ToyboxOutlineButton: View {
 struct ToyboxRoundIconButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.toyboxParentFadesDisabledControls) private var parentFadesDisabledControls
 
     /// Clamped up to `ToyboxMetrics.minTouchTarget` by `resolvedDiameter`.
     var diameter: CGFloat = ToyboxMetrics.pillHeight
@@ -222,7 +236,9 @@ struct ToyboxRoundIconButtonStyle: ButtonStyle {
                 shadowOffset: shadowOffset,
                 isPressed: shiftPressed
             )
-            .opacity(isEnabled ? (flatPressed && prominent ? 0.85 : 1) : 0.45)
+            .opacity(
+                isEnabled || parentFadesDisabledControls ? (flatPressed && prominent ? 0.85 : 1) : 0.45
+            )
     }
 }
 

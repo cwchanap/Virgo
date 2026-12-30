@@ -74,7 +74,7 @@ struct ToyboxColorRolesGallerySection: View {
                 .font(ToyboxType.caption)
                 .foregroundStyle(theme.mutedText)
         }
-        .padding(.bottom, ToyboxMetrics.sheetShadow)
+        .padding(.bottom, ToyboxMetrics.cardShadow)
     }
 
     // MARK: - Swatches
