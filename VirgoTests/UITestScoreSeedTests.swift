@@ -20,14 +20,12 @@ struct UITestScoreSeedTests {
         try await TestSetup.withTestSetup {
             let context = TestContainer.shared.context
             let template = try #require(Song.sampleData.first { $0.title == "Thunder Beat" })
-            let song = Song.fixtureCopy(from: template, genre: "DTX Import", isServerImported: true)
-            context.insert(song)
-            for chart in song.charts {
-                context.insert(chart)
-                for note in chart.notes {
-                    context.insert(note)
-                }
-            }
+            let song = Song.insertFixtureCopy(
+                from: template,
+                into: context,
+                genre: "DTX Import",
+                isServerImported: true
+            )
             try context.save()
 
             ContentView.seedThunderBeatScoreAttempts(in: context, for: song)
@@ -35,6 +33,14 @@ struct UITestScoreSeedTests {
             let service = ScorePersistenceService(modelContext: context)
             let easy = try #require(song.charts.first { $0.difficulty == .easy })
             let medium = try #require(song.charts.first { $0.difficulty == .medium })
+            let templateEasy = try #require(template.charts.first { $0.difficulty == .easy })
+            let templateMedium = try #require(template.charts.first { $0.difficulty == .medium })
+
+            for (chart, templateChart) in [(easy, templateEasy), (medium, templateMedium)] {
+                #expect(chart.song === song)
+                #expect(chart.notes.count == templateChart.safeNotes.count)
+                #expect(chart.notes.allSatisfy { $0.chart === chart })
+            }
 
             #expect(service.bestScore(for: easy) == 204_310)
             #expect(service.bestScore(for: medium) == 0)

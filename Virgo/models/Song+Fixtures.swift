@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import SwiftData
 
 extension Song {
     static var sampleData: [Song] {
@@ -130,49 +131,109 @@ extension Song {
         return song
     }
 
+    /// Insert a fixture copy in relationship order. SwiftData on macOS 26 can
+    /// trap when objects are related before either side is registered, then
+    /// inserted again; insert each shell first, then append the relationship.
+    static func insertFixtureCopy(
+        from template: Song,
+        into context: ModelContext,
+        genre: String? = nil,
+        isServerImported: Bool? = nil
+    ) -> Song {
+        let song = Song(
+            title: template.title,
+            artist: template.artist,
+            bpm: template.bpm,
+            duration: template.duration,
+            genre: genre ?? template.genre,
+            timeSignature: template.timeSignature,
+            playCount: template.playCount,
+            isServerImported: isServerImported ?? template.isServerImported,
+            serverSongId: template.serverSongId,
+            bgmFilePath: template.bgmFilePath,
+            previewFilePath: template.previewFilePath,
+            bgmStartOffsetSeconds: template.bgmStartOffsetSeconds
+        )
+        context.insert(song)
+
+        for templateChart in template.charts {
+            let chart = Chart(
+                difficulty: templateChart.difficulty,
+                level: templateChart.level,
+                timeSignature: templateChart.timeSignature
+            )
+            context.insert(chart)
+            song.charts.append(chart)
+
+            for templateNote in templateChart.safeNotes {
+                let note = copiedNote(from: templateNote)
+                context.insert(note)
+                chart.notes.append(note)
+            }
+            for templateControl in templateChart.safeControlEvents {
+                let control = copiedControlEvent(from: templateControl)
+                context.insert(control)
+                chart.controlEvents.append(control)
+            }
+            chart.rhythmMetadataData = templateChart.rhythmMetadataData
+            chart.bumpTimingRevision()
+        }
+        return song
+    }
+
     private static func copiedNotes(from templateChart: Chart, into chart: Chart) -> [Note] {
         templateChart.safeNotes.map { templateNote in
-            Note(
-                interval: templateNote.interval,
-                noteType: templateNote.noteType,
-                measureNumber: templateNote.measureNumber,
-                measureOffset: templateNote.measureOffset,
-                chart: chart,
-                originKind: templateNote.originKind,
-                sourceLaneID: templateNote.sourceLaneID,
-                sourceNoteID: templateNote.sourceNoteID,
-                sourceGridPosition: templateNote.sourceGridPosition,
-                sourceGridSize: templateNote.sourceGridSize,
-                normalizedMeasureIndex: templateNote.normalizedMeasureIndex,
-                normalizedAbsoluteTick: templateNote.normalizedAbsoluteTick,
-                normalizedTickWithinMeasure: templateNote.normalizedTickWithinMeasure,
-                normalizedTicksPerMeasure: templateNote.normalizedTicksPerMeasure,
-                notationVoiceCandidate: templateNote.notationVoiceCandidate,
-                visualDurationCandidate: templateNote.visualDurationCandidate,
-                articulationCandidate: templateNote.articulationCandidate
-            )
+            let note = copiedNote(from: templateNote)
+            note.chart = chart
+            return note
         }
+    }
+
+    private static func copiedNote(from templateNote: Note) -> Note {
+        Note(
+            interval: templateNote.interval,
+            noteType: templateNote.noteType,
+            measureNumber: templateNote.measureNumber,
+            measureOffset: templateNote.measureOffset,
+            originKind: templateNote.originKind,
+            sourceLaneID: templateNote.sourceLaneID,
+            sourceNoteID: templateNote.sourceNoteID,
+            sourceGridPosition: templateNote.sourceGridPosition,
+            sourceGridSize: templateNote.sourceGridSize,
+            normalizedMeasureIndex: templateNote.normalizedMeasureIndex,
+            normalizedAbsoluteTick: templateNote.normalizedAbsoluteTick,
+            normalizedTickWithinMeasure: templateNote.normalizedTickWithinMeasure,
+            normalizedTicksPerMeasure: templateNote.normalizedTicksPerMeasure,
+            notationVoiceCandidate: templateNote.notationVoiceCandidate,
+            visualDurationCandidate: templateNote.visualDurationCandidate,
+            articulationCandidate: templateNote.articulationCandidate
+        )
     }
 
     private static func copiedControlEvents(from templateChart: Chart, into chart: Chart) -> [ChartControlEvent] {
         templateChart.safeControlEvents.map { templateControl in
-            ChartControlEvent(
-                kind: templateControl.kind,
-                measureNumber: templateControl.measureNumber,
-                measureOffset: templateControl.measureOffset,
-                chart: chart,
-                originKind: templateControl.originKind,
-                sourceLaneID: templateControl.sourceLaneID,
-                sourceNoteID: templateControl.sourceNoteID,
-                sourceGridPosition: templateControl.sourceGridPosition,
-                sourceGridSize: templateControl.sourceGridSize,
-                normalizedMeasureIndex: templateControl.normalizedMeasureIndex,
-                normalizedAbsoluteTick: templateControl.normalizedAbsoluteTick,
-                normalizedTickWithinMeasure: templateControl.normalizedTickWithinMeasure,
-                normalizedTicksPerMeasure: templateControl.normalizedTicksPerMeasure,
-                targetLaneID: templateControl.targetLaneID
-            )
+            let control = copiedControlEvent(from: templateControl)
+            control.chart = chart
+            return control
         }
+    }
+
+    private static func copiedControlEvent(from templateControl: ChartControlEvent) -> ChartControlEvent {
+        ChartControlEvent(
+            kind: templateControl.kind,
+            measureNumber: templateControl.measureNumber,
+            measureOffset: templateControl.measureOffset,
+            originKind: templateControl.originKind,
+            sourceLaneID: templateControl.sourceLaneID,
+            sourceNoteID: templateControl.sourceNoteID,
+            sourceGridPosition: templateControl.sourceGridPosition,
+            sourceGridSize: templateControl.sourceGridSize,
+            normalizedMeasureIndex: templateControl.normalizedMeasureIndex,
+            normalizedAbsoluteTick: templateControl.normalizedAbsoluteTick,
+            normalizedTickWithinMeasure: templateControl.normalizedTickWithinMeasure,
+            normalizedTicksPerMeasure: templateControl.normalizedTicksPerMeasure,
+            targetLaneID: templateControl.targetLaneID
+        )
     }
 
     private static func thunderBeatVerificationNotes(includeFills: Bool = false) -> [Note] {

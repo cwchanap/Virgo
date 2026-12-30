@@ -256,14 +256,12 @@ struct ContentView: View {
         let sampleSongs = Song.sampleData.filter { fixturesToSeed.contains($0.title) }
 
         for templateSong in sampleSongs {
-            let song = Song.fixtureCopy(from: templateSong, genre: "DTX Import", isServerImported: true)
-            modelContext.insert(song)
-            for chart in song.charts {
-                modelContext.insert(chart)
-                for note in chart.notes {
-                    modelContext.insert(note)
-                }
-            }
+            _ = Song.insertFixtureCopy(
+                from: templateSong,
+                into: modelContext,
+                genre: "DTX Import",
+                isServerImported: true
+            )
         }
 
         do {
