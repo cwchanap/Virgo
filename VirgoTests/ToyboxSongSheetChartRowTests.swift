@@ -281,9 +281,6 @@ struct ToyboxSongSheetChartRowTests {
                 SongSheetHostedSupport.cardBounds(of: unplayable, cardColor: SongSheetHostedSupport.lightCard),
                 "no slab in unplayable render"
             )
-            // Dashed gaps show the resolved ground.
-            let ground = playable.pixel(at: 0)
-
             // Solid: every sample on the playable edge is the ink outline.
             let playableSamples = outlineSamples(playable, slab: playableSlab)
             #expect(
@@ -292,7 +289,8 @@ struct ToyboxSongSheetChartRowTests {
                 },
                 "playable row outline must be solid; got \(playableSamples)"
             )
-            // Dashed: the unplayable edge interrupts between outline and card.
+            // Dashed: the unplayable edge interrupts between outline and the
+            // card fill beneath the inset stroke (CSS borders clip that way).
             let unplayableSamples = outlineSamples(unplayable, slab: unplayableSlab)
             #expect(
                 unplayableSamples.contains {
@@ -302,7 +300,7 @@ struct ToyboxSongSheetChartRowTests {
             )
             #expect(
                 unplayableSamples.contains {
-                    SongSheetHostedSupport.channelDelta($0, ground) <= 30
+                    SongSheetHostedSupport.channelDelta($0, SongSheetHostedSupport.lightCard) <= 30
                 },
                 "dashed outline shows no gap; got \(unplayableSamples)"
             )
