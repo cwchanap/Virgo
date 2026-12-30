@@ -95,11 +95,10 @@ private func mountCanvasSheet(
     onCloseLog log: SongSheetFixtures.HitLog,
     rowLoaderOverride: ((Chart) -> ChartPracticeStateLoader?)? = nil
 ) -> MountedDeleteCanvas {
-    let canvas = ToyboxSheetChrome(style: .floating, isCompactWidth: false) {
+    let canvas = ToyboxSheetChrome(isCompactWidth: false) {
         SongSheet(
             prepared: prepared,
             previewState: .idle,
-            style: .floating,
             isCompactWidth: false,
             onPlay: { log.played.append($0) },
             onPreviewTap: {},
@@ -117,7 +116,7 @@ private func mountCanvasSheet(
 }
 
 /// Precondition: every control reads disabled. Then Close, Play, the
-/// preview ring and the trophy chip are all pressed while the delete is
+/// preview ring and the trophy control are all pressed while the delete is
 /// held, and the live probes prove none of them acted.
 @MainActor
 private func assertAllInert(
@@ -157,7 +156,7 @@ private func assertAllInert(
         sheetFrames(of: opened.sheet).contains { $0.label == "Preview Thunder Beat" },
         "the pressed ring left the idle preview state"
     )
-    #expect(opened.sheet.attachedSheet == nil, "the pressed trophy chip opened scores")
+    #expect(opened.sheet.attachedSheet == nil, "the pressed trophy control opened scores")
     #expect(!audio.isPlaying, "the pressed ring started the clip")
     #expect(probe.played.isEmpty, "a pressed Play acted")
     #expect(probe.previewStarts == 0, "a pressed ring reached playback")

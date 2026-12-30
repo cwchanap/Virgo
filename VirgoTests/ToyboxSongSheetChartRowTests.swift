@@ -5,7 +5,7 @@
 //  Hosted behaviour of the song sheet's chart row (VIRGO-39): Play passes
 //  exactly that row's chart and is disabled while its timing is being
 //  checked; an unplayable row has no Play, shows the reason chip verbatim and
-//  a dashed outline; the trophy chip appears with attempts; identifiers and
+//  a dashed outline; the trophy control appears with attempts; identifiers and
 //  tooltips match the spec; row PNG artifacts in Light and Dark.
 //
 
@@ -64,14 +64,17 @@ struct ToyboxSongSheetChartRowTests {
         )
     }
 
-    /// Outline-band samples left of the slab fill's bounding box: `slab` is
+    /// Outline-band pixels down the straight part of the left edge: `slab` is
     /// the card-coloured FILL bbox, so the 3pt outline's midpoint sits 2px
-    /// left of it; the offsets walk vertically around the row's middle.
+    /// left of it. Scanning the whole straight segment makes the dashed test
+    /// independent of where the 6/5pt dash pattern happens to start.
     private func outlineSamples(_ bitmap: RasterBitmap, slab: CGRect) -> [RasterPixel] {
         let x = Int(slab.minX) - 2
-        return [-18, -12, -6, 0, 6, 12, 18].map { offset -> RasterPixel in
-            let y = Int(slab.midY + CGFloat(offset))
-            return bitmap.pixel(at: y * bitmap.width + x)
+        let top = Int(slab.minY) + 20
+        let bottom = Int(slab.maxY) - 20
+        guard bottom >= top else { return [] }
+        return (top...bottom).map { y in
+            bitmap.pixel(at: y * bitmap.width + x)
         }
     }
 
@@ -148,7 +151,7 @@ struct ToyboxSongSheetChartRowTests {
 
     // MARK: - Unplayable
 
-    @Test("an unplayable row has no Play, no note count and no trophy chip, even with a best score")
+    @Test("an unplayable row has no Play, no note count and no trophy control, even with a best score")
     func unplayableRowShowsReasonOnly() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
@@ -167,7 +170,7 @@ struct ToyboxSongSheetChartRowTests {
             let frames = SongSheetHostedSupport.waitFor(window: window, hostingView: hostingView) { frames in
                 frames.contains { $0.label == SongSheetFixtures.unplayableExplanation }
             }
-            // No Play control, no trophy chip, and NO note count of any
+            // No Play control, no trophy control, and NO note count of any
             // number on an unplayable row (unavailable rows hide the count,
             // whatever the fixture's note total is).
             #expect(!frames.contains { $0.label == "Play Expert" })
@@ -205,10 +208,17 @@ struct ToyboxSongSheetChartRowTests {
             }
             let trophy = try #require(
                 frames.first { $0.label == "No best score yet. Show scores for Medium." },
-                "no slowed-only trophy chip"
+                "no slowed-only trophy control"
             )
             #expect(trophy.identifier == "chartScoresMedium")
             #expect(trophy.help == trophy.label)
+            let play = try #require(frames.first { $0.label == "Play Medium" }, "no Play Medium element")
+            let notes = try #require(frames.first { $0.label == "12 notes" }, "no note-count element")
+            // Wide rows keep the trophy on the trailing control side: after
+            // the flexible space, immediately before Play and on its line.
+            #expect(trophy.frame.minX > notes.frame.maxX, "trophy did not move after the note count")
+            #expect(trophy.frame.maxX <= play.frame.minX + 1, "trophy is not next to Play")
+            #expect(abs(trophy.frame.midY - play.frame.midY) <= 1, "trophy and Play are not on one line")
             SongSheetHostedSupport.click(trophy.frame, in: window, viewport: wideViewport)
             #expect(log.scores.map(\.persistentModelID) == [medium.persistentModelID])
         }

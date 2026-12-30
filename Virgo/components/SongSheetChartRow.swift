@@ -51,13 +51,13 @@ struct SongSheetChartRow: View {
         practiceState.isResolved && !practiceState.isPracticeEnabled
     }
 
-    /// Spec table: an unplayable row shows no note count and no trophy chip
+    /// Spec table: an unplayable row shows no note count and no trophy control
     /// (even with a best score); a row still being checked keeps the normal
-    /// look — note count and the chip when it has attempts.
+    /// look — note count and the control when it has attempts.
     private var showsNoteCount: Bool { !isUnavailable }
 
-    private var showsScoresChip: Bool {
-        !isUnavailable && entry.scoreState.showsScoresChip
+    private var showsScoresControl: Bool {
+        !isUnavailable && entry.scoreState.showsScoresControl
     }
 
     var body: some View {
@@ -93,18 +93,50 @@ struct SongSheetChartRow: View {
         return HStack(spacing: 12) {
             levelTile(theme: theme)
             nameText(theme: theme)
+                .frame(width: 96, alignment: .leading)
             if showsNoteCount {
                 noteCount(theme: theme)
             }
-            if showsScoresChip {
-                scoresChip
-            }
             Spacer(minLength: 0)
+            if showsScoresControl {
+                scoresControl
+            }
             trailingControl(theme: theme)
         }
     }
 
+    @ViewBuilder
     private func narrowRow(theme: ToyboxTheme) -> some View {
+        if isUnavailable {
+            narrowStackedRow(theme: theme)
+        } else {
+            // At 390pt the trophy stays on the name/Play line when that line
+            // fits; only a genuinely narrower row drops it onto its own line.
+            ViewThatFits(in: .horizontal) {
+                narrowOneLineRow(theme: theme)
+                narrowStackedRow(theme: theme)
+            }
+        }
+    }
+
+    private func narrowOneLineRow(theme: ToyboxTheme) -> some View {
+        HStack(spacing: 12) {
+            levelTile(theme: theme)
+            VStack(alignment: .leading, spacing: 2) {
+                nameText(theme: theme)
+                if showsNoteCount {
+                    noteCount(theme: theme)
+                }
+            }
+            Spacer(minLength: 0)
+            if showsScoresControl {
+                scoresControl
+            }
+            playButton
+        }
+    }
+
+    private func narrowStackedRow(theme: ToyboxTheme) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 levelTile(theme: theme)
@@ -119,8 +151,8 @@ struct SongSheetChartRow: View {
                     playButton
                 }
             }
-            if showsScoresChip {
-                scoresChip
+            if showsScoresControl {
+                scoresControl
             }
             if isUnavailable {
                 reasonChip
@@ -188,12 +220,24 @@ struct SongSheetChartRow: View {
         .accessibilityIdentifier("chartDifficulty\(entry.difficulty.rawValue)")
     }
 
-    private var scoresChip: some View {
-        Button(action: onScores) {
-            ToyboxChip(
-                entry.scoreState.chipText ?? "",
-                systemImage: "trophy.fill",
-                minHeight: ToyboxMetrics.minTouchTarget
+    private var scoresControl: some View {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        return Button(action: onScores) {
+            HStack(spacing: 6) {
+                Image(systemName: "trophy.fill")
+                Text(entry.scoreState.chipText ?? "")
+            }
+            .font(ToyboxType.rubik(14, weight: .bold))
+            .foregroundStyle(theme.ink)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .frame(minHeight: ToyboxMetrics.minTouchTarget)
+            .toyboxSlab(
+                fill: theme.card,
+                outlineColor: theme.outline,
+                outlineWidth: 2.5,
+                cornerRadius: 14,
+                shadowOffset: ToyboxMetrics.noShadow
             )
         }
         .buttonStyle(.plain)

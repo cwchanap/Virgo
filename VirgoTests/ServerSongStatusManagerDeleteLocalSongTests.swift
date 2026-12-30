@@ -269,14 +269,19 @@ struct ServerSongStatusManagerDeleteLocalTests {
             let container = TestContainer.shared.container
             let manager = ServerSongStatusManager(saveContext: { _ in throw SaveHookError.forced })
 
-            let localSong = Song(
+            let note = SwiftUICoverageFixtures.makeNote()
+            let chart = SwiftUICoverageFixtures.makeChart(notes: [note])
+            let localSong = SwiftUICoverageFixtures.makeSong(
                 title: "Delete Save Failure",
                 artist: "Artist",
                 bpm: 120.0,
                 duration: "2:00",
-                genre: "DTX Import"
+                genre: "DTX Import",
+                charts: [chart]
             )
             context.insert(localSong)
+            context.insert(chart)
+            context.insert(note)
             try context.save()
 
             let success = await manager.deleteLocalSong(localSong, container: container)

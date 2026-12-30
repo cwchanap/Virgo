@@ -38,11 +38,10 @@ struct ToyboxConfirmationGuard: Sendable {
 
 // MARK: - Confirmation card
 
-/// Toybox confirmation dialog card: title, muted message, and a trailing
+/// Toybox confirmation dialog content: title, muted message, and a trailing
 /// cancel/confirm row. Stored properties stay internal — `@testable` tests
-/// read them to verify what `toyboxConfirmation(...)` forwards.
-/// `drawsOutlineAndShadow` is false in the shared sheet's filled style, where
-/// the card colour already fills the sheet (VIRGO-39).
+/// read them to verify what `toyboxConfirmation(...)` forwards. The shared
+/// sheet is filled, so the card draws no outline or shadow of its own.
 struct ToyboxConfirmationCard: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -52,7 +51,6 @@ struct ToyboxConfirmationCard: View {
     let cancelLabel: String
     let confirmSystemImage: String?
     let isConfirmDisabled: Bool
-    let drawsOutlineAndShadow: Bool
     let confirmAccessibilityIdentifier: String?
     let cancelAccessibilityIdentifier: String?
     let onCancel: () -> Void
@@ -65,7 +63,6 @@ struct ToyboxConfirmationCard: View {
         cancelLabel: String = "Cancel",
         confirmSystemImage: String? = "trash",
         isConfirmDisabled: Bool = false,
-        drawsOutlineAndShadow: Bool = true,
         confirmAccessibilityIdentifier: String? = nil,
         cancelAccessibilityIdentifier: String? = nil,
         onCancel: @escaping () -> Void,
@@ -77,7 +74,6 @@ struct ToyboxConfirmationCard: View {
         self.cancelLabel = cancelLabel
         self.confirmSystemImage = confirmSystemImage
         self.isConfirmDisabled = isConfirmDisabled
-        self.drawsOutlineAndShadow = drawsOutlineAndShadow
         self.confirmAccessibilityIdentifier = confirmAccessibilityIdentifier
         self.cancelAccessibilityIdentifier = cancelAccessibilityIdentifier
         self.onCancel = onCancel
@@ -117,9 +113,9 @@ struct ToyboxConfirmationCard: View {
         .toyboxSlab(
             fill: theme.card,
             outlineColor: theme.outline,
-            outlineWidth: drawsOutlineAndShadow ? ToyboxMetrics.outlineWidth : ToyboxMetrics.noShadow,
+            outlineWidth: 0,
             cornerRadius: ToyboxMetrics.confirmCardRadius,
-            shadowOffset: drawsOutlineAndShadow ? ToyboxMetrics.confirmShadow : ToyboxMetrics.noShadow
+            shadowOffset: ToyboxMetrics.noShadow
         )
     }
 }
@@ -169,9 +165,8 @@ struct ToyboxConfirmationModifier: ViewModifier {
 
     /// The exact card the sheet presents — also the seam tests use to verify
     /// verbatim forwarding of `cancelLabel` / `confirmSystemImage` /
-    /// `isConfirmDisabled`. The default keeps the floating chrome (outline +
-    /// hard shadow) callers saw before the shared sheet presentation.
-    func confirmationCard(style: ToyboxSheetStyle = .floating) -> ToyboxConfirmationCard {
+    /// `isConfirmDisabled`.
+    func confirmationCard() -> ToyboxConfirmationCard {
         ToyboxConfirmationCard(
             title: title,
             message: message,
@@ -179,7 +174,6 @@ struct ToyboxConfirmationModifier: ViewModifier {
             cancelLabel: cancelLabel,
             confirmSystemImage: confirmSystemImage,
             isConfirmDisabled: isConfirmDisabled,
-            drawsOutlineAndShadow: style == .floating,
             confirmAccessibilityIdentifier: confirmAccessibilityIdentifier,
             cancelAccessibilityIdentifier: cancelAccessibilityIdentifier,
             onCancel: { guardState.cancel { isPresented = false } },
@@ -197,12 +191,12 @@ struct ToyboxConfirmationModifier: ViewModifier {
     /// fits, scrolling inside the sheet when it does not — so the buttons stay
     /// reachable at accessibility Dynamic Type in a short window. The seam the
     /// sheet presents and hosted tests mount.
-    func sheetContent(style: ToyboxSheetStyle) -> some View {
+    func sheetContent() -> some View {
         ViewThatFits(in: .vertical) {
-            confirmationCard(style: style)
+            confirmationCard()
                 .fixedSize(horizontal: false, vertical: true)
             ScrollView(.vertical, showsIndicators: false) {
-                confirmationCard(style: style)
+                confirmationCard()
             }
             // A real macOS sheet proposes a few points less than the card's
             // ideal (window chrome/safe-area inset), so ViewThatFits can pick
@@ -230,8 +224,8 @@ struct ToyboxConfirmationModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .toyboxSheet(isPresented: $isPresented) { style in
-                sheetContent(style: style)
+            .toyboxSheet(isPresented: $isPresented) {
+                sheetContent()
             }
             // Re-presenting must always allow a fresh confirmation, even when
             // the sheet is re-opened without `onAppear` firing again.

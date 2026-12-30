@@ -3,7 +3,7 @@
 //  VirgoTests
 //
 //  Hosted behaviour and accessibility of the Toybox song sheet (VIRGO-39):
-//  Play forwards that row's chart, the trophy chip opens the one scores
+//  Play forwards that row's chart, the trophy control opens the one scores
 //  target and Done closes it, and the hosted accessibility labels/tooltips
 //  match the spec. Layout artifacts live in ToyboxSongSheetLayoutTests, and
 //  state changes (delete-during-redraw, a row resolving) in
@@ -69,7 +69,7 @@ struct ToyboxSongSheetTests {
         }
     }
 
-    @Test("the trophy chip sets the one scores target to that chip's chart")
+    @Test("the trophy control sets the one scores target to that control's chart")
     func trophyChipOpensScoresTarget() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
@@ -97,7 +97,7 @@ struct ToyboxSongSheetTests {
 
             let mediumTrophy = try #require(
                 frames.first { $0.label == "Best score 187,450. Show scores for Medium." },
-                "no second-best trophy chip"
+                "no second-best trophy control"
             )
             SongSheetHostedSupport.click(mediumTrophy.frame, in: window, viewport: fullViewport)
             #expect(scores.chart?.persistentModelID == fixture.medium.persistentModelID)

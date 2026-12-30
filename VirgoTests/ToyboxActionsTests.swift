@@ -144,6 +144,36 @@ struct ToyboxActionsTests {
     }
 
     @MainActor
+    @Test("a parent fade suppresses the round icon's own disabled dim")
+    func parentFadeSuppressesRoundIconDisabledDim() throws {
+        let size = CGSize(width: 80, height: 80)
+        func canvas(disabled: Bool, parentFades: Bool) -> some View {
+            ToyboxRoundIconButton(systemImage: "xmark", accessibilityLabel: "Close") {}
+                .disabled(disabled)
+                .environment(\.toyboxParentFadesDisabledControls, parentFades)
+                .frame(width: size.width, height: size.height)
+                .toyboxSurface()
+        }
+        let enabled = try rasterizeHostedView(
+            canvas(disabled: false, parentFades: false), size: size, colorScheme: .light
+        )
+        let disabled = try rasterizeHostedView(
+            canvas(disabled: true, parentFades: false), size: size, colorScheme: .light
+        )
+        let parentFaded = try rasterizeHostedView(
+            canvas(disabled: true, parentFades: true), size: size, colorScheme: .light
+        )
+        #expect(
+            differingPixelFraction(disabled, enabled) > 0.005,
+            "the plain disabled round icon must dim itself"
+        )
+        #expect(
+            differingPixelFraction(parentFaded, enabled) <= 0.001,
+            "the parent-faded disabled round icon must not apply a second dim"
+        )
+    }
+
+    @MainActor
     @Test("hero ink pill lays out at 300x84 and pressed/disabled differ from resting")
     func heroInkPillGeometryAndStates() throws {
         func heroPill(pressed: Bool, disabled: Bool) -> some View {

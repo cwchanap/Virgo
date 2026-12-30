@@ -143,11 +143,11 @@ struct SongSheetContentTests {
     @Test("a best score groups with separators; the slowed-only chip text is a dash")
     func scoreTextGroupsAndDash() {
         #expect(SongSheetScoreState.best(204310).chipText == "204,310")
-        #expect(SongSheetScoreState.best(204310).showsScoresChip)
+        #expect(SongSheetScoreState.best(204310).showsScoresControl)
         #expect(SongSheetScoreState.slowedOnly.chipText == "–")
-        #expect(SongSheetScoreState.slowedOnly.showsScoresChip)
+        #expect(SongSheetScoreState.slowedOnly.showsScoresControl)
         #expect(SongSheetScoreState.noAttempts.chipText == nil)
-        #expect(!SongSheetScoreState.noAttempts.showsScoresChip)
+        #expect(!SongSheetScoreState.noAttempts.showsScoresControl)
     }
 
     @Test("a zero-score full-speed attempt uses the neutral no-best wording")

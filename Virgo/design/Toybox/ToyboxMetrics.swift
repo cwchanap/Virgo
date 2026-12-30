@@ -27,8 +27,6 @@ enum ToyboxMetrics {
     static let statTileRadius: CGFloat = 16
     static let confirmCardRadius: CGFloat = 28
     static let swatchRadius: CGFloat = 18
-    /// The shared Toybox sheet's card radius (VIRGO-39).
-    static let sheetRadius: CGFloat = 32
 
     // MARK: Heights / sizes
 
@@ -64,7 +62,6 @@ enum ToyboxMetrics {
 
     static let cardShadow: CGFloat = 6
     static let smallShadow: CGFloat = 4
-    static let sheetShadow: CGFloat = 10
     static let confirmShadow: CGFloat = 8
     static let knobShadow: CGFloat = 2
     static let noShadow: CGFloat = 0
@@ -74,10 +71,9 @@ enum ToyboxMetrics {
     static let splitBreakpoint: CGFloat = 800
     static let defaultListWidth: CGFloat = 392
     static let defaultColumnSpacing: CGFloat = 26
-    /// Shared sheet layout (VIRGO-39): regular width (floating or filled)
-    /// caps the card at 680pt with 26pt padding on all sides (enough for the
-    /// whole 10pt shadow); filled at compact width gives 16pt padding on all
-    /// sides and spans the sheet.
+    /// Shared filled-sheet layout (VIRGO-39): regular width caps the content
+    /// at 680pt with 26pt padding on all sides; compact width gives 16pt
+    /// padding on all sides and spans the sheet.
     static let sheetMaxCardWidth: CGFloat = 680
     static let sheetPadding: CGFloat = 26
     static let sheetCompactPadding: CGFloat = 16

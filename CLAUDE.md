@@ -355,7 +355,7 @@ metronome click is a round icon button.
 - For judgment and status semantics, mint/sky/sun/tomato mean Perfect/Great/Good/Miss only, on gameplay and results (labels always accompany color); the categorical level, drum and destination mappings and the metronome's beat pads reuse the candy hues (one colour per level, drum and destination).
 - 3pt outline = card or control; chips, status labels, and stat tiles are flat fills with no outline.
 - Dashed outline = unavailable only.
-- Hard offset shadows (6 cards, 4 small, 8 confirm, 10 sheets, 2 knob), never blurred; pressed
+- Hard offset shadows (6 cards, 4 small, 8 confirm, 2 knob), never blurred; pressed
   shadowed controls shift into their shadow footprint with zero parent reflow. Only decorative
   stickers tilt (1–3°).
 - Minimum 44×44pt interactive targets; one ink pill per card is the main action; destructive
@@ -380,9 +380,8 @@ cross-platform `Font(ctFont)`. `ToyboxType` roles are `ToyboxFontSpec` values ap
   `ToyboxSongTint` (deterministic CryptoKit SHA-256 first-byte `% 6` over `ServerSong.songId` /
   `Song.serverSongId`; `nil` → `.sun`).
 - `Virgo/components/Toybox/`: `ToyboxCard`, `ToyboxButtons` (ink pill, outline, round icon,
-  destructive text), `ToyboxSheet` (the one shared `.sheet` presentation — both iPadOS and macOS use the
-  **filled** sheet style because neither draws a clear sheet (iPadOS 26.5 real-sheet probe,
-  macOS CI screenshots 2026-12-29); the **floating** style exists in code and tests only), `ToyboxSegmentedControl`, `ToyboxSlider`, `ToyboxToggle`, `ToyboxFeedback`
+  destructive text), `ToyboxSheet` (the one shared filled `.sheet` presentation), `ToyboxSegmentedControl`,
+  `ToyboxSlider`, `ToyboxToggle`, `ToyboxFeedback`
   (chip, status label, alert bar, empty-state card), `ToyboxConfirmation` (card, guard,
   `.toyboxConfirmation(...)` native sheet), `ToyboxDrumRing` + `ToyboxPreviewBadge`,
   `ToyboxDifficultyPads` (on the existing `Difficulty`), `ToyboxSticker` + `ToyboxJudgmentBadge`,

@@ -449,17 +449,15 @@ enum SongSheetFixtures {
     static func sheetCanvas(
         prepared: SongSheetPrepared,
         log: HitLog,
-        style: ToyboxSheetStyle = .floating,
         isCompactWidth: Bool = false,
         previewState: ToyboxPreviewState = .idle,
         scores: SongSheetScoresState? = nil,
         rowLoaderOverride: ((Chart) -> ChartPracticeStateLoader?)? = nil
     ) -> some View {
-        ToyboxSheetChrome(style: style, isCompactWidth: isCompactWidth) {
+        ToyboxSheetChrome(isCompactWidth: isCompactWidth) {
             SongSheet(
                 prepared: prepared,
                 previewState: previewState,
-                style: style,
                 isCompactWidth: isCompactWidth,
                 onPlay: { log.played.append($0) },
                 onPreviewTap: { log.previewTaps += 1 },

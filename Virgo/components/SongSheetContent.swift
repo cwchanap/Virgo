@@ -42,8 +42,8 @@ enum SongSheetScoreState: Equatable {
         }
     }
 
-    /// The trophy chip shows whenever there are attempts (best or slowed-only).
-    var showsScoresChip: Bool {
+    /// The trophy control shows whenever there are attempts (best or slowed-only).
+    var showsScoresControl: Bool {
         self != .noAttempts
     }
 }
@@ -70,7 +70,7 @@ struct SongSheetChartEntry: Equatable {
         "Play \(difficulty.rawValue)"
     }
 
-    /// The trophy chip reads "Best score 204,310. Show scores for Easy." or
+    /// The trophy control reads "Best score 204,310. Show scores for Easy." or
     /// "No best score yet. Show scores for Medium."
     var scoresAccessibilityLabel: String {
         switch scoreState {

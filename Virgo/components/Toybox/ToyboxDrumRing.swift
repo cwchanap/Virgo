@@ -101,6 +101,11 @@ struct ToyboxDrumRing: View {
     /// Badge sticks out past the ring edge (mockup `right/bottom: -6px`).
     private static let badgeOffset: CGFloat = 6
 
+    /// The badge diameter each ring size passes to `ToyboxPreviewBadge`.
+    static func previewBadgeDiameter(for size: ToyboxDrumRingSize) -> CGFloat {
+        size == .large ? ToyboxMetrics.previewBadgeLargeDiameter : ToyboxMetrics.previewBadgeDiameter
+    }
+
     private let bpmText: String
     private let tint: ToyboxCandy
     private let size: ToyboxDrumRingSize
@@ -215,9 +220,7 @@ struct ToyboxDrumRing: View {
                 // bottom-trailing corner lands (ring outer + 6pt overhang).
                 ToyboxPreviewBadge(
                     state: preview.state,
-                    diameter: size == .large
-                        ? ToyboxMetrics.previewBadgeLargeDiameter
-                        : ToyboxMetrics.previewBadgeDiameter
+                    diameter: Self.previewBadgeDiameter(for: size)
                 )
                     // Decorative only — the opaque badge must never intercept
                     // pointer clicks aimed at the preview Button underneath.
