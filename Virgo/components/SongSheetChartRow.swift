@@ -93,7 +93,7 @@ struct SongSheetChartRow: View {
         return HStack(spacing: 12) {
             levelTile(theme: theme)
             nameText(theme: theme)
-                .frame(width: 96, alignment: .leading)
+                .frame(minWidth: 96, alignment: .leading)
             if showsNoteCount {
                 noteCount(theme: theme)
             }
