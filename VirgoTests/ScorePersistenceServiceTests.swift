@@ -303,6 +303,28 @@ struct ScorePersistenceServiceTests {
         }
     }
 
+    @Test("recordAttempt persists in the chart's owning context when the service differs")
+    func testRecordAttemptPersistsInChartsOwningContext() async throws {
+        try await TestSetup.withTestSetup {
+            let chart = try makeTestChart()
+            let service = ScorePersistenceService.makeInMemory()
+            var engine = ScoreEngine()
+            engine.processHit(accuracy: .perfect, timingError: 0)
+            let snapshot = LiveScoreSnapshot(scoreEngine: engine)
+
+            let result = service.recordAttempt(
+                snapshot, for: chart, atFullSpeed: true, speedMultiplier: 1.0
+            )
+
+            #expect(result == .newBest)
+            let fresh = ModelContext(TestContainer.shared.container)
+            let persisted = try fresh.fetch(FetchDescriptor<ScoreRecord>())
+            #expect(persisted.count == 1)
+            #expect(persisted.first?.score == snapshot.score)
+            #expect(persisted.first?.chart?.persistentModelID == chart.persistentModelID)
+        }
+    }
+
     @Test("recordAttempt prunes correctly and maintains exact count after multiple calls")
     func testRecordAttemptPruneMaintainsInvariant() async throws {
         try await TestSetup.withTestSetup {
