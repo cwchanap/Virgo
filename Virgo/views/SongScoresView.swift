@@ -46,7 +46,7 @@ struct SongScoresView: View {
         let songIsPresent = Self.isStillPresent(song)
         self.songID = songIsPresent ? song.persistentModelID : nil
         self.title = songIsPresent ? song.title : ""
-        self._rows = State(initialValue: Self.sortedRows(initialCharts))
+        self._rows = State(initialValue: songIsPresent ? Self.sortedRows(initialCharts) : [])
     }
 
     var body: some View {
@@ -119,8 +119,13 @@ struct SongScoresView: View {
         rowIDs: Set<PersistentIdentifier>
     ) -> Bool {
         guard let userInfo = notification.userInfo else { return false }
-        if userInfo[ModelContext.NotificationKey.invalidatedAllIdentifiers.rawValue] != nil {
-            return true
+        if let invalidated = userInfo[ModelContext.NotificationKey.invalidatedAllIdentifiers.rawValue] {
+            if invalidated as? Bool == true {
+                return true
+            }
+            if let collection = invalidated as? any Collection, !collection.isEmpty {
+                return true
+            }
         }
         let keys: [ModelContext.NotificationKey] = [.insertedIdentifiers, .updatedIdentifiers, .deletedIdentifiers]
         return keys.contains { key in
