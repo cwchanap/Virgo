@@ -10,7 +10,7 @@ One PR for the whole ticket. The spec owns the design values and decisions. This
 
 Nothing on screen changes in this step.
 
-- [ ] Save the full-speed value with each attempt and pass it through to the attempt summary (spec, decision 1). Skip this if Hapadona decides against it.
+- [ ] Save the full-speed value with each attempt and pass it through to the attempt summary (spec, decision 1).
 - [ ] Add the colour dot to `ToyboxSegmentedControl`, and the trophy icon to the best-score sticker. Update the gallery.
 - [ ] Let the caller of `ToyboxListDetailFrame` own whether the detail shows, and make its back row optional. Update the gallery and its tests.
 - [ ] Move the score states and the score text out of `SongSheetContent`, so that the song sheet and Scores share them.
@@ -94,4 +94,4 @@ The macOS UI tests cover steps 1, 3, 4 and 5 again in the default Mac window.
 
 ## Handoff
 
-The implementation PR lists what differs from the ticket or board on purpose: the full-speed value saved with each attempt (if approved), "Practice" instead of "Slowed", the chart a song opens on, the sticker's place at medium widths, the hidden header Play when a chart has no attempts, and the return to Scores after gameplay.
+The implementation PR lists what differs from the ticket or board on purpose: the full-speed value saved with each attempt, "Practice" instead of "Slowed", the chart a song opens on, the sticker's place at medium widths, the hidden header Play when a chart has no attempts, and the return to Scores after gameplay.
