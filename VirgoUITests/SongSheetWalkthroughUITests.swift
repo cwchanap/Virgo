@@ -385,8 +385,12 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         try tapDock("dock.scores", in: app)
         requireExactlyOneSelectedDock("dock.scores", in: app, timeout: 10)
         XCTAssertTrue(
-            waitForStaticText(containing: "No attempts yet", in: app, timeout: 10),
-            "the deleted chart's detail should reach its empty state"
+            waitForStaticText(containing: "This chart is no longer available", in: app, timeout: 10),
+            "the deleted chart's detail should reach its deleted state"
+        )
+        XCTAssertTrue(
+            waitForNoElement(containing: "Play this chart to record a score", in: app, timeout: 5),
+            "the deleted chart must not keep inviting play"
         )
         XCTAssertTrue(
             waitForNoElement(containing: "100% speed", in: app, timeout: 5),

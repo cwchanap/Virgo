@@ -17,6 +17,7 @@ struct ChartScoresView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var attempts: [ScoreAttemptSummary]
     @State private var bestScore: Int
+    @State private var chartIsPresent: Bool
 
     @MainActor
     init(chart: Chart) {
@@ -24,9 +25,11 @@ struct ChartScoresView: View {
         if Self.isStillPresent(chart) {
             self._bestScore = State(initialValue: chart.bestScore)
             self._attempts = State(initialValue: Self.summaries(from: chart.scoreRecords))
+            self._chartIsPresent = State(initialValue: true)
         } else {
             self._bestScore = State(initialValue: 0)
             self._attempts = State(initialValue: [])
+            self._chartIsPresent = State(initialValue: false)
         }
     }
 
@@ -87,12 +90,14 @@ struct ChartScoresView: View {
             Image(systemName: "list.bullet.rectangle")
                 .font(.system(size: 48))
                 .foregroundColor(theme.rule)
-            Text("No attempts yet")
+            Text(chartIsPresent ? "No attempts yet" : "This chart is no longer available")
                 .font(AppType.headline)
                 .foregroundColor(theme.primary)
-            Text("Play this chart to record a score")
-                .font(.subheadline)
-                .foregroundColor(theme.secondary)
+            if chartIsPresent {
+                Text("Play this chart to record a score")
+                    .font(.subheadline)
+                    .foregroundColor(theme.secondary)
+            }
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -110,7 +115,9 @@ struct ChartScoresView: View {
     }
 
     private func load() {
-        guard Self.isStillPresent(chart) else {
+        let present = Self.isStillPresent(chart)
+        chartIsPresent = present
+        guard present else {
             bestScore = 0
             attempts = []
             return

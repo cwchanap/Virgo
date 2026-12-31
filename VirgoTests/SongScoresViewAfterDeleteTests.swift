@@ -235,12 +235,23 @@ struct SongScoresViewAfterDeleteTests {
             )
 
             let frames = await SongSheetHostedSupport.waitUntilSheetFrames(
-                { $0.contains { $0.label == "No attempts yet" || $0.value == "No attempts yet" } },
+                { $0.contains { $0.label == "This chart is no longer available"
+                    || $0.value == "This chart is no longer available" } },
                 window: window, hostingView: hostingView
             )
             #expect(
-                frames.contains { $0.label == "No attempts yet" || $0.value == "No attempts yet" },
-                "the open chart detail never reached its empty state: \(frames.map { ($0.label, $0.value) })"
+                frames.contains {
+                    $0.label == "This chart is no longer available"
+                        || $0.value == "This chart is no longer available"
+                },
+                "the open chart detail never reached its deleted state: \(frames.map { ($0.label, $0.value) })"
+            )
+            #expect(
+                !frames.contains {
+                    $0.label == "Play this chart to record a score"
+                        || $0.value == "Play this chart to record a score"
+                },
+                "the deleted chart still invited play: \(frames.map { ($0.label, $0.value) })"
             )
             #expect(
                 !frames.contains { $0.label == "100% speed" || $0.value == "100% speed" },
