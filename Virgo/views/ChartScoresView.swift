@@ -5,6 +5,7 @@
 //  Reusable per-chart scores: all-time best + recent attempts.
 //
 
+import Combine
 import SwiftUI
 import SwiftData
 
@@ -20,7 +21,7 @@ struct ChartScoresView: View {
     @MainActor
     init(chart: Chart) {
         self.chart = chart
-        if SongRelationshipLoader.isModelAvailable(chart) {
+        if Self.isStillPresent(chart) {
             self._bestScore = State(initialValue: chart.bestScore)
             self._attempts = State(initialValue: Self.summaries(from: chart.scoreRecords))
         } else {
@@ -54,6 +55,16 @@ struct ChartScoresView: View {
             // fatally if the owning context was torn down first (CI host
             // crash via bestScore getter). Skip when cancelled.
             guard !Task.isCancelled else { return }
+            load()
+        }
+        // A deletion in another context does not rebuild this already-pushed
+        // detail. Store saves are the invalidation signal; load fails closed
+        // into the existing empty state once the chart's store row is gone.
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: ModelContext.didSave)
+                .receive(on: DispatchQueue.main)
+        ) { _ in
             load()
         }
     }
@@ -99,7 +110,7 @@ struct ChartScoresView: View {
     }
 
     private func load() {
-        guard SongRelationshipLoader.isModelAvailable(chart) else {
+        guard Self.isStillPresent(chart) else {
             bestScore = 0
             attempts = []
             return
@@ -108,6 +119,12 @@ struct ChartScoresView: View {
         let service = ScorePersistenceService(modelContext: modelContext)
         bestScore = service.bestScore(for: chart)
         attempts = service.recentAttempts(for: chart)
+    }
+
+    /// A background delete leaves a retained chart reporting `isDeleted == false`;
+    /// the store probe is what sees that its row is gone.
+    private static func isStillPresent(_ chart: Chart) -> Bool {
+        SongRelationshipLoader.isModelAvailable(chart) && SongRelationshipLoader.hasStoreRow(chart)
     }
 
     private static func summaries(from records: [ScoreRecord]) -> [ScoreAttemptSummary] {

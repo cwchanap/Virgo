@@ -238,12 +238,24 @@ struct SongSheet: View {
                 SongSheetChartRow(
                     entry: entry,
                     chart: chart,
-                    onPlay: { onPlay(chart) },
-                    onScores: { scores.chart = chart },
+                    onPlay: {
+                        guard Self.isStillPresent(chart) else { return }
+                        onPlay(chart)
+                    },
+                    onScores: {
+                        guard Self.isStillPresent(chart) else { return }
+                        scores.chart = chart
+                    },
                     loader: rowLoaderOverride?(chart)
                 )
             }
         }
+    }
+
+    /// A tap can land after another window deleted the chart but before the
+    /// library query has closed this sheet. Never forward that stale reference.
+    private static func isStillPresent(_ chart: Chart) -> Bool {
+        SongRelationshipLoader.isModelAvailable(chart) && SongRelationshipLoader.hasStoreRow(chart)
     }
 }
 

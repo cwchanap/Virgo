@@ -12,6 +12,7 @@
 import AVFoundation
 import Foundation
 import SwiftUI
+import SwiftData
 import Testing
 @testable import Virgo
 
@@ -23,6 +24,27 @@ import AppKit
 private struct SongsGridHost: View {
     @State private var searchText = ""
     let songs: [Song]
+    let serverSongService: ServerSongService
+    @ObservedObject var service: AudioPlaybackService
+    let onChartSelect: (Chart) -> Void
+
+    var body: some View {
+        SongsTabView(
+            allSongs: songs,
+            serverSongs: [],
+            serverSongService: serverSongService,
+            searchText: $searchText,
+            audioPlaybackService: service,
+            onChartSelect: onChartSelect
+        )
+    }
+}
+
+/// The same Songs screen fed by a live `@Query`, matching production's
+/// `ContentView` wiring closely enough to observe an external store delete.
+private struct LiveSongsGridHost: View {
+    @Query private var songs: [Song]
+    @State private var searchText = ""
     let serverSongService: ServerSongService
     @ObservedObject var service: AudioPlaybackService
     let onChartSelect: (Chart) -> Void
@@ -333,6 +355,120 @@ struct SongSheetPresentationTests {
                 await SongSheetHostedSupport.waitUntil { window.attachedSheet == nil },
                 "Play did not close the sheet"
             )
+        }
+    }
+
+    @Test("Play resolved before an external delete does not forward the deleted chart or open scores")
+    func resolvedPlayDoesNotForwardAfterExternalDelete() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let fixture = try SongSheetFixtures.makeStandardFixture()
+            try fixture.context.save()
+            var selected: [Chart] = []
+            let (window, hostingView) = mount([fixture.song], viewport: gridViewport) {
+                selected.append($0)
+            }
+            defer { tearDown(window: window) }
+
+            let (sheet, sheetHostingView) = try await openCardSheet(
+                window: window, hostingView: hostingView, song: fixture.song, viewport: gridViewport
+            )
+            let ready = await SongSheetHostedSupport.waitForAsync(
+                window: sheet,
+                hostingView: sheetHostingView
+            ) { frames in
+                frames.first { $0.label == "Play Easy" }?.isEnabled == true
+            }
+            let play = try #require(ready.first { $0.label == "Play Easy" }, "no resolved Play Easy")
+            let trophy = try #require(
+                ready.first { $0.label == "Best score 204,310. Show scores for Easy." },
+                "no resolved Easy trophy"
+            )
+
+            let deleted = await ServerSongStatusManager()
+                .deleteLocalSong(fixture.song, container: TestContainer.shared.container)
+            #expect(deleted)
+            #expect(!SongRelationshipLoader.hasStoreRow(fixture.easy))
+
+            // This host's input array intentionally does not update: the click reaches
+            // the same already-resolved control in the still-open sheet, isolating the
+            // action guard from the live-query dismissal covered below.
+            SongSheetHostedSupport.click(play.frame, in: sheet, viewport: sheetHostingView.frame.size)
+            SongSheetHostedSupport.click(trophy.frame, in: sheet, viewport: sheetHostingView.frame.size)
+
+            #expect(selected.isEmpty, "a deleted chart reached gameplay")
+            #expect(sheet.attachedSheet == nil, "a deleted chart opened its scores sheet")
+        }
+    }
+
+    @Test("an external delete dismisses the open sheet from the live library query")
+    func externalDeleteDismissesOpenSheet() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let fixture = try SongSheetFixtures.makeStandardFixture()
+            try fixture.context.save()
+            let host = LiveSongsGridHost(
+                serverSongService: ServerSongService(),
+                service: AudioPlaybackService(startPlayback: { _ in false }),
+                onChartSelect: { _ in }
+            )
+            .modelContainer(TestContainer.shared.container)
+            let (window, hostingView) = SongSheetHostedSupport.mount(host, viewport: gridViewport)
+            defer { tearDown(window: window) }
+
+            let (sheet, sheetHostingView) = try await openCardSheet(
+                window: window, hostingView: hostingView, song: fixture.song, viewport: gridViewport
+            )
+            await waitForSheetResolved(window: sheet, hostingView: sheetHostingView)
+
+            let deleted = await ServerSongStatusManager()
+                .deleteLocalSong(fixture.song, container: TestContainer.shared.container)
+            #expect(deleted)
+            #expect(
+                await SongSheetHostedSupport.waitUntil { window.attachedSheet == nil },
+                "the sheet stayed open after its song disappeared from the library"
+            )
+        }
+    }
+
+    @Test("the preview ring does not start a deleted song's clip")
+    func previewDoesNotStartAfterExternalDelete() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let fixture = try RingHarness.makeFixture()
+            defer {
+                fixture.service.stop()
+                try? FileManager.default.removeItem(atPath: fixture.clipPath)
+            }
+            let (window, hostingView) = SongSheetHostedSupport.mount(
+                SongsGridHost(
+                    songs: [fixture.song],
+                    serverSongService: ServerSongService(),
+                    service: fixture.service,
+                    onChartSelect: { _ in }
+                ),
+                viewport: gridViewport
+            )
+            defer { tearDown(window: window) }
+
+            let (sheet, sheetHostingView) = try await openCardSheet(
+                window: window, hostingView: hostingView, song: fixture.song, viewport: gridViewport
+            )
+            let ready = await SongSheetHostedSupport.waitForAsync(
+                window: sheet,
+                hostingView: sheetHostingView
+            ) { frames in
+                frames.contains { $0.label == "Preview Ring Song" }
+            }
+            let ring = try #require(ready.first { $0.label == "Preview Ring Song" }, "no preview ring")
+
+            let deleted = await ServerSongStatusManager()
+                .deleteLocalSong(fixture.song, container: TestContainer.shared.container)
+            #expect(deleted)
+            #expect(!SongRelationshipLoader.hasStoreRow(fixture.song))
+
+            SongSheetHostedSupport.click(ring.frame, in: sheet, viewport: sheetHostingView.frame.size)
+            #expect(fixture.loader.requests.isEmpty, "a deleted song started loading its preview")
         }
     }
 

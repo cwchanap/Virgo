@@ -59,7 +59,7 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         dismissSetupAssistantIfPresent(returningTo: app)
     }
 
-    /// Clicks a possibly-offscreen list row, swiping up (bounded) until it is
+    /// Clicks a possibly-offscreen list row, scrolling boundedly until it is
     /// hittable — every pass is a real gesture or a poll, never a fixed wait.
     @MainActor
     private func tapRowWhenHittable(
@@ -71,10 +71,21 @@ final class SongSheetWalkthroughUITests: XCTestCase {
     ) throws {
         let deadline = Date().addingTimeInterval(timeout)
         while !row.isHittable, Date() < deadline {
-            // macOS has no app-level swipe (it throws "Unable to find hit
-            // point"); callers there pass already-hittable rows, so macOS
-            // just polls until the deadline.
-            #if !os(macOS)
+            #if os(macOS)
+            // XCTest's positive vertical wheel delta reveals content below the
+            // viewport. AX frames use bottom-left screen coordinates, so a row
+            // above the visible area has the larger mid-Y and needs the reverse.
+            let scrollView = app.scrollViews.firstMatch
+            if scrollView.exists {
+                // A lazy row may not be realized yet; reading its frame then
+                // fails the test instead of scrolling it into existence.
+                var revealsBelow = true
+                if row.exists {
+                    revealsBelow = row.frame.midY < scrollView.frame.midY
+                }
+                scrollView.scroll(byDeltaX: 0, deltaY: revealsBelow ? 180 : -180)
+            }
+            #else
             app.swipeUp()
             #endif
         }
@@ -213,55 +224,19 @@ final class SongSheetWalkthroughUITests: XCTestCase {
 
     // MARK: - D.5/D.6 Delete with the Scores list open behind
 
-    /// Pushes a song's score list open on the Scores tab, waits for its
+    /// Pushes a song's score list open on the Scores tab and waits for its
     /// title (the row is a `library-song-row-` NavigationLink; scoping to
     /// that identifier keeps the retained Songs grid's same-titled card
-    /// behind the slot from matching instead), and returns the pushed
-    /// song's title. On macOS the delete target is the list's first
-    /// already-hittable row whose song is not `excluding` — the window's
-    /// hit area ends above the list's lower rows and app-level swipes
-    /// throw there — with the title read from the row's "Title, Artist"
-    /// label; the pushed list and the Songs grid share one ordering, so
-    /// that song's grid card is also on screen. Other platforms push
-    /// `fallback`.
+    /// behind the slot from matching instead).
     @MainActor
-    private func openScoresSongList(
-        excluding excluded: String,
-        fallingBackTo fallback: String
-    ) throws -> String {
+    private func openScoresSongList(named songTitle: String) throws {
         try tapDock("dock.scores", in: app)
         _ = try requireScoresContent(in: app, timeout: 10)
-
-        #if os(macOS)
-        let rowQuery = app.descendants(matching: .any).matching(
-            NSPredicate(format: "identifier BEGINSWITH %@", "library-song-row-")
-        )
-        XCTAssertTrue(rowQuery.firstMatch.waitForExistence(timeout: 10), "the Scores list should have a row")
-        var target: XCUIElement?
-        let rowDeadline = Date().addingTimeInterval(10)
-        while target == nil, Date() < rowDeadline {
-            target = rowQuery.allElementsBoundByIndex.first {
-                $0.isHittable && !$0.label.isEmpty && !$0.label.contains(excluded)
-            }
-            if target == nil { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
-        }
-        let songTitle = target?.label
-            .split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
-            .first
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-        guard let songTitle, !songTitle.isEmpty else {
-            XCTFail("Expected a hittable Scores row whose song is not \(excluded)")
-            throw UITestFailure.elementNotFound("hittable Scores row")
-        }
-        #else
-        let songTitle = fallback
-        #endif
 
         let row = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
             "library-song-row-", songTitle
         )).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "\(songTitle) should be in the Scores list")
         try tapRowWhenHittable(row, in: app, timeout: 10)
         // The pushed list's title rides the window toolbar on macOS as a
         // value-only static text; the navigation bar carries it on iPad.
@@ -273,6 +248,33 @@ final class SongSheetWalkthroughUITests: XCTestCase {
             ], timeout: 10),
             "the pushed score list should be titled with the song"
         )
+    }
+
+    /// Opens Thunder Beat's Easy chart detail — one level deeper than its
+    /// song list — and proves the seeded full-speed attempt is visible first.
+    @MainActor
+    private func openThunderBeatEasyChartDetail() throws -> String {
+        let songTitle = "Thunder Beat"
+        try openScoresSongList(named: songTitle)
+
+        let best = "Best 204,310"
+        let rowPredicate = NSPredicate(
+            format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@",
+            best,
+            best
+        )
+        guard let chartRow = waitForFirstExisting([
+            app.links.matching(rowPredicate).firstMatch,
+            app.buttons.matching(rowPredicate).firstMatch,
+            app.cells.matching(rowPredicate).firstMatch,
+            app.descendants(matching: .any).matching(rowPredicate).firstMatch
+        ], timeout: 10) else {
+            XCTFail("Thunder Beat's Easy score row should exist")
+            throw UITestFailure.elementNotFound("Thunder Beat Easy score row")
+        }
+        try tapRowWhenHittable(chartRow, in: app, timeout: 10)
+        try requireStaticText(containing: "204,310", in: app, timeout: 10)
+        try requireStaticText(containing: "100% speed", in: app, timeout: 10)
         return songTitle
     }
 
@@ -316,30 +318,36 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         )
     }
 
-    /// Returns from the pushed score list to the Scores root list: the pushed
-    /// detail covers the root list, which is stripped from the AX tree, so
-    /// only there is a "not in the list" check meaningful.
+    /// Clicks the navigation Back control shared by both Scores detail levels.
     @MainActor
-    private func popBackToScoresList() throws {
+    private func clickScoresBack() throws {
         #if os(macOS)
-        // The pushed list's Back rides the window toolbar on macOS (CI
-        // axtree-9: identifier 'chevron.backward', label 'Back') —
-        // not a navigation-bar button like on iPadOS.
+        // Back rides the window toolbar on macOS (CI axtree-9: identifier
+        // 'chevron.backward', label 'Back') — not a navigation-bar button like
+        // on iPadOS.
         let back = waitForFirstExisting(
             [app.toolbars.buttons["chevron.backward"], app.toolbars.buttons["Back"]], timeout: 10)
-        XCTAssertNotNil(back, "the pushed score list should offer a Back control")
-        back?.click()
-        // The root list must be repopulated before the D.6 absence assertions.
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH %@", "library-song-row-")).firstMatch.waitForExistence(timeout: 10),
-            "the Scores root list should be back")
         #else
         let back = waitForFirstExisting([
             app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "Back")).firstMatch,
             app.navigationBars.buttons.firstMatch
         ], timeout: 10)
-        XCTAssertNotNil(back, "the pushed score list should offer a Back control")
+        #endif
+        XCTAssertNotNil(back, "the pushed score detail should offer a Back control")
         back?.click()
+    }
+
+    /// Returns from the pushed score list to the Scores root list: the pushed
+    /// detail covers the root list, which is stripped from the AX tree, so
+    /// only there is a "not in the list" check meaningful.
+    @MainActor
+    private func popBackToScoresList() throws {
+        try clickScoresBack()
+        #if os(macOS)
+        // The root list must be repopulated before the D.6 absence assertions.
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@", "library-song-row-")).firstMatch.waitForExistence(timeout: 10),
+            "the Scores root list should be back")
         #endif
         _ = try requireScoresContent(in: app, timeout: 10)
     }
@@ -354,10 +362,9 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         XCTAssertTrue(switchToDownloadedTab(app: app))
         XCTAssertEqual(app.buttons["songsSource.downloaded"].label, "Downloaded 8")
 
-        // Leave the target's score list OPEN on the Scores tab. macOS picks
-        // an already-hittable row (no app-level swipe there); iPad keeps
-        // Hip Hop Foundation (whose scores no other test asserts on).
-        let songTitle = try openScoresSongList(excluding: "Thunder Beat", fallingBackTo: "Hip Hop Foundation")
+        // Leave Thunder Beat's Easy chart detail OPEN on the Scores tab —
+        // one level deeper than its song list — with its seeded attempt visible.
+        let songTitle = try openThunderBeatEasyChartDetail()
 
         // Back to Songs; open the same song's sheet.
         try tapDock("dock.songs", in: app)
@@ -373,10 +380,27 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         // Delete for real: the sheet closes and the count drops by one.
         try confirmDelete(deleting: deleteButton, expectingCount: "Downloaded 7")
 
-        // D.6 — Scores survives: pop the deleted song's (still pushed) list
-        // and assert against the root list.
+        // D.6 — Scores survives. The still-pushed chart detail must invalidate
+        // itself before any Back press: no stale best score or attempt row.
         try tapDock("dock.scores", in: app)
         requireExactlyOneSelectedDock("dock.scores", in: app, timeout: 10)
+        XCTAssertTrue(
+            waitForStaticText(containing: "No attempts yet", in: app, timeout: 10),
+            "the deleted chart's detail should reach its empty state"
+        )
+        XCTAssertTrue(
+            waitForNoElement(containing: "100% speed", in: app, timeout: 5),
+            "the deleted chart's attempt must not stay visible"
+        )
+        XCTAssertTrue(
+            waitForNoElement(containing: "204,310", in: app, timeout: 5),
+            "the deleted chart's best score must not stay visible"
+        )
+
+        // Pop the chart detail to the deleted song's (now empty) list, then
+        // pop that list and assert against the root list.
+        try clickScoresBack()
+        try requireStaticText(containing: "No charts available", in: app, timeout: 10)
         try popBackToScoresList()
         let deletedListRows = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
