@@ -336,24 +336,26 @@ extension XCTestCase {
         return app.descendants(matching: .any).matching(predicate).firstMatch
     }
 
-    func downloadedSongCardOpenButton(containing text: String, in app: XCUIApplication) -> XCUIElement {
+    func downloadedSongOpenButton(containing text: String, in app: XCUIApplication) -> XCUIElement {
         let predicate = NSPredicate(
-            format: "(identifier BEGINSWITH %@ OR identifier BEGINSWITH %@) "
+            format: "(identifier BEGINSWITH %@ OR identifier BEGINSWITH %@ OR identifier BEGINSWITH %@) "
                 + "AND (label CONTAINS[c] %@ OR value CONTAINS[c] %@)",
             "downloadedSongCardOpenButton-",
             "downloadedSongCard-",
+            "downloaded-song-row-",
             text,
             text
         )
         return app.buttons.matching(predicate).firstMatch
     }
 
-    func firstDownloadedSongCardOpenButton(in app: XCUIApplication) -> XCUIElement {
+    func firstDownloadedSongOpenButton(in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(
             NSPredicate(
-                format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
+                format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
                 "downloadedSongCardOpenButton-",
-                "downloadedSongCard-"
+                "downloadedSongCard-",
+                "downloaded-song-row-"
             )
         ).firstMatch
     }
@@ -796,7 +798,7 @@ extension XCTestCase {
             .firstMatch
         // Seeded cards surface well after the header on loaded macOS CI runners.
         return waitForFirstExisting(
-            [firstDownloadedSongCardOpenButton(in: app), row]
+            [firstDownloadedSongOpenButton(in: app), row]
                 + textElementCandidates(containing: "No songs yet", in: app)
                 + textElementCandidates(containing: "No songs match", in: app),
             timeout: 30
