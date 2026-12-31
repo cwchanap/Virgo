@@ -171,6 +171,9 @@ struct SongsTabView: View {
                 audioPlaybackService.stop()
                 previewedSongID = nil
             }
+            .onChange(of: allSongs.map(\.persistentModelID)) { _, _ in
+                dismissOpenSheetIfSongMissing()
+            }
             // Attached to this stable container inside the persistent GeometryReader:
             // layout switches and list/grid rebuilds replace only its children, so the
             // sheet survives them. The same measured width drives the chrome and the
@@ -186,6 +189,8 @@ struct SongsTabView: View {
                             onChartSelect(chart)
                         },
                         onPreviewTap: {
+                            guard SongRelationshipLoader.isModelAvailable(prepared.song),
+                                  SongRelationshipLoader.hasStoreRow(prepared.song) else { return }
                             previewedSongID = prepared.content.songID
                             audioPlaybackService.togglePlayback(for: prepared.song)
                         },
@@ -207,6 +212,17 @@ struct SongsTabView: View {
             }
         }
         .toyboxSurface()
+    }
+
+    /// Another window can delete the open sheet's song from the same store.
+    /// Follow the unfiltered library (not the search-filtered rows) and close
+    /// the sheet once that song is gone. The sheet's own delete keeps ownership
+    /// of its in-progress/success close through `deletingSongs`.
+    private func dismissOpenSheetIfSongMissing() {
+        guard let prepared = openSong,
+              !serverSongService.deletingSongs.contains(prepared.content.songID),
+              !allSongs.contains(where: { $0.persistentModelID == prepared.content.songID }) else { return }
+        openSong = nil
     }
 
     /// Swipe-down and Escape dismiss through the same binding as the Close

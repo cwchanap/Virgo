@@ -37,7 +37,7 @@ struct SongScoresViewAfterDeleteTests {
             // below goes through a background context, exactly as in the app.
             let context = TestContainer.shared.container.mainContext
             let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
-            easy.bestScore = 204_310
+            easy.bestScore = 310
             let song = SwiftUICoverageFixtures.makeSong(title: "Scores Deletion Song", charts: [easy])
             context.insert(song)
             context.insert(easy)
@@ -59,10 +59,10 @@ struct SongScoresViewAfterDeleteTests {
             defer { window.orderOut(nil) }
             let mounted = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) {
                 $0.contains { $0.label == "Scores Deletion Song" }
-                    && $0.contains { $0.label.contains("Best 204,310") }
+                    && $0.contains { $0.label.contains("Best 310") }
             }
             #expect(mounted.contains { $0.label == "Scores Deletion Song" })
-            #expect(mounted.contains { $0.label.contains("Best 204,310") })
+            #expect(mounted.contains { $0.label.contains("Best 310") })
 
             // Production delete path: the manager's detached background
             // context deletes the song (charts cascade) and saves.
@@ -85,7 +85,7 @@ struct SongScoresViewAfterDeleteTests {
             #expect(frames.contains { $0.value == "No charts available" },
                     "labels/values seen: \(frames.map { ($0.label, $0.value) })")
             #expect(
-                !frames.contains { $0.label.contains("Best 204,310") },
+                !frames.contains { $0.label.contains("Best 310") },
                 "the deleted song's chart row must be gone: \(frames.map(\.label))"
             )
             #expect(
@@ -100,7 +100,7 @@ struct SongScoresViewAfterDeleteTests {
         try await TestSetup.withTestSetup {
             let context = TestContainer.shared.container.mainContext
             let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
-            easy.bestScore = 204_310
+            easy.bestScore = 310
             let song = SwiftUICoverageFixtures.makeSong(title: "Own Context Deletion Song", charts: [easy])
             context.insert(song)
             context.insert(easy)
@@ -125,7 +125,7 @@ struct SongScoresViewAfterDeleteTests {
             )
             let texts = SwiftUITestUtilities.renderedTexts(from: redrawnMount.root)
             #expect(texts.contains("No charts available"), "got \(texts)")
-            #expect(!texts.contains("Best 204,310"), "the deleted chart's row must be gone: \(texts)")
+            #expect(!texts.contains("Best 310"), "the deleted chart's row must be gone: \(texts)")
         }
     }
 
@@ -135,7 +135,7 @@ struct SongScoresViewAfterDeleteTests {
             TestContainer.keepActiveStoreAlive()
             let context = TestContainer.shared.container.mainContext
             let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
-            easy.bestScore = 204_310
+            easy.bestScore = 310
             let song = SwiftUICoverageFixtures.makeSong(title: "Stale Row Song", charts: [easy])
             context.insert(song)
             context.insert(easy)
@@ -157,10 +157,10 @@ struct SongScoresViewAfterDeleteTests {
             )
             defer { window.orderOut(nil) }
             let stale = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) {
-                $0.contains { $0.label.contains("Best 204,310") }
+                $0.contains { $0.label.contains("Best 310") }
             }
             let row = try #require(
-                stale.first { $0.label.contains("Best 204,310") },
+                stale.first { $0.label.contains("Best 310") },
                 "the stale row did not draw"
             )
             // Activate the row the way VoiceOver does (AX press): the
@@ -181,6 +181,74 @@ struct SongScoresViewAfterDeleteTests {
             #expect(
                 !frames.contains { $0.value == "BEST SCORE" },
                 "ChartScoresView must not mount for a deleted chart: \(frames.map { ($0.label, $0.value) })"
+            )
+        }
+    }
+
+    @Test("a pushed chart detail drops its score and attempts when its song is deleted outside Scores")
+    func pushedChartDetailDropsAttemptsOnDelete() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let context = TestContainer.shared.container.mainContext
+            let easy = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+            let song = SwiftUICoverageFixtures.makeSong(title: "Detail Deletion Song", charts: [easy])
+            context.insert(song)
+            context.insert(easy)
+            try context.save()
+            let service = ScorePersistenceService(modelContext: context)
+            #expect(service.recordAttempt(
+                LiveScoreSnapshot(score: 310, maxCombo: 12, hitAccuracy: 90),
+                for: easy,
+                atFullSpeed: true,
+                speedMultiplier: 1.0
+            ) == .newBest)
+
+            let charts = SongRelationshipLoader.relationshipData(for: song).charts
+            let (window, hostingView) = SongSheetHostedSupport.mount(
+                NavigationStack { SongScoresView(song: song, initialCharts: charts) },
+                viewport: CGSize(width: 700, height: 500),
+                styleMask: [.titled, .resizable]
+            )
+            defer { window.orderOut(nil) }
+            let mounted = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) {
+                $0.contains { $0.label.contains("Best 310") }
+            }
+            let row = try #require(
+                mounted.first { $0.label.contains("Best 310") },
+                "the chart row did not draw"
+            )
+            #expect(pressLabeledElement(roots: [hostingView, window], targetLabel: row.label).accepted)
+
+            let detail = await SongSheetHostedSupport.waitUntilSheetFrames(
+                { $0.contains { $0.label == "100% speed" || $0.value == "100% speed" } },
+                window: window, hostingView: hostingView
+            )
+            #expect(detail.contains { $0.label == "100% speed" || $0.value == "100% speed" })
+            #expect(detail.contains { $0.label == "310" || $0.value == "310" })
+
+            let deleted = await ServerSongStatusManager()
+                .deleteLocalSong(song, container: TestContainer.shared.container)
+            #expect(deleted)
+            #expect(
+                (try? ModelContext(TestContainer.shared.container).fetchCount(FetchDescriptor<ScoreRecord>())) == 0,
+                "the production delete must remove the score rows"
+            )
+
+            let frames = await SongSheetHostedSupport.waitUntilSheetFrames(
+                { $0.contains { $0.label == "No attempts yet" || $0.value == "No attempts yet" } },
+                window: window, hostingView: hostingView
+            )
+            #expect(
+                frames.contains { $0.label == "No attempts yet" || $0.value == "No attempts yet" },
+                "the open chart detail never reached its empty state: \(frames.map { ($0.label, $0.value) })"
+            )
+            #expect(
+                !frames.contains { $0.label == "100% speed" || $0.value == "100% speed" },
+                "the deleted chart's attempt stayed visible: \(frames.map { ($0.label, $0.value) })"
+            )
+            #expect(
+                !frames.contains { $0.label == "310" || $0.value == "310" },
+                "the deleted chart's best score stayed visible: \(frames.map { ($0.label, $0.value) })"
             )
         }
     }
@@ -295,7 +363,7 @@ struct SongScoresViewAfterDeleteTests {
             TestContainer.keepActiveStoreAlive()
             let context = TestContainer.shared.context
             let liveChart = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
-            liveChart.bestScore = 123_456
+            liveChart.bestScore = 456
             let deletedSong = SwiftUICoverageFixtures.makeSong(title: "Deleted Song", charts: [])
             context.insert(liveChart)
             context.insert(deletedSong)
@@ -320,7 +388,7 @@ struct SongScoresViewAfterDeleteTests {
                 "labels/values seen: \(frames.map { ($0.label, $0.value) })"
             )
             #expect(
-                !frames.contains { $0.label.contains("Best 123,456") },
+                !frames.contains { $0.label.contains("Best 456") },
                 "a deleted song must not show chart rows: \(frames.map(\.label))"
             )
         }
