@@ -28,7 +28,7 @@ Non-goals:
 
 - Trends, filters, sorting, or search in Scores.
 - Deleting songs or attempts here. Delete already left this screen with VIRGO-39.
-- Changing how many attempts are kept (ten) or how the best is ranked.
+- Changing how many attempts are kept (ten) or how the best is ranked. The only storage change is decision 1.
 - Remembering the selected song after a restart.
 - Security hardening and rare edge cases.
 
@@ -42,7 +42,7 @@ Non-goals:
 
 ## Decisions that go past the ticket
 
-**1. An attempt also saves whether it was played at full speed throughout.** The ticket says storage does not change, so Hapadona has been asked. This spec assumes yes. It is one yes/no value on `ScoreRecord`, which the save call already receives. It defaults to yes, so existing data should open without migration code (the plan tests this), and older mixed-speed runs keep reading 100%. *If the answer is no:* this value and the "Changed" text go, and a run is a practice run only when its saved speed is not 100%. Nothing else in the plan changes.
+**1. An attempt also saves whether it was played at full speed throughout.** The ticket says storage does not change. Hapadona approved this exception on 2026-12-31. It is one yes/no value on `ScoreRecord`, which the save call already receives. It defaults to yes, so existing data should open without migration code (the plan tests this), and older mixed-speed runs keep reading 100%.
 
 **2. The legend says "Practice" instead of "Slowed".** The results screen already calls every run that cannot set a best a practice run.
 
