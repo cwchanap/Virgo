@@ -176,7 +176,7 @@ final class SongSheetWalkthroughUITests: XCTestCase {
             "no song sheet may still be presented after leaving gameplay"
         )
         XCTAssertTrue(
-            downloadedSongCardOpenButton(containing: "Thunder Beat", in: app).waitForExistence(timeout: 10),
+            downloadedSongOpenButton(containing: "Thunder Beat", in: app).waitForExistence(timeout: 10),
             "the Songs grid should be back after leaving gameplay"
         )
     }
@@ -290,8 +290,8 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 5), "the confirm should dismiss on Cancel")
         XCTAssertTrue(app.buttons["songSheetCloseButton"].exists, "the sheet should stay open after Cancel")
         XCTAssertTrue(
-            downloadedSongCardOpenButton(containing: songTitle, in: app).exists,
-            "the song's card should still exist after cancelling the confirm"
+            downloadedSongOpenButton(containing: songTitle, in: app).exists,
+            "the song should still be in the grid after cancelling the confirm"
         )
     }
 
@@ -426,7 +426,7 @@ final class SongSheetWalkthroughUITests: XCTestCase {
             "the count must survive the relaunch unchanged"
         )
         XCTAssertTrue(
-            downloadedSongCardOpenButton(containing: songTitle, in: app)
+            downloadedSongOpenButton(containing: songTitle, in: app)
                 .waitForNonExistence(timeout: 10),
             "the deleted song must stay deleted after the relaunch"
         )

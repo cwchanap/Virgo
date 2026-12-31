@@ -29,16 +29,8 @@ extension XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        let card = downloadedSongCardOpenButton(containing: songTitle, in: app)
-        let row = app.buttons.matching(
-            NSPredicate(
-                format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
-                "downloaded-song-row-",
-                songTitle
-            )
-        ).firstMatch
-
-        guard let control = waitForFirstExisting([card, row], timeout: timeout) else {
+        let control = downloadedSongOpenButton(containing: songTitle, in: app)
+        guard control.waitForExistence(timeout: timeout) else {
             XCTFail("Expected a card or row for song \"\(songTitle)\"", file: file, line: line)
             throw UITestFailure.elementNotFound("card or row for \(songTitle)")
         }

@@ -140,7 +140,7 @@ final class SongsTabUITests: XCTestCase {
         app.buttons["noMatchesClearSearchButton"].click()
 
         XCTAssertTrue(waitForNoElement(containing: "No songs match", in: app, timeout: 5))
-        XCTAssertTrue(firstDownloadedSongCardOpenButton(in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(firstDownloadedSongOpenButton(in: app).waitForExistence(timeout: 10))
     }
 
     @MainActor
@@ -262,8 +262,8 @@ final class SongsTabUITests: XCTestCase {
 
         try closeSongSheet(in: app, timeout: 5)
         // The grid is back.
-        XCTAssertTrue(downloadedSongCardOpenButton(containing: "Thunder Beat", in: app).waitForExistence(timeout: 5),
-                      "the song's card should be back after the sheet closes")
+        XCTAssertTrue(downloadedSongOpenButton(containing: "Thunder Beat", in: app).waitForExistence(timeout: 5),
+                      "the song should be back in the grid after the sheet closes")
     }
 
     @MainActor
@@ -358,8 +358,8 @@ final class SongsTabUITests: XCTestCase {
         XCTAssertTrue(app.buttons["songSheetCloseButton"].exists,
                       "the song sheet should stay open after cancelling the confirm")
         XCTAssertTrue(
-            downloadedSongCardOpenButton(containing: "Jazz Groove", in: app).exists,
-            "the song's card should still exist after cancelling the confirm"
+            downloadedSongOpenButton(containing: "Jazz Groove", in: app).exists,
+            "the song should still be in the grid after cancelling the confirm"
         )
 
         // Confirming deletes the song, closes the sheet and drops the count.
@@ -370,8 +370,8 @@ final class SongsTabUITests: XCTestCase {
         XCTAssertTrue(app.buttons["songSheetCloseButton"].waitForNonExistence(timeout: 10),
                       "the song sheet should close after a successful delete")
         XCTAssertTrue(
-            downloadedSongCardOpenButton(containing: "Jazz Groove", in: app).waitForNonExistence(timeout: 10),
-            "the deleted song's card should be gone from the grid"
+            downloadedSongOpenButton(containing: "Jazz Groove", in: app).waitForNonExistence(timeout: 10),
+            "the deleted song should be gone from the grid"
         )
         XCTAssertEqual(app.buttons["songsSource.downloaded"].label, "Downloaded 7")
     }
@@ -403,7 +403,7 @@ final class SongsTabUITests: XCTestCase {
             "the song sheet must stay open after Escape dismissed the confirm"
         )
         XCTAssertTrue(
-            downloadedSongCardOpenButton(containing: "Jazz Groove", in: app).exists,
+            downloadedSongOpenButton(containing: "Jazz Groove", in: app).exists,
             "Escape on the confirm must not delete the song"
         )
         attachScreenshot(named: "escape-cancelled-confirm")
