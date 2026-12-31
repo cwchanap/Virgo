@@ -268,6 +268,64 @@ struct SongScoresViewAfterDeleteTests {
         )
     }
 
+    @Test("the save watcher treats only non-empty or true invalidatedAllIdentifiers as relevant")
+    func saveWatcherHandlesInvalidatedAllIdentifiers() throws {
+        let store = TestContainer.ephemeralContainer()
+        let otherSong = SwiftUICoverageFixtures.makeSong(title: "Invalidated Song", charts: [])
+        store.context.insert(otherSong)
+        try store.context.save()
+
+        let invalidatedKey = ModelContext.NotificationKey.invalidatedAllIdentifiers.rawValue
+        let cases: [(Any, Bool)] = [
+            ([PersistentIdentifier](), false),
+            (Set<PersistentIdentifier>(), false),
+            (false, false),
+            (Set([otherSong.persistentModelID]), true),
+            (true, true)
+        ]
+        for (value, expected) in cases {
+            let note = Notification(name: ModelContext.didSave, userInfo: [invalidatedKey: value])
+            #expect(SongScoresView.isRelevantSave(note, songID: nil, rowIDs: []) == expected)
+        }
+    }
+
+    @Test("a missing song short-circuits initial rows even when a live chart is passed")
+    func missingSongShortCircuitsInitialRows() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let context = TestContainer.shared.context
+            let liveChart = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 30)
+            liveChart.bestScore = 123_456
+            let deletedSong = SwiftUICoverageFixtures.makeSong(title: "Deleted Song", charts: [])
+            context.insert(liveChart)
+            context.insert(deletedSong)
+            try context.save()
+            #expect(await ServerSongStatusManager().deleteLocalSong(
+                deletedSong, container: TestContainer.shared.container
+            ))
+            #expect(SongRelationshipLoader.isModelAvailable(liveChart))
+            #expect(SongRelationshipLoader.hasStoreRow(liveChart))
+
+            let (window, hostingView) = SongSheetHostedSupport.mount(
+                NavigationStack { SongScoresView(song: deletedSong, initialCharts: [liveChart]) },
+                viewport: CGSize(width: 700, height: 500),
+                styleMask: [.titled, .resizable]
+            )
+            defer { window.orderOut(nil) }
+            let frames = await SongSheetHostedSupport.waitForAsync(window: window, hostingView: hostingView) {
+                $0.contains { $0.value == "No charts available" }
+            }
+            #expect(
+                frames.contains { $0.value == "No charts available" },
+                "labels/values seen: \(frames.map { ($0.label, $0.value) })"
+            )
+            #expect(
+                !frames.contains { $0.label.contains("Best 123,456") },
+                "a deleted song must not show chart rows: \(frames.map(\.label))"
+            )
+        }
+    }
+
     @Test("a detached persisted chart is rejected by the row filter")
     func detachedPersistedChartIsRejectedByRowFilter() async throws {
         try await TestSetup.withTestSetup {
@@ -278,7 +336,12 @@ struct SongScoresViewAfterDeleteTests {
             #expect(detachedChart.modelContext == nil)
             #expect(detachedChart.isDeleted == false)
 
+            // Keep the song stored so this exercises the chart row filter
+            // rather than the missing-song short-circuit in init.
+            let context = TestContainer.shared.context
             let song = SwiftUICoverageFixtures.makeSong(title: "Detached Chart Song", charts: [])
+            context.insert(song)
+            try context.save()
             let mount = SwiftUITestUtilities.assertViewWithEnvironment(
                 NavigationStack { SongScoresView(song: song, initialCharts: [detachedChart]) },
                 size: CGSize(width: 700, height: 500)

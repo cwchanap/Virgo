@@ -140,6 +140,54 @@ struct ToyboxSongSheetTests {
         #expect(await SongSheetHostedSupport.waitUntil { closed }, "Done did not close the scores sheet")
     }
 
+    @Test("Escape with scores open closes only the scores sheet and never the song sheet")
+    func escapeWithScoresOpenClosesOnlyScoresSheet() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let fixture = try SongSheetFixtures.makeStandardFixture()
+            let scores = SongSheetScoresState()
+            let log = SongSheetFixtures.HitLog()
+            let loaders = await SongSheetFixtures.preloadedLoaders(for: fixture.charts)
+            let canvas = SongSheetFixtures.sheetCanvas(
+                prepared: fixture.prepared, log: log,
+                scores: scores, rowLoaderOverride: SongSheetFixtures.overrideLoaders(loaders)
+            )
+            let (window, hostingView) = SongSheetHostedSupport.mount(canvas, viewport: fullViewport)
+            defer {
+                window.attachedSheet?.orderOut(nil)
+                window.orderOut(nil)
+            }
+
+            let frames = SongSheetHostedSupport.waitForSheetReady(window: window, hostingView: hostingView)
+            let easyTrophy = try #require(
+                frames.first { $0.label == "Best score 204,310. Show scores for Easy." }
+            )
+            SongSheetHostedSupport.click(easyTrophy.frame, in: window, viewport: fullViewport)
+            let deadline = Date().addingTimeInterval(3)
+            while window.attachedSheet == nil, Date() < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+            let scoresWindow = try #require(window.attachedSheet, "the scores sheet did not present")
+            let scoresHostingView = try #require(scoresWindow.contentView, "scores sheet has no content view")
+            _ = SongSheetHostedSupport.waitFor(window: scoresWindow, hostingView: scoresHostingView) {
+                $0.contains { $0.identifier == "chartScoresDoneButton" }
+            }
+
+            // Escape reaching the parent while scores are open must be blocked.
+            sendEscape(to: window)
+            #expect(log.closes == 0, "Escape on the parent closed the song sheet while scores were open")
+            #expect(scores.chart != nil, "parent Escape dismissed the scores state unexpectedly")
+
+            // Escape inside the scores sheet closes only the scores sheet.
+            sendEscape(to: scoresWindow)
+            #expect(
+                await SongSheetHostedSupport.waitUntil { scores.chart == nil && window.attachedSheet == nil },
+                "Escape did not close the scores sheet"
+            )
+            #expect(log.closes == 0, "Escape in scores closed the parent song sheet")
+        }
+    }
+
     /// Deterministic per-row text (score grouping is locale-dependent; the
     /// speed percentage is not).
     private static let attemptSpeedLabels = ["100% speed", "75% speed"]

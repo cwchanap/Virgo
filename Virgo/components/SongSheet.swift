@@ -54,6 +54,7 @@ struct SongSheetScores: View {
         // three attempt rows visible; more attempts scroll inside the list.
         // iPad needs nothing — its sheet has a fixed form height.
         .frame(minHeight: Self.contentMinHeight)
+        .onExitCommand(perform: onDone)
         #endif
     }
 }
@@ -121,14 +122,12 @@ struct SongSheet: View {
             // Decision 3: the sheet cannot close while it deletes. Close is
             // inert (the content is disabled below) and the system's own
             // dismissal — swipe down, macOS Escape — is blocked; the macOS
-            // Escape hook closes through the normal path only when not
-            // deleting. While the confirm is up, Escape belongs to the
-            // confirm: its dismissal bubbles here from the confirm's window
-            // and must only dismiss that confirm, not the sheet with it.
-            .interactiveDismissDisabled(isDeleting || isConfirmPresented)
+            // Escape hook closes through the normal path only when no nested
+            // modal (delete confirm or scores sheet) owns it.
+            .interactiveDismissDisabled(isDeleting || isConfirmPresented || scores.chart != nil)
             #if os(macOS)
             .onExitCommand {
-                guard !isDeleting, !isConfirmPresented else { return }
+                guard !isDeleting, !isConfirmPresented, scores.chart == nil else { return }
                 onClose()
             }
             #endif
