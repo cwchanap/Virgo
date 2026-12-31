@@ -92,6 +92,17 @@ private func openCardSheet(
     return (sheet, sheetHostingView)
 }
 
+/// Synchronous playback-action probe: the preview tap either reaches this
+/// service before the click returns or it never reached the service at all.
+@MainActor
+private final class PreviewToggleSpy: AudioPlaybackService {
+    private(set) var toggleCalls = 0
+
+    override func togglePlayback(for _: Song) {
+        toggleCalls += 1
+    }
+}
+
 /// The playing-clip harness behind the sheet's ring tests: one previewable
 /// song in the mounted grid whose clip plays through the sheet's ring.
 @MainActor
@@ -113,7 +124,7 @@ private enum RingHarness {
         let sheetHostingView: NSView
     }
 
-    static func makeFixture() throws -> Fixture {
+    static func makeFixture(service: AudioPlaybackService? = nil) throws -> Fixture {
         let loader = ControlledPlayerLoader()
         let clipPath = try AudioPlaybackServiceTests().makeTemporaryWAVPath(durationSeconds: 1.0)
         var failed = true
@@ -141,7 +152,7 @@ private enum RingHarness {
         failed = false
         return Fixture(
             loader: loader,
-            service: AudioPlaybackService(
+            service: service ?? AudioPlaybackService(
                 loadPlayer: { [loader] in try await loader.load($0) },
                 startPlayback: { _ in true }
             ),
@@ -435,7 +446,8 @@ struct SongSheetPresentationTests {
     func previewDoesNotStartAfterExternalDelete() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
-            let fixture = try RingHarness.makeFixture()
+            let toggleSpy = PreviewToggleSpy()
+            let fixture = try RingHarness.makeFixture(service: toggleSpy)
             defer {
                 fixture.service.stop()
                 try? FileManager.default.removeItem(atPath: fixture.clipPath)
@@ -462,13 +474,32 @@ struct SongSheetPresentationTests {
             }
             let ring = try #require(ready.first { $0.label == "Preview Ring Song" }, "no preview ring")
 
+            // A live tap reaches the same double synchronously — no loader
+            // task hop can make this assertion pass after the fact.
+            SongSheetHostedSupport.click(ring.frame, in: sheet, viewport: sheetHostingView.frame.size)
+            #expect(toggleSpy.toggleCalls == 1, "a live preview tap did not reach the playback service")
+
             let deleted = await ServerSongStatusManager()
                 .deleteLocalSong(fixture.song, container: TestContainer.shared.container)
             #expect(deleted)
             #expect(!SongRelationshipLoader.hasStoreRow(fixture.song))
 
-            SongSheetHostedSupport.click(ring.frame, in: sheet, viewport: sheetHostingView.frame.size)
-            #expect(fixture.loader.requests.isEmpty, "a deleted song started loading its preview")
+            let staleFrames = await SongSheetHostedSupport.waitForAsync(
+                window: sheet,
+                hostingView: sheetHostingView
+            ) { frames in
+                frames.contains { $0.label == "Preview Ring Song" }
+            }
+            let staleRing = try #require(
+                staleFrames.first { $0.label == "Preview Ring Song" },
+                "the deleted song's preview ring did not redraw"
+            )
+            let callsBeforeStaleTap = toggleSpy.toggleCalls
+            SongSheetHostedSupport.click(staleRing.frame, in: sheet, viewport: sheetHostingView.frame.size)
+            #expect(
+                toggleSpy.toggleCalls == callsBeforeStaleTap,
+                "a deleted song's preview tap reached the playback service"
+            )
         }
     }
 
