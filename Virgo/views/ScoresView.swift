@@ -237,7 +237,8 @@ struct ScoresView: View {
         guard timing?.key != key, let chart = chart(key.chartID, of: detail.song.id) else { return }
         let loader = ChartPracticeStateLoader(initialState: detail.chart.initialPracticeState)
         await loader.load(chart: chart)
-        guard !Task.isCancelled else { return }
+        // A check that gave up has no result to keep.
+        guard !Task.isCancelled, loader.state.isResolved else { return }
         timing = CheckedTiming(key: key, state: loader.state)
     }
 
