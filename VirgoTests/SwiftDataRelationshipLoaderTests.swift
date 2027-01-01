@@ -19,13 +19,11 @@ struct SwiftDataRelationshipLoaderTests {
     func testSongRelationshipDataInitialization() {
         let data = SongRelationshipData(
             chartCount: 0,
-            measureCount: 1,
             charts: [],
             availableDifficulties: []
         )
 
         #expect(data.chartCount == 0)
-        #expect(data.measureCount == 1)
         #expect(data.charts.isEmpty)
         #expect(data.availableDifficulties.isEmpty)
     }
@@ -74,7 +72,6 @@ struct SwiftDataRelationshipLoaderTests {
             let mockSong = TestModelFactory.createSong(in: context)
             let defaultData = SongRelationshipData(
                 chartCount: 0,
-                measureCount: 1,
                 charts: [],
                 availableDifficulties: []
             )
@@ -99,7 +96,7 @@ struct SwiftDataRelationshipLoaderTests {
         }
     }
 
-    @Test("SongRelationshipLoader computes chart count, measure count, and sorted difficulties")
+    @Test("SongRelationshipLoader computes chart count and sorted difficulties")
     func testSongRelationshipLoaderComputedData() async throws {
         try await TestSetup.withTestSetup {
             let context = TestContainer.shared.context
@@ -146,11 +143,28 @@ struct SwiftDataRelationshipLoaderTests {
             #expect(published)
 
             #expect(loader.relationshipData.chartCount == 3)
-            #expect(loader.relationshipData.measureCount == 5)
             #expect(loader.relationshipData.charts.count == 3)
             #expect(loader.relationshipData.availableDifficulties == [.easy, .hard])
             #expect(loader.isLoading == false)
             loader.stopObserving()
+        }
+    }
+
+    // A card can load while its song is deleted in the background. The song still looks
+    // alive (`isDeleted == false`), and reading its charts ends the app.
+    @Test("a song deleted by a background context loads nothing")
+    func songDeletedInBackgroundLoadsNothing() async throws {
+        try await TestSetup.withTestSetup {
+            TestContainer.keepActiveStoreAlive()
+            let context = TestContainer.shared.context
+            let song = TestModelFactory.createSong(in: context)
+            song.charts = [TestModelFactory.createChart(in: context, difficulty: .easy, song: song)]
+            try context.save()
+            #expect(SongRelationshipLoader.relationshipData(for: song).availableDifficulties == [.easy])
+
+            #expect(await ServerSongStatusManager().deleteLocalSong(song, container: TestContainer.shared.container))
+
+            #expect(SongRelationshipLoader.relationshipData(for: song).charts.isEmpty)
         }
     }
 
