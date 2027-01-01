@@ -397,6 +397,8 @@ extension ScoresScreenTests {
         let rig = try await whileDeleting(other, fails: fails) { () -> ScoresScreenRig in
             let rig = ScoresScreenRig(songs: [song, other])
             #expect(!isOpen("Song", rig), "a song was read during the delete")
+            // The tasks of the first render have to run while the delete still lasts.
+            try await Task.sleep(for: .milliseconds(100))
             return rig
         }
         defer { rig.close() }
@@ -425,7 +427,7 @@ extension ScoresScreenTests {
     private func whileDeleting<Value>(
         _ song: Song,
         fails: Bool = false,
-        _ body: () throws -> Value
+        _ body: () async throws -> Value
     ) async throws -> Value {
         let container = try #require(song.modelContext).container
         let (started, permission) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
@@ -438,7 +440,8 @@ extension ScoresScreenTests {
         let deletion = Task { await manager.deleteLocalSong(song, container: container) }
         let hasStarted = await SongSheetHostedSupport.waitUntil { started.wait(timeout: .now()) == .success }
         #expect(hasStarted, "the delete never started")
-        let result = Result { try body() }
+        let result: Result<Value, Error>
+        do { result = .success(try await body()) } catch { result = .failure(error) }
         permission.signal()
         #expect(await deletion.value != fails)
         return try result.get()
