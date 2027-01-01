@@ -130,26 +130,24 @@ class SongRelationshipLoader: BaseSwiftDataRelationshipLoader<Song, SongRelation
     @MainActor
     private static func loadSongData(_ song: Song) async -> SongRelationshipData {
         // Access SwiftData relationships on MainActor to prevent data races
-        relationshipData(for: song)
+        await SongStoreLock.read { relationshipData(for: song) } ?? .empty
     }
 
     static func relationshipData(for song: Song) -> SongRelationshipData {
         // Reading a song that was deleted in the background ends the app. No note is read
         // here either: the delete would have to wait for a walk over every note.
-        SongStoreLock.read {
-            guard isModelAvailable(song), hasStoreRow(song) else { return .empty }
+        guard isModelAvailable(song), hasStoreRow(song) else { return .empty }
 
-            let validCharts = song.charts.filter { isModelAvailable($0) }
-            let difficulties = validCharts.compactMap { $0.difficulty }
-                .removingDuplicates()
-                .sorted { $0.sortOrder < $1.sortOrder }
+        let validCharts = song.charts.filter { isModelAvailable($0) }
+        let difficulties = validCharts.compactMap { $0.difficulty }
+            .removingDuplicates()
+            .sorted { $0.sortOrder < $1.sortOrder }
 
-            return SongRelationshipData(
-                chartCount: validCharts.count,
-                charts: validCharts,
-                availableDifficulties: difficulties
-            )
-        }
+        return SongRelationshipData(
+            chartCount: validCharts.count,
+            charts: validCharts,
+            availableDifficulties: difficulties
+        )
     }
 
     static func isModelAvailable(_ song: Song) -> Bool {

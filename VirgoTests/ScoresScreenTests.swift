@@ -241,6 +241,32 @@ struct ScoresScreenTests {
         await rig.wait(for: "the deleted song stayed") { rig.labels.contains("No scores yet") }
     }
 
+    @Test("a slow delete does not block Scores, which shows a change once the delete is saved")
+    func slowDelete() async throws {
+        let context = try ScoresFixtures.makeContext()
+        let gone = try ScoresFixtures.insertSong("Gone", charts: [.init(.easy, 30, [Run(score: 9)])], into: context)
+        let kept = try ScoresFixtures.insertSong("Kept", charts: [.init(.easy, 30, [Run(score: 8)])], into: context)
+        let rig = ScoresScreenRig(songs: [gone, kept])
+        defer { rig.close() }
+        #expect(isOpen("Gone", rig))
+
+        let (started, permission) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
+        let manager = ServerSongStatusManager(saveContext: { context in
+            started.signal()
+            _ = permission.wait(timeout: .now() + 10)
+            try context.save()
+        })
+        let deletion = Task { await manager.deleteLocalSong(gone, container: context.container) }
+        await rig.wait(for: "the delete never started") { started.wait(timeout: .now()) == .success }
+
+        try rig.press("Kept, Rock Masters, Best score 8")
+        #expect(isOpen("Gone", rig), "a song was read during the delete")
+        permission.signal()
+        #expect(await deletion.value)
+        await rig.wait(for: "the reload never came") { self.isOpen("Kept", rig) }
+        #expect(!rig.labels.contains { $0.contains("Gone") })
+    }
+
     @Test("a deleted song never reaches Play or preview")
     func deletedSongIsNotPlayed() async throws {
         let context = try ScoresFixtures.makeContext()
