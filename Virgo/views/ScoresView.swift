@@ -23,6 +23,8 @@ struct ScoresView: View {
     @State private var previewedSongID: PersistentIdentifier?
     /// A reload came while a delete was being saved, and runs again after it.
     @State private var isReloadWaiting = false
+    /// The player is looking at a detail, so a switch of difficulty there does not close it.
+    @State private var isDetailOpen = false
 
     @Environment(\.isDestinationActive) private var isDestinationActive
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -54,6 +56,7 @@ struct ScoresView: View {
                 .onChange(of: isReloadWaiting) { _, isWaiting in
                     if !isWaiting { reload(layout) }
                 }
+                .onChange(of: showsDetail && isDestinationActive) { _, isOpen in isDetailOpen = isOpen }
                 .onChange(of: previewBadgeIsGone(layout)) { _, isGone in
                     guard isGone else { return }
                     audioPlaybackService.stop()
@@ -66,10 +69,13 @@ struct ScoresView: View {
     // MARK: - Layout
 
     /// At narrow width: the detail instead of the list. A reload that waits for a delete leaves the
-    /// previous song in `content`, so the list stays until the chosen song is there.
+    /// previous chart in `content`, so the list stays until the chosen song and chart are there.
     private var showsDetail: Bool {
-        guard let detail = content?.detail else { return false }
-        return selection.showsDetail && detail.song.id == selection.songID
+        guard selection.showsDetail, let detail = content?.detail, detail.song.id == selection.songID else {
+            return false
+        }
+        let chosenChartID = selection.chartID ?? ScoresChart.opening(of: detail.charts)?.id
+        return isDetailOpen || detail.chart.id == chosenChartID
     }
 
     private func screen(_ layout: ScoresLayout) -> some View {

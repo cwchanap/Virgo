@@ -323,6 +323,58 @@ extension ScoresScreenTests {
         #expect(!list(rig))
     }
 
+    enum Reentry: CaseIterable {
+        case row, trophyAfterBack, trophyWithOpenDetail
+    }
+
+    @Test("narrow keeps the list during a slow delete until the chosen chart is ready", arguments: Reentry.allCases)
+    func slowDeleteWhenReopening(by reentry: Reentry) async throws {
+        let context = try ScoresFixtures.makeContext()
+        let song = try ScoresFixtures.insertSong(
+            "Song", charts: [.init(.easy, 30, [Run(score: 20)]), .init(.hard, 70, [Run(score: 80)])], into: context
+        )
+        let other = try ScoresFixtures.insertSong("Other", charts: [.init(.easy, 30, [Run(score: 9)])], into: context)
+        let hard = try #require(ScoresFixtures.chart(.hard, of: song)).persistentModelID
+        let rig = ScoresScreenRig(songs: [song, other], size: ScoresScreenRig.narrow)
+        defer { rig.close() }
+        try rig.press("Song, Rock Masters, Best score 80")
+        try rig.press("Easy, level 30")
+        #expect(rig.labels.contains("Play Song, Easy, level 30"))
+        if reentry != .trophyWithOpenDetail { try rig.press("Back to all songs") }
+        if reentry != .row {
+            rig.model.isActive = false
+            _ = rig.labels
+        }
+
+        try await whileDeleting(other, rig) {
+            if reentry == .row {
+                try rig.press("Song, Rock Masters, Best score 80")
+            } else {
+                rig.model.selection = ScoresSelection(songID: song.persistentModelID, chartID: hard, showsDetail: true)
+                rig.model.isActive = true
+            }
+            #expect(list(rig) && !isOpen("Song", rig), "the previous chart is shown")
+        }
+        await rig.wait(for: "the chosen chart never opened") { rig.labels.contains("Play Song, Hard, level 70") }
+        #expect(!list(rig))
+    }
+
+    @Test("narrow keeps the detail and its clip when the difficulty changes during a slow delete")
+    func difficultyDuringSlowDelete() async throws {
+        try await withClip(size: ScoresScreenRig.narrow) { rig, clip in
+            try await rig.loadClip(clip)
+            try await whileDeleting(rig.model.songs[1], rig) {
+                try rig.press("Hard, level 70")
+                #expect(isOpen("Clip", rig) && !list(rig), "the detail closed")
+                #expect(rig.audio.isPlaying)
+            }
+            await rig.wait(for: "the other chart never opened") {
+                rig.labels.contains { $0.hasPrefix("Play Clip, Hard") }
+            }
+            #expect(rig.audio.isPlaying && rig.clipStarts == 1)
+        }
+    }
+
     @Test("a playing clip can be paused while another song is being deleted")
     func pauseDuringSlowDelete() async throws {
         try await withClip(size: ScoresScreenRig.wide) { rig, clip in
