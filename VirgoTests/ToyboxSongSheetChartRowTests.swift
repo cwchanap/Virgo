@@ -183,8 +183,8 @@ struct ToyboxSongSheetChartRowTests {
         }
     }
 
-    @Test("a slowed-only row shows the dash chip with its spec label")
-    func slowedOnlyRowShowsDashChip() async throws {
+    @Test("a practice-only row shows the dash chip with its spec label")
+    func practiceOnlyRowShowsDashChip() async throws {
         try await TestSetup.withTestSetup {
             TestContainer.keepActiveStoreAlive()
             let medium = SongSheetFixtures.makePlayedChart(difficulty: .medium, level: 50, noteCount: 12)
@@ -208,7 +208,7 @@ struct ToyboxSongSheetChartRowTests {
             }
             let trophy = try #require(
                 frames.first { $0.label == "No best score yet. Show scores for Medium." },
-                "no slowed-only trophy control"
+                "no practice-only trophy control"
             )
             #expect(trophy.identifier == "chartScoresMedium")
             #expect(trophy.help == trophy.label)

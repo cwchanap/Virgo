@@ -54,6 +54,7 @@ struct GameplayViewModelFullSpeedScoringTests {
             #expect(vm.sessionResults?.outcome == .newBest(previousBest: nil))
             #expect(service.bestScore(for: chart) > 0)
             #expect(chart.scoreRecords.count == 1)
+            #expect(chart.scoreRecords.first?.atFullSpeed == true)
         }
     }
 
@@ -78,6 +79,34 @@ struct GameplayViewModelFullSpeedScoringTests {
             #expect(vm.sessionResults?.outcome == .practice(best: nil, saved: true))
             #expect(service.bestScore(for: chart) == 0)
             #expect(chart.scoreRecords.count == 1)
+        }
+    }
+
+    @Test("A run that changed speed and ended at 100% is saved as not full speed")
+    func testChangedSpeedRunIsSavedAsNotFullSpeed() async throws {
+        try await TestSetup.withTestSetup {
+            let chart = try makeChartInContext()
+            let service = ScorePersistenceService(modelContext: TestContainer.shared.context)
+            let vm = GameplayViewModel(
+                chart: chart,
+                metronome: MetronomeEngine(audioDriver: RecordingAudioDriver()),
+                practiceSettings: GameplayViewModelTestSupport.makeSettings(),
+                scorePersistence: service
+            )
+            await vm.loadChartData()
+            await vm.setupGameplay(loadPersistedSpeed: false)
+            vm.startPlayback()
+            vm.updateSpeed(0.75)
+            vm.updateSpeed(1)
+            for _ in 0..<4 { vm.scoreEngine.processHit(accuracy: .perfect, timingError: 0) }
+
+            vm.handlePlaybackCompletion()
+
+            let attempt = try #require(service.recentAttempts(for: chart).first)
+            #expect(attempt.speedMultiplier == 1)
+            #expect(!attempt.atFullSpeed)
+            #expect(service.bestScore(for: chart) == 0)
+            vm.cleanup()
         }
     }
 

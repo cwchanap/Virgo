@@ -26,12 +26,12 @@ enum ToyboxListDetailGalleryFixture {
     /// The full frame wired to the song list, detail card and empty prompt.
     static func frame(
         selection: Binding<String?>,
-        initialShowsDetail: Bool = false
+        showsDetail: Binding<Bool> = .constant(false)
     ) -> some View {
         ToyboxListDetailFrame(
             selection: selection,
+            showsDetail: showsDetail,
             backLabel: "Back to all songs",
-            initialShowsDetail: initialShowsDetail,
             list: { select in
                 songList(select: select, selected: selection.wrappedValue)
             },
@@ -114,13 +114,13 @@ enum ToyboxListDetailGalleryFixture {
     /// The Settings list/detail variant: a 320pt list column per the mockup.
     static func settingsFrame(
         selection: Binding<String?>,
-        initialShowsDetail: Bool = false
+        showsDetail: Binding<Bool> = .constant(false)
     ) -> some View {
         ToyboxListDetailFrame(
             selection: selection,
+            showsDetail: showsDetail,
             listWidth: 320,
             backLabel: "Back to settings",
-            initialShowsDetail: initialShowsDetail,
             list: { select in
                 settingsList(select: select, selected: selection.wrappedValue)
             },
@@ -299,7 +299,7 @@ struct ToyboxListDetailGallerySection: View {
         sectionCard("Narrow list — 520pt, selection alone never pushes") {
             ToyboxListDetailGalleryFixture.frame(
                 selection: .constant("Thunder Beat"),
-                initialShowsDetail: false
+                showsDetail: .constant(false)
             )
             .frame(width: 520, height: 320)
         }
@@ -309,7 +309,7 @@ struct ToyboxListDetailGallerySection: View {
         sectionCard("Narrow detail — 520pt, Back preserves selection") {
             ToyboxListDetailGalleryFixture.frame(
                 selection: .constant("Thunder Beat"),
-                initialShowsDetail: true
+                showsDetail: .constant(true)
             )
             .frame(width: 520, height: 320)
         }
@@ -383,7 +383,7 @@ struct ToyboxListDetailGallerySection: View {
 #Preview("List & Detail — Narrow detail 520 Light") {
     ToyboxListDetailGalleryFixture.frame(
         selection: .constant("Thunder Beat"),
-        initialShowsDetail: true
+        showsDetail: .constant(true)
     )
     .padding(24)
     .frame(width: 520, height: 832)
@@ -394,7 +394,7 @@ struct ToyboxListDetailGallerySection: View {
 #Preview("List & Detail — Narrow detail 520 Dark") {
     ToyboxListDetailGalleryFixture.frame(
         selection: .constant("Thunder Beat"),
-        initialShowsDetail: true
+        showsDetail: .constant(true)
     )
     .padding(24)
     .frame(width: 520, height: 832)

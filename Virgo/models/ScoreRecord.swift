@@ -15,6 +15,9 @@ final class ScoreRecord {
     var accuracy: Double          // hit accuracy 0–100
     var speedMultiplier: Double   // effective speed at run completion
     var playedAt: Date
+    /// Played at 100% from start to end: only such a run counts for the best score.
+    /// The default fills attempts saved before this value existed.
+    var atFullSpeed: Bool = true
     var chart: Chart?
 
     init(
@@ -23,6 +26,7 @@ final class ScoreRecord {
         accuracy: Double,
         speedMultiplier: Double,
         playedAt: Date,
+        atFullSpeed: Bool = true,
         chart: Chart? = nil
     ) {
         precondition(score >= 0, "ScoreRecord.score must be non-negative")
@@ -31,6 +35,7 @@ final class ScoreRecord {
         self.accuracy = min(max(accuracy, 0), 100)
         self.speedMultiplier = speedMultiplier
         self.playedAt = playedAt
+        self.atFullSpeed = atFullSpeed
         self.chart = chart
     }
 }

@@ -9,6 +9,7 @@ struct ToyboxControlsGallerySection: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var segmentSelection = "Downloaded"
     @State private var disabledSegmentSelection = "Server"
+    @State private var dottedSelection = Difficulty.easy
     @State private var sliderMin = 0.0
     @State private var sliderMid = 60.0
     @State private var sliderMax = 100.0
@@ -54,6 +55,15 @@ struct ToyboxControlsGallerySection: View {
                     )
                     .disabled(true)
                 }
+            }
+            stateTile("With colour dots") {
+                ToyboxSegmentedControl(
+                    selection: $dottedSelection,
+                    options: [Difficulty.easy, .medium, .hard].map {
+                        ToyboxSegmentOption(value: $0, label: $0.rawValue, dot: $0.toyboxCandy.color)
+                    },
+                    accessibilityLabel: "Difficulty"
+                )
             }
         }
     }
