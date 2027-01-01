@@ -315,22 +315,26 @@ resolve in the XCTest host.
 while screens migrate one by one; HPA-1070 removes the Engraved tokens/fonts/components after
 migration completes. The Engraved guidance above stays in force until then.
 
-**Migrated screens:** Songs (`SongsTabView` with its header, song card, narrow row and empty states,
-and the server list it hosts: `ServerSongsView` and `ServerSongRow`), Metronome, gameplay, and session results
-(`SessionResultsView`). Results are no sheet: `GameplayView` shows them in the same window, over the gameplay
-column, which stays mounted but hidden (`toyboxKeptMounted`) so Play again starts at once. All their texts come
-from one value, `SessionResultsContent`, set when a run ends. Tapping a song
-presents the Toybox song sheet (`SongSheet`, which draws copied `SongSheetContent` values because it
-deletes its own song); the difficulty picker is gone, and the sheet is the only place a song is
-deleted — the Scores list has no Delete button and `ServerSongService.deleteLocalSong` no longer
-posts a notice. UI-test seeds (`-UITesting`) record two Thunder Beat attempts (a full-speed Easy
-best and a 75% Medium run, through `ScorePersistenceService.recordAttempt`) so the sheet's score
-chips render without playing. The floating-dock shell (`ToyboxAppShell`)
-paints the ground around the dock for the selected destination: Toybox for Songs and Metronome, Engraved for the
-rest (`ShellGround`). `MetronomeScreen` draws the metronome and `MetronomeControls`, one for the whole app like
-the engine, owns the chosen tempo and time signature. Each tempo or signature set on a running `MetronomeEngine`
-restarts the bar with an accented click, so `MetronomeControls` sends a tempo only after 100 ms of stillness, and
-both together through one stop and start.
+**Migrated screens:** Songs (`SongsTabView` with its header, song card, narrow row and empty states, and the server
+list it hosts: `ServerSongsView` and `ServerSongRow`), Metronome, Scores (`ScoresView`), gameplay, and session
+results (`SessionResultsView`). Results are no sheet: `GameplayView` shows them in the same window, over the
+gameplay column, which stays mounted but hidden (`toyboxKeptMounted`) so Play again starts at once. All their texts
+come from one value, `SessionResultsContent`, set when a run ends. Tapping a song presents the Toybox song sheet
+(`SongSheet`, which draws copied `SongSheetContent` values because it deletes its own song); the difficulty picker
+is gone, and the sheet is the only place a song is deleted — Scores has no Delete button and
+`ServerSongService.deleteLocalSong` no longer posts a notice. A row's trophy control closes the sheet and shows
+that chart in Scores. `ScoresView` stays mounted behind the other screens, so it draws copied `ScoresContent`
+values too: it copies them again when it becomes active, when the song list changes and when the store saves while
+it is active, and looks a model up by ID only to play or preview it. An attempt counts for Best only if the whole
+run was at full speed (`ScoreRecord.atFullSpeed`, saved with each attempt); every other run is shown as practice.
+UI-test seeds (`-UITesting`) record two Thunder Beat attempts (a full-speed Easy best and a 75% Medium run, through
+`ScorePersistenceService.recordAttempt`) so the sheet's score chips and Scores render without playing.
+`ContentView` owns the selected destination and the `ScoresSelection`, because gameplay replaces the floating-dock
+shell (`ToyboxAppShell`): leaving gameplay returns to where it was started. The shell paints the ground around the
+dock for the selected destination: Engraved for Settings, Toybox for the rest (`ShellGround`). `MetronomeScreen`
+draws the metronome and `MetronomeControls`, one for the whole app like the engine, owns the chosen tempo and time
+signature. Each tempo or signature set on a running `MetronomeEngine` restarts the bar with an accented click, so
+`MetronomeControls` sends a tempo only after 100 ms of stillness, and both together through one stop and start.
 
 **Theme & appearance:** `ToyboxTheme.light` / `.dark` / `.resolve(_ colorScheme: ColorScheme)`;
 components read `@Environment(\.colorScheme)` directly — there is no second theme
@@ -354,7 +358,7 @@ metronome click is a round icon button.
 - Grape is progress, values, and celebration; pink is alerts and conflicts, always with a warning icon. (Status roles; the categorical mappings reuse the candy hues.)
 - For judgment and status semantics, mint/sky/sun/tomato mean Perfect/Great/Good/Miss only, on gameplay and results (labels always accompany color); the categorical level, drum and destination mappings and the metronome's beat pads reuse the candy hues (one colour per level, drum and destination).
 - 3pt outline = card or control; chips, status labels, and stat tiles are flat fills with no outline.
-- Dashed outline = unavailable only.
+- Dashed outline = unavailable only. The one exception is a practice run's bar in the Scores strip.
 - Hard offset shadows (6 cards, 4 small, 8 confirm, 2 knob), never blurred; pressed
   shadowed controls shift into their shadow footprint with zero parent reflow. Only decorative
   stickers tilt (1–3°).
@@ -386,7 +390,7 @@ cross-platform `Font(ctFont)`. `ToyboxType` roles are `ToyboxFontSpec` values ap
   `.toyboxConfirmation(...)` native sheet), `ToyboxDrumRing` + `ToyboxPreviewBadge`,
   `ToyboxDifficultyPads` (on the existing `Difficulty`), `ToyboxSticker` + `ToyboxJudgmentBadge`,
   `ToyboxStatTile`, `ToyboxProgressBar`, `ToyboxConfetti`, `ToyboxScreenHeader`,
-  `ToyboxListDetailFrame` (800pt split breakpoint, local `showsDetail` only, explicit activation
+  `ToyboxListDetailFrame` (800pt split breakpoint, `showsDetail` owned by the caller, explicit activation
   closure, no nested stack) + `ToyboxSelectableRow`.
 
 **Previews & hosted verification:** `#if DEBUG` gallery sections and Light/Dark `#Preview`s live in
@@ -440,7 +444,7 @@ Virgo/
 ├── Virgo.xcodeproj/
 ├── Virgo/
 │   ├── VirgoApp.swift           # App entry point; SwiftData Schema, MetronomeEngine, font registration
-│   ├── components/              # Reusable UI components (song rows, difficulty badges, Toybox parts)
+│   ├── components/              # Reusable UI components (song rows, the song sheet, Toybox parts)
 │   ├── views/                   # Feature views (MainMenuView is the root screen, GameplayView, etc.)
 │   │   └── subviews/            # View decompositions
 │   ├── viewmodels/              # GameplayViewModel + its 5 extension files, MetronomeControls

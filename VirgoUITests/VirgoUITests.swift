@@ -199,7 +199,6 @@ final class VirgoUITests: XCTestCase {
         _ = try requireMetronomeContent(in: app)
         requireExactlyOneSelectedDock("dock.metronome", in: app)
 
-        // Scores opens today's Downloaded Songs library (LibraryView).
         try tapDock("dock.scores", in: app)
         _ = try requireScoresContent(in: app)
         requireExactlyOneSelectedDock("dock.scores", in: app)

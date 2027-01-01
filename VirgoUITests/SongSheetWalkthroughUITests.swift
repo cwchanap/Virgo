@@ -5,7 +5,7 @@
 //  VIRGO-39 final fix wave (dispatch B): UI coverage for the live-walkthrough
 //  items no other suite covered — Play leaving the sheet (plan D.3), a preview
 //  started in the sheet surviving its close (D.4), deleting a song whose
-//  Scores list is open behind (D.5/D.6), and the macOS-only Escape cancel of
+//  scores are open behind (D.5/D.6), and the macOS-only Escape cancel of
 //  the Clear Database confirm.
 //
 
@@ -57,43 +57,6 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         app.useEnglishUSLocale()
         app.launch()
         dismissSetupAssistantIfPresent(returningTo: app)
-    }
-
-    /// Clicks a possibly-offscreen list row, scrolling boundedly until it is
-    /// hittable — every pass is a real gesture or a poll, never a fixed wait.
-    @MainActor
-    private func tapRowWhenHittable(
-        _ row: XCUIElement,
-        in app: XCUIApplication,
-        timeout: TimeInterval = 10,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !row.isHittable, Date() < deadline {
-            #if os(macOS)
-            // XCTest's positive vertical wheel delta reveals content below the
-            // viewport. AX frames use bottom-left screen coordinates, so a row
-            // above the visible area has the larger mid-Y and needs the reverse.
-            let scrollView = app.scrollViews.firstMatch
-            if scrollView.exists {
-                // A lazy row may not be realized yet; reading its frame then
-                // fails the test instead of scrolling it into existence.
-                var revealsBelow = true
-                if row.exists {
-                    revealsBelow = row.frame.midY < scrollView.frame.midY
-                }
-                scrollView.scroll(byDeltaX: 0, deltaY: revealsBelow ? 180 : -180)
-            }
-            #else
-            app.swipeUp()
-            #endif
-        }
-        guard row.isHittable else {
-            XCTFail("Expected the row to become hittable", file: file, line: line)
-            throw UITestFailure.elementNotFound("hittable row")
-        }
-        row.click()
     }
 
     /// The song card's preview badge carrying the exact label.
@@ -222,61 +185,7 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         )
     }
 
-    // MARK: - D.5/D.6 Delete with the Scores list open behind
-
-    /// Pushes a song's score list open on the Scores tab and waits for its
-    /// title (the row is a `library-song-row-` NavigationLink; scoping to
-    /// that identifier keeps the retained Songs grid's same-titled card
-    /// behind the slot from matching instead).
-    @MainActor
-    private func openScoresSongList(named songTitle: String) throws {
-        try tapDock("dock.scores", in: app)
-        _ = try requireScoresContent(in: app, timeout: 10)
-
-        let row = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
-            "library-song-row-", songTitle
-        )).firstMatch
-        try tapRowWhenHittable(row, in: app, timeout: 10)
-        // The pushed list's title rides the window toolbar on macOS as a
-        // value-only static text; the navigation bar carries it on iPad.
-        let titled = NSPredicate(format: "label == %@ OR value == %@", songTitle, songTitle)
-        XCTAssertNotNil(
-            waitForFirstExisting([
-                app.navigationBars.matching(titled).firstMatch,
-                app.staticTexts.matching(titled).firstMatch
-            ], timeout: 10),
-            "the pushed score list should be titled with the song"
-        )
-    }
-
-    /// Opens Thunder Beat's Easy chart detail — one level deeper than its
-    /// song list — and proves the seeded full-speed attempt is visible first.
-    @MainActor
-    private func openThunderBeatEasyChartDetail() throws -> String {
-        let songTitle = "Thunder Beat"
-        try openScoresSongList(named: songTitle)
-
-        let best = "Best 204,310"
-        let rowPredicate = NSPredicate(
-            format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@",
-            best,
-            best
-        )
-        guard let chartRow = waitForFirstExisting([
-            app.links.matching(rowPredicate).firstMatch,
-            app.buttons.matching(rowPredicate).firstMatch,
-            app.cells.matching(rowPredicate).firstMatch,
-            app.descendants(matching: .any).matching(rowPredicate).firstMatch
-        ], timeout: 10) else {
-            XCTFail("Thunder Beat's Easy score row should exist")
-            throw UITestFailure.elementNotFound("Thunder Beat Easy score row")
-        }
-        try tapRowWhenHittable(chartRow, in: app, timeout: 10)
-        try requireStaticText(containing: "204,310", in: app, timeout: 10)
-        try requireStaticText(containing: "100% speed", in: app, timeout: 10)
-        return songTitle
-    }
+    // MARK: - D.5/D.6 Delete with the song open in Scores behind
 
     /// Cancels the song sheet's delete confirm: the confirm dismisses and the
     /// sheet stays open with the song still in the grid.
@@ -318,40 +227,6 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         )
     }
 
-    /// Clicks the navigation Back control shared by both Scores detail levels.
-    @MainActor
-    private func clickScoresBack() throws {
-        #if os(macOS)
-        // Back rides the window toolbar on macOS (CI axtree-9: identifier
-        // 'chevron.backward', label 'Back') — not a navigation-bar button like
-        // on iPadOS.
-        let back = waitForFirstExisting(
-            [app.toolbars.buttons["chevron.backward"], app.toolbars.buttons["Back"]], timeout: 10)
-        #else
-        let back = waitForFirstExisting([
-            app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "Back")).firstMatch,
-            app.navigationBars.buttons.firstMatch
-        ], timeout: 10)
-        #endif
-        XCTAssertNotNil(back, "the pushed score detail should offer a Back control")
-        back?.click()
-    }
-
-    /// Returns from the pushed score list to the Scores root list: the pushed
-    /// detail covers the root list, which is stripped from the AX tree, so
-    /// only there is a "not in the list" check meaningful.
-    @MainActor
-    private func popBackToScoresList() throws {
-        try clickScoresBack()
-        #if os(macOS)
-        // The root list must be repopulated before the D.6 absence assertions.
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH %@", "library-song-row-")).firstMatch.waitForExistence(timeout: 10),
-            "the Scores root list should be back")
-        #endif
-        _ = try requireScoresContent(in: app, timeout: 10)
-    }
-
     @MainActor
     func testDeletingASongWhoseScoresAreOpenBehindSurvivesScoresAndRelaunch() throws {
         #if !os(macOS)
@@ -362,9 +237,14 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         XCTAssertTrue(switchToDownloadedTab(app: app))
         XCTAssertEqual(app.buttons["songsSource.downloaded"].label, "Downloaded 8")
 
-        // Leave Thunder Beat's Easy chart detail OPEN on the Scores tab —
-        // one level deeper than its song list — with its seeded attempt visible.
-        let songTitle = try openThunderBeatEasyChartDetail()
+        // Leave Thunder Beat open in Scores: the first song with attempts is its default.
+        let songTitle = "Thunder Beat"
+        try tapDock("dock.scores", in: app)
+        _ = try requireScoresContent(in: app, timeout: 10)
+        requireScores(of: songTitle, on: "Easy", in: app)
+        XCTAssertTrue(
+            scoresAttempts(startingWith: "Best score 204,310, combo", in: app).firstMatch.waitForExistence(timeout: 5)
+        )
 
         // Back to Songs; open the same song's sheet.
         try tapDock("dock.songs", in: app)
@@ -380,45 +260,20 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         // Delete for real: the sheet closes and the count drops by one.
         try confirmDelete(deleting: deleteButton, expectingCount: "Downloaded 7")
 
-        // D.6 — Scores survives. The still-pushed chart detail must invalidate
-        // itself before any Back press: no stale best score or attempt row.
+        // D.6 — Scores survives. No other seeded song has attempts, so the empty state is left.
         try tapDock("dock.scores", in: app)
         requireExactlyOneSelectedDock("dock.scores", in: app, timeout: 10)
-        XCTAssertTrue(
-            waitForStaticText(containing: "This chart is no longer available", in: app, timeout: 10),
-            "the deleted chart's detail should reach its deleted state"
-        )
-        XCTAssertTrue(
-            waitForNoElement(containing: "Play this chart to record a score", in: app, timeout: 5),
-            "the deleted chart must not keep inviting play"
-        )
-        XCTAssertTrue(
-            waitForNoElement(containing: "100% speed", in: app, timeout: 5),
-            "the deleted chart's attempt must not stay visible"
-        )
-        XCTAssertTrue(
-            waitForNoElement(containing: "204,310", in: app, timeout: 5),
-            "the deleted chart's best score must not stay visible"
-        )
-
-        // Pop the chart detail to the deleted song's (now empty) list, then
-        // pop that list and assert against the root list.
-        try clickScoresBack()
-        try requireStaticText(containing: "No charts available", in: app, timeout: 10)
-        try popBackToScoresList()
-        let deletedListRows = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
-            "library-song-row-", songTitle
-        ))
-        XCTAssertTrue(
-            deletedListRows.firstMatch.waitForNonExistence(timeout: 10),
-            "the deleted song must be gone from the Scores list"
-        )
+        let pickBeat = app.buttons["scoresPickBeatButton"]
+        XCTAssertTrue(pickBeat.waitForExistence(timeout: 10), "Scores should have nothing left to show")
+        XCTAssertFalse(app.buttons["scoresPlayButton"].exists, "the deleted song must not keep inviting play")
+        XCTAssertFalse(scoresAttempts(startingWith: "Best score 204,310", in: app).firstMatch.exists)
         XCTAssertEqual(
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Delete ")).count,
             0,
             "no Delete button may exist anywhere after a delete"
         )
+        pickBeat.click()
+        _ = try requireSongsContent(in: app, timeout: 10)
 
         // Relaunch KEEPING data (-SkipSeed, no -ResetState): still gone, count unchanged.
         relaunchKeepingData()

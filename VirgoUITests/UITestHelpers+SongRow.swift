@@ -70,19 +70,30 @@ extension XCTestCase {
         )
     }
 
-    /// Waits for the scores sheet's Done button (`chartScoresDoneButton`),
-    /// taps it, and waits until it is gone (back inside the song sheet).
-    func closeChartScoresWithDone(in app: XCUIApplication, timeout: TimeInterval = 5) throws {
-        let done = app.buttons["chartScoresDoneButton"]
+    /// Waits until Scores shows `title` open on `difficulty`, with its chart's Play enabled.
+    func requireScores(
+        of title: String,
+        on difficulty: String,
+        in app: XCUIApplication,
+        timeout: TimeInterval = 10,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let play = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ AND label BEGINSWITH %@ AND enabled == true",
+            "scoresPlayButton", "Play \(title), \(difficulty), level "
+        )).firstMatch
         XCTAssertTrue(
-            done.waitForExistence(timeout: timeout),
-            "the scores sheet should present a Done button (chartScoresDoneButton)"
+            play.waitForExistence(timeout: timeout),
+            "Scores should show \(title) on \(difficulty)",
+            file: file,
+            line: line
         )
-        done.click()
-        XCTAssertTrue(
-            done.waitForNonExistence(timeout: timeout),
-            "Done should close the scores sheet"
-        )
+    }
+
+    /// The attempts listed in Scores whose VoiceOver sentence starts with `text`.
+    func scoresAttempts(startingWith text: String, in app: XCUIApplication) -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", text))
     }
 
     /// The song-sheet trophy chip's drawn text: on macOS the chip is one
@@ -106,33 +117,5 @@ extension XCTestCase {
             "the chip should draw \(iPadDrawnText)"
         )
         #endif
-    }
-
-    /// Whole-app static texts reading `text` (label or value — macOS
-    /// exposes Text strings as value), minus those inside the covered song
-    /// sheet's trophy chips (`chartScoresEasy`/`Medium`; on macOS those
-    /// chips carry their text only in the button label, so they are
-    /// matched by `app.staticTexts` never): the remainder is the presented
-    /// scores sheet's own header plus its attempt rows.
-    @MainActor
-    func scoreTexts(_ text: String, outsideCoveredChipsIn app: XCUIApplication) -> Int {
-        let labeled = NSPredicate(format: "label == %@ OR value == %@", text, text)
-        let covered = app.buttons["chartScoresEasy"].staticTexts.matching(labeled).count
-            + app.buttons["chartScoresMedium"].staticTexts.matching(labeled).count
-        return app.staticTexts.matching(labeled).count - covered
-    }
-
-    /// The List rows (attempt rows) containing both the score's text and the
-    /// speed's text in the same row. The row cell itself has no combined
-    /// label — SwiftUI keeps its four texts as separate static texts — so
-    /// the pairing is checked against the row's subtree, which independent
-    /// whole-app queries cannot prove. Label-or-value matching: macOS
-    /// exposes the row texts as value.
-    @MainActor
-    func attemptRows(score: String, speed: String, in app: XCUIApplication) -> [XCUIElement] {
-        app.cells.allElementsBoundByIndex.filter { row in
-            row.staticTexts.matching(textContainsPredicate(score)).firstMatch.exists
-                && row.staticTexts.matching(textContainsPredicate(speed)).firstMatch.exists
-        }
     }
 }

@@ -158,7 +158,10 @@ extension XCTestCase {
     @discardableResult
     func requireScoresContent(in app: XCUIApplication, timeout: TimeInterval = 10) throws -> XCUIElement {
         try requireActiveContent("dock.scores", "Scores", in: app, timeout: timeout) {
-            app.staticTexts.matching(textContainsPredicate("Downloaded Songs")).firstMatch
+            // The song list, or the empty state's button.
+            app.buttons.matching(NSPredicate(
+                format: "identifier BEGINSWITH 'scores-song-row-' OR identifier == 'scoresPickBeatButton'"
+            )).firstMatch
         }
     }
 
