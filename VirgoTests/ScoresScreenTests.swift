@@ -241,32 +241,6 @@ struct ScoresScreenTests {
         await rig.wait(for: "the deleted song stayed") { rig.labels.contains("No scores yet") }
     }
 
-    @Test("a slow delete does not block Scores, which shows a change once the delete is saved")
-    func slowDelete() async throws {
-        let context = try ScoresFixtures.makeContext()
-        let gone = try ScoresFixtures.insertSong("Gone", charts: [.init(.easy, 30, [Run(score: 9)])], into: context)
-        let kept = try ScoresFixtures.insertSong("Kept", charts: [.init(.easy, 30, [Run(score: 8)])], into: context)
-        let rig = ScoresScreenRig(songs: [gone, kept])
-        defer { rig.close() }
-        #expect(isOpen("Gone", rig))
-
-        let (started, permission) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
-        let manager = ServerSongStatusManager(saveContext: { context in
-            started.signal()
-            _ = permission.wait(timeout: .now() + 10)
-            try context.save()
-        })
-        let deletion = Task { await manager.deleteLocalSong(gone, container: context.container) }
-        await rig.wait(for: "the delete never started") { started.wait(timeout: .now()) == .success }
-
-        try rig.press("Kept, Rock Masters, Best score 8")
-        #expect(isOpen("Gone", rig), "a song was read during the delete")
-        permission.signal()
-        #expect(await deletion.value)
-        await rig.wait(for: "the reload never came") { self.isOpen("Kept", rig) }
-        #expect(!rig.labels.contains { $0.contains("Gone") })
-    }
-
     @Test("a deleted song never reaches Play or preview")
     func deletedSongIsNotPlayed() async throws {
         let context = try ScoresFixtures.makeContext()
@@ -306,6 +280,77 @@ struct ScoresScreenTests {
         let labels = rig.labels
         #expect(labels.contains("Play Song, Hard, level 70"))
         #expect(!labels.contains { $0.contains("Easy") }, "got \(labels)")
+    }
+}
+
+// MARK: - While a delete is being saved
+
+extension ScoresScreenTests {
+    @Test("a slow delete does not block Scores, which shows a change once the delete is saved")
+    func slowDelete() async throws {
+        let context = try ScoresFixtures.makeContext()
+        let gone = try ScoresFixtures.insertSong("Gone", charts: [.init(.easy, 30, [Run(score: 9)])], into: context)
+        let kept = try ScoresFixtures.insertSong("Kept", charts: [.init(.easy, 30, [Run(score: 8)])], into: context)
+        let rig = ScoresScreenRig(songs: [gone, kept])
+        defer { rig.close() }
+        #expect(isOpen("Gone", rig))
+
+        try await whileDeleting(gone, rig) {
+            try rig.press("Kept, Rock Masters, Best score 8")
+            #expect(isOpen("Gone", rig), "a song was read during the delete")
+        }
+        await rig.wait(for: "the reload never came") { self.isOpen("Kept", rig) }
+        #expect(!rig.labels.contains { $0.contains("Gone") })
+    }
+
+    @Test("narrow keeps the list during a slow delete, and then opens the chosen song")
+    func slowDeleteWhenNarrow() async throws {
+        let context = try ScoresFixtures.makeContext()
+        let songs = try [("First", 9), ("Second", 8), ("Third", 7)].map { title, score in
+            try ScoresFixtures.insertSong(title, charts: [.init(.easy, 30, [Run(score: score)])], into: context)
+        }
+        let rig = ScoresScreenRig(songs: songs, size: ScoresScreenRig.narrow)
+        defer { rig.close() }
+        try rig.press("First, Rock Masters, Best score 9")
+        #expect(isOpen("First", rig))
+        try rig.press("Back to all songs")
+
+        try await whileDeleting(songs[2], rig) {
+            try rig.press("Second, Rock Masters, Best score 8")
+            #expect(list(rig) && !isOpen("First", rig), "the previous song is shown")
+        }
+        await rig.wait(for: "the chosen song never opened") { self.isOpen("Second", rig) }
+        #expect(!list(rig))
+    }
+
+    @Test("a playing clip can be paused while another song is being deleted")
+    func pauseDuringSlowDelete() async throws {
+        try await withClip(size: ScoresScreenRig.wide) { rig, clip in
+            try await rig.loadClip(clip)
+            #expect(rig.audio.isPlaying)
+            try await whileDeleting(rig.model.songs[1], rig) {
+                try rig.press("Pause preview of Clip")
+                #expect(!rig.audio.isPlaying)
+            }
+            #expect(!rig.audio.isPlaying && rig.clipStarts == 1)
+        }
+    }
+
+    /// Runs `body` while the background delete of `song` is being saved.
+    private func whileDeleting(_ song: Song, _ rig: ScoresScreenRig, _ body: () throws -> Void) async throws {
+        let container = try #require(song.modelContext).container
+        let (started, permission) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
+        let manager = ServerSongStatusManager(saveContext: { context in
+            started.signal()
+            _ = permission.wait(timeout: .now() + 10)
+            try context.save()
+        })
+        let deletion = Task { await manager.deleteLocalSong(song, container: container) }
+        await rig.wait(for: "the delete never started") { started.wait(timeout: .now()) == .success }
+        let result = Result { try body() }
+        permission.signal()
+        #expect(await deletion.value)
+        try result.get()
     }
 }
 

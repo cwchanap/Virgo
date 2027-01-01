@@ -109,14 +109,14 @@ struct ScoresAttempt: Identifiable, Equatable {
         return "\(score), combo \(comboText), accuracy \(accuracyText), \(speed), \(playedText)"
     }
 
-    /// `summaries` are newest first, and so is the result. The best run is the last one that
-    /// set a new best. Once it is pruned no run is marked, not even one with the same score.
-    static func attempts(from summaries: [ScoreAttemptSummary], now: Date) -> [ScoresAttempt] {
+    /// `summaries` are newest first, and so is the result. The best run is the one that set the
+    /// chart's `bestScore`. Once it is pruned no run is marked, not even one with the same score.
+    static func attempts(from summaries: [ScoreAttemptSummary], bestScore: Int, now: Date) -> [ScoresAttempt] {
         // An attempt saved before the full-speed value existed claims full speed at any speed.
         func countsForBest(_ summary: ScoreAttemptSummary) -> Bool {
             summary.atFullSpeed && PracticeSettingsService.isFullSpeed(summary.speedMultiplier)
         }
-        let bestID = summaries.first(where: \.setNewBest)?.id
+        let bestID = summaries.first { $0.setNewBest && $0.score == bestScore }?.id
         return summaries.map { summary in
             let changed = !summary.atFullSpeed && PracticeSettingsService.isFullSpeed(summary.speedMultiplier)
             return ScoresAttempt(
@@ -214,7 +214,7 @@ struct ScoresContent: Equatable {
             song: rows[selected],
             charts: charts[selected],
             chart: chart,
-            attempts: ScoresAttempt.attempts(from: summaries ?? [], now: now)
+            attempts: ScoresAttempt.attempts(from: summaries ?? [], bestScore: chart.bestScore, now: now)
         )
     }
 
