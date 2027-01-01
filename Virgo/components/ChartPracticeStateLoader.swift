@@ -39,13 +39,15 @@ final class ChartPracticeStateLoader: ObservableObject {
         // chart whose context was torn down first (CI host crash in
         // a removed picker-card test: mock chart, temporary ID,
         // discarded with its per-test container before this task ran).
-        guard !Task.isCancelled, Self.chartIsUsable(chart) else { return }
+        guard !Task.isCancelled else { return }
 
-        let chartID = chart.persistentModelID
-        let fingerprint = chart.timingFingerprint
-        guard loadedChartID != chartID || loadedFingerprint != fingerprint else { return }
+        let known = SongStoreLock.read { () -> (PersistentIdentifier, ChartTimingFingerprint, ChartPracticeState)? in
+            guard Self.chartIsUsable(chart) else { return nil }
+            return (chart.persistentModelID, chart.timingFingerprint, .initial(chart: chart))
+        }
+        guard let (chartID, fingerprint, initialState) = known,
+              loadedChartID != chartID || loadedFingerprint != fingerprint else { return }
 
-        let initialState = ChartPracticeState.initial(chart: chart)
         if initialState.isResolved {
             state = initialState
             loadedChartID = chartID
