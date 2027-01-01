@@ -104,7 +104,11 @@ struct ToyboxDrumRing: View {
 
     /// The badge diameter each ring size passes to `ToyboxPreviewBadge`.
     static func previewBadgeDiameter(for size: ToyboxDrumRingSize) -> CGFloat {
-        size == .large ? ToyboxMetrics.previewBadgeLargeDiameter : ToyboxMetrics.previewBadgeDiameter
+        switch size {
+        case .large: ToyboxMetrics.previewBadgeLargeDiameter
+        case .compact: ToyboxMetrics.previewBadgeCompactDiameter
+        case .regular, .row: ToyboxMetrics.previewBadgeDiameter
+        }
     }
 
     private let bpmText: String
