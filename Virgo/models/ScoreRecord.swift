@@ -18,6 +18,9 @@ final class ScoreRecord {
     /// Played at 100% from start to end: only such a run counts for the best score.
     /// The default fills attempts saved before this value existed.
     var atFullSpeed: Bool = true
+    /// Set a new best score. Kept with the attempt, because a later run with the same score
+    /// looks like the best one once the run that set it is pruned.
+    var setNewBest: Bool = false
     var chart: Chart?
 
     init(
@@ -27,6 +30,7 @@ final class ScoreRecord {
         speedMultiplier: Double,
         playedAt: Date,
         atFullSpeed: Bool = true,
+        setNewBest: Bool = false,
         chart: Chart? = nil
     ) {
         precondition(score >= 0, "ScoreRecord.score must be non-negative")
@@ -36,6 +40,7 @@ final class ScoreRecord {
         self.speedMultiplier = speedMultiplier
         self.playedAt = playedAt
         self.atFullSpeed = atFullSpeed
+        self.setNewBest = setNewBest
         self.chart = chart
     }
 }

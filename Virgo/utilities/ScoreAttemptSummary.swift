@@ -16,6 +16,7 @@ struct ScoreAttemptSummary: Identifiable, Equatable {
     let speedMultiplier: Double
     let playedAt: Date
     let atFullSpeed: Bool
+    let setNewBest: Bool
 
     init(
         id: PersistentIdentifier,
@@ -24,7 +25,8 @@ struct ScoreAttemptSummary: Identifiable, Equatable {
         accuracy: Double,
         speedMultiplier: Double,
         playedAt: Date,
-        atFullSpeed: Bool
+        atFullSpeed: Bool,
+        setNewBest: Bool
     ) {
         self.id = id
         self.score = score
@@ -33,5 +35,6 @@ struct ScoreAttemptSummary: Identifiable, Equatable {
         self.speedMultiplier = speedMultiplier
         self.playedAt = playedAt
         self.atFullSpeed = atFullSpeed
+        self.setNewBest = setNewBest
     }
 }

@@ -109,14 +109,14 @@ struct ScoresAttempt: Identifiable, Equatable {
         return "\(score), combo \(comboText), accuracy \(accuracyText), \(speed), \(playedText)"
     }
 
-    /// `summaries` are newest first, and so is the result. An equal score sets no new
-    /// best, so the oldest of several equal full-speed runs is the best one.
-    static func attempts(from summaries: [ScoreAttemptSummary], best: Int, now: Date) -> [ScoresAttempt] {
+    /// `summaries` are newest first, and so is the result. The best run is the last one that
+    /// set a new best. Once it is pruned no run is marked, not even one with the same score.
+    static func attempts(from summaries: [ScoreAttemptSummary], now: Date) -> [ScoresAttempt] {
         // An attempt saved before the full-speed value existed claims full speed at any speed.
         func countsForBest(_ summary: ScoreAttemptSummary) -> Bool {
             summary.atFullSpeed && PracticeSettingsService.isFullSpeed(summary.speedMultiplier)
         }
-        let bestID = summaries.last { best > 0 && $0.score == best && countsForBest($0) }?.id
+        let bestID = summaries.first(where: \.setNewBest)?.id
         return summaries.map { summary in
             let changed = !summary.atFullSpeed && PracticeSettingsService.isFullSpeed(summary.speedMultiplier)
             return ScoresAttempt(
@@ -178,35 +178,52 @@ struct ScoresContent: Equatable {
 
     /// Reads the models, so only call it outside rendering. The rows are Songs' Downloaded
     /// songs, without those whose store row is gone or that have no charts. `selectsDefault`
-    /// opens the first song with attempts when the selected one is missing.
-    init(songs: [Song], selection: ScoresSelection, selectsDefault: Bool, now: Date = Date()) {
-        // Both checks come before the first value is read: a song without its row can't be read.
-        let stored = songs.filter {
-            SongRelationshipLoader.isModelAvailable($0) && SongRelationshipLoader.hasStoreRow($0)
+    /// opens the first song with attempts when the selected one is missing. Without attempts
+    /// anywhere no song is open. Tests delete a song in `afterStoreCheck`.
+    init(
+        songs: [Song],
+        selection: ScoresSelection,
+        selectsDefault: Bool,
+        now: Date = Date(),
+        afterStoreCheck: () -> Void = {}
+    ) {
+        (rows, detail) = SongStoreLock.read {
+            // Both checks come before the first value is read: a song without its row can't be read.
+            let stored = songs.filter {
+                SongRelationshipLoader.isModelAvailable($0) && SongRelationshipLoader.hasStoreRow($0)
+            }
+            afterStoreCheck()
+            return Self.copy(stored, selection: selection, selectsDefault: selectsDefault, now: now)
         }
+    }
+
+    private static func copy(
+        _ stored: [Song], selection: ScoresSelection, selectsDefault: Bool, now: Date
+    ) -> ([ScoresSongRow], ScoresDetail?) {
         let songs = DownloadedSongsView.downloadedSongs(from: stored)
             .filter { !SongSheetContent.availableCharts(of: $0).isEmpty }
         let charts = songs.map { SongSheetContent.availableCharts(of: $0).map(ScoresChart.init) }
-        rows = zip(songs, charts).map(Self.row)
+        let rows = zip(songs, charts).map(Self.row)
+        guard rows.contains(where: \.hasAttempts) else { return (rows, nil) }
 
         let selected = rows.firstIndex { $0.id == selection.songID }
             ?? (selectsDefault ? rows.firstIndex(where: \.hasAttempts) : nil)
         guard let selected,
               let chart = charts[selected].first(where: { $0.id == selection.chartID })
                 ?? ScoresChart.opening(of: charts[selected]) else {
-            detail = nil
-            return
+            return (rows, nil)
         }
         let model = songs[selected].charts.first { $0.persistentModelID == chart.id }
         let summaries = model.flatMap { model in
             model.modelContext.map { ScorePersistenceService(modelContext: $0).recentAttempts(for: model) }
         }
-        detail = ScoresDetail(
+        let detail = ScoresDetail(
             song: rows[selected],
             charts: charts[selected],
             chart: chart,
-            attempts: ScoresAttempt.attempts(from: summaries ?? [], best: chart.bestScore, now: now)
+            attempts: ScoresAttempt.attempts(from: summaries ?? [], now: now)
         )
+        return (rows, detail)
     }
 
     private static func row(song: Song, charts: [ScoresChart]) -> ScoresSongRow {
