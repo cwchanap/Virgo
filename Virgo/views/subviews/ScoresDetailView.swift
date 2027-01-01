@@ -203,7 +203,9 @@ struct ScoresDetailView: View {
                     accessibilityIdentifier: "scoresDifficulty\(chart.difficulty.rawValue)"
                 )
             },
-            accessibilityLabel: "Difficulty"
+            accessibilityLabel: "Difficulty",
+            // Names alone are for little room: in iPad portrait the four levels just fit one row.
+            segmentPadding: withLevels ? 18 : 14
         )
     }
 
