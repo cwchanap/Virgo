@@ -37,6 +37,8 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
     @Binding var selection: SelectionValue
     let options: [ToyboxSegmentOption<SelectionValue>]
     var accessibilityLabel: String = ""
+    /// Left and right of each segment's label.
+    var segmentPadding: CGFloat = 18
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
@@ -112,7 +114,7 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.4)
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, segmentPadding)
             .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.segmentHeight)
             .background {
                 if isSelected {
