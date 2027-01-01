@@ -65,10 +65,17 @@ struct ScoresView: View {
 
     // MARK: - Layout
 
+    /// At narrow width: the detail instead of the list. A reload that waits for a delete leaves the
+    /// previous song in `content`, so the list stays until the chosen song is there.
+    private var showsDetail: Bool {
+        guard let detail = content?.detail else { return false }
+        return selection.showsDetail && detail.song.id == selection.songID
+    }
+
     private func screen(_ layout: ScoresLayout) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // At narrow width the open song has its own header.
-            if layout.isSplit || !selection.showsDetail || content?.detail == nil {
+            if layout.isSplit || !showsDetail {
                 ToyboxScreenHeader(title: "Scores", isNarrow: layout.hasCompactHeader)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
@@ -96,7 +103,7 @@ struct ScoresView: View {
                 get: { content.detail?.song.id },
                 set: { selection = ScoresSelection(songID: $0, showsDetail: selection.showsDetail) }
             ),
-            showsDetail: $selection.showsDetail,
+            showsDetail: Binding(get: { showsDetail }, set: { selection.showsDetail = $0 }),
             listWidth: layout.side + layout.listWidth + listInset,
             columnSpacing: layout.columnSpacing - listInset
         ) { select in
@@ -164,6 +171,11 @@ struct ScoresView: View {
                 onPlay(chart)
             },
             onPreview: {
+                // Pausing reads no song, so it also works while a delete is being saved.
+                if audioPlaybackService.isPlaying, audioPlaybackService.currentlyPlaying == detail.song.id {
+                    audioPlaybackService.pause()
+                    return
+                }
                 _ = SongStoreLock.tryRead {
                     guard let song = song(detail.song.id) else { return }
                     previewedSongID = detail.song.id
@@ -272,7 +284,7 @@ struct ScoresView: View {
     /// A clip never plays without its badge, which belongs to the song in the visible detail.
     private func previewBadgeIsGone(_ layout: ScoresLayout) -> Bool {
         guard let previewedSongID else { return false }
-        let visibleSongID = layout.isSplit || selection.showsDetail ? content?.detail?.song.id : nil
+        let visibleSongID = layout.isSplit || showsDetail ? content?.detail?.song.id : nil
         return !isDestinationActive || previewedSongID != visibleSongID
     }
 }

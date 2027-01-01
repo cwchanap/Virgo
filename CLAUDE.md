@@ -327,7 +327,7 @@ that chart in Scores. `ScoresView` stays mounted behind the other screens, so it
 values too: it copies them again when it becomes active, when the song list changes and when the store saves while
 it is active, and looks a model up by ID only to play or preview it. An attempt counts for Best only if the whole
 run was at full speed (`ScoreRecord.atFullSpeed`, saved with each attempt); every other run is shown as practice.
-The trophy goes to the last kept attempt with `ScoreRecord.setNewBest`, never to one that only has the same score.
+The trophy goes to the kept attempt that set the chart's best (`ScoreRecord.setNewBest`), never to one that only has the same score.
 UI-test seeds (`-UITesting`) record two Thunder Beat attempts (a full-speed Easy best and a 75% Medium run, through
 `ScorePersistenceService.recordAttempt`) so the sheet's score chips and Scores render without playing.
 `ContentView` owns the selected destination and the `ScoresSelection`, because gameplay replaces the floating-dock
