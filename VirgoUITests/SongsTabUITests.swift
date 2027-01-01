@@ -267,7 +267,7 @@ final class SongsTabUITests: XCTestCase {
     }
 
     @MainActor
-    func testSongSheetScoresShowSeededAttempts() throws {
+    func testSongSheetTrophyShowsThatChartInScores() throws {
         try tapStartButton()
 
         XCTAssertTrue(switchToDownloadedTab(app: app))
@@ -287,43 +287,36 @@ final class SongsTabUITests: XCTestCase {
         XCTAssertEqual(mediumChip.label, "No best score yet. Show scores for Medium.")
         requireChipDrawsText(mediumChip, macOSLabelFragment: "No best score yet", iPadDrawnText: "–")
 
+        // The trophy closes the sheet and shows that chart in Scores, with its seeded attempt.
         try tapScoresButton(named: "Easy", in: app, timeout: 5)
-        // The best-score header and one attempt row, paired: exactly one row
-        // containing both the seeded score's text and its speed's text.
-        try requireStaticText(containing: "204,310", in: app, timeout: 5)
-        try requireStaticText(containing: "100% speed", in: app, timeout: 5)
-        // The header ALSO carries the seeded score, separate from the row:
-        // at least two static texts carry it once the covered song sheet's
-        // trophy chips are excluded — header + attempt row, whether or not
-        // iOS exposes the covered sheet's content. A header-only change
-        // leaves one and fails here.
-        XCTAssertGreaterThanOrEqual(
-            scoreTexts("204,310", outsideCoveredChipsIn: app), 2,
-            "the seeded score must be drawn by the scores header and its attempt row beyond the covered chips"
-        )
-        XCTAssertEqual(
-            attemptRows(score: "204,310", speed: "100% speed", in: app).count,
-            1,
-            "exactly one attempt row should pair the Easy score with its speed"
-        )
-        // The AX tree settles before the rows paint; let the render catch up
-        // so the capture shows them (VIRGO-39 run-2 evidence).
-        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertTrue(app.buttons["songSheetCloseButton"].waitForNonExistence(timeout: 5))
+        _ = try requireScoresContent(in: app)
+        requireExactlyOneSelectedDock("dock.scores", in: app)
+        requireScores(of: "Thunder Beat", on: "Easy", in: app)
+        let easyAttempt = "Best score 204,310, combo 48×, accuracy 96%, speed 100%"
+        XCTAssertTrue(scoresAttempts(startingWith: easyAttempt, in: app).firstMatch.waitForExistence(timeout: 5))
         attachScreenshot(named: "scores-easy")
-        try closeChartScoresWithDone(in: app, timeout: 5)
-        _ = try waitForSongSheet(in: app, timeout: 5)
 
+        try tapDock("dock.songs", in: app)
+        _ = try requireSongsContent(in: app)
+        try openSongSheet(containing: "Thunder Beat", in: app, timeout: 10)
         try tapScoresButton(named: "Medium", in: app, timeout: 5)
-        try requireStaticText(containing: "96,420", in: app, timeout: 5)
-        try requireStaticText(containing: "75% speed", in: app, timeout: 5)
-        XCTAssertEqual(
-            attemptRows(score: "96,420", speed: "75% speed", in: app).count,
-            1,
-            "exactly one attempt row should pair the Medium score with its speed"
-        )
-        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertTrue(app.buttons["songSheetCloseButton"].waitForNonExistence(timeout: 5))
+        requireScores(of: "Thunder Beat", on: "Medium", in: app)
+        let mediumAttempt = "Score 96,420, combo 31×, accuracy 88%, practice, speed 75%"
+        XCTAssertTrue(scoresAttempts(startingWith: mediumAttempt, in: app).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(scoresAttempts(startingWith: easyAttempt, in: app).firstMatch.exists)
         attachScreenshot(named: "scores-medium")
-        try closeChartScoresWithDone(in: app, timeout: 5)
+
+        // Play starts that chart, and leaving gameplay returns to it.
+        app.buttons["scoresPlayButton"].click()
+        try requireGameplayRoot(in: app, timeout: 15)
+        try requireStaticText(containing: "Medium 50", in: app, timeout: 10)
+        try requireGameplayPlayPauseControl(in: app, timeout: 15)
+        try tapBackFromGameplay(in: app)
+        _ = try requireScoresContent(in: app)
+        requireExactlyOneSelectedDock("dock.scores", in: app)
+        requireScores(of: "Thunder Beat", on: "Medium", in: app)
     }
 
     @MainActor

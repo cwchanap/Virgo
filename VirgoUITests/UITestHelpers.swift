@@ -322,7 +322,7 @@ extension XCTestCase {
             "downloadedSongCardOpenButton-",
             "downloadedSongCard-",
             "downloaded-song-row-",
-            "library-song-row-"
+            "scores-song-row-"
         ]
     ) -> XCUIElement {
         let identifierPredicate = identifierPrefixes
