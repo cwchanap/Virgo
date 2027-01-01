@@ -68,6 +68,17 @@ struct ScoresContentTests {
         ])
     }
 
+    @Test("a song without charts is not listed and cannot be open")
+    func songWithoutCharts() throws {
+        let context = try ScoresFixtures.makeContext()
+        let empty = try ScoresFixtures.insertSong("No charts", charts: [], into: context)
+        let played = try ScoresFixtures.insertSong("Played", charts: [.init(.easy, 30, [Run(score: 9)])], into: context)
+
+        let content = content([empty, played], song: empty)
+        #expect(content.rows.map(\.title) == ["Played"])
+        #expect(content.detail?.song.title == "Played")
+    }
+
     @Test("without songs or attempts there is nothing to list; one practice run is enough")
     func hasAttempts() throws {
         let context = try ScoresFixtures.makeContext()

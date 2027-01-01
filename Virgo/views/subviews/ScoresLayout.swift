@@ -51,7 +51,8 @@ struct ScoresLayout: Equatable {
 
     var arrangement: Arrangement {
         if hasLargeText || detailWidth < 600 { return .compact }
-        return detailWidth < 760 ? .medium : .wide
+        // Without the list there is no room for the sticker outside the margin.
+        return isSplit && detailWidth >= 760 ? .wide : .medium
     }
 
     var ringSize: ToyboxDrumRingSize { isSplit && !isShort ? .regular : .compact }
