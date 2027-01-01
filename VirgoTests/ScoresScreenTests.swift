@@ -296,7 +296,7 @@ extension ScoresScreenTests {
         defer { rig.close() }
         #expect(isOpen("Gone", rig))
 
-        try await whileDeleting(gone, rig) {
+        try await whileDeleting(gone) {
             try rig.press("Kept, Rock Masters, Best score 8")
             #expect(isOpen("Gone", rig), "a song was read during the delete")
         }
@@ -316,7 +316,7 @@ extension ScoresScreenTests {
         #expect(isOpen("First", rig))
         try rig.press("Back to all songs")
 
-        try await whileDeleting(songs[2], rig) {
+        try await whileDeleting(songs[2]) {
             try rig.press("Second, Rock Masters, Best score 8")
             #expect(list(rig) && !isOpen("First", rig), "the previous song is shown")
         }
@@ -347,7 +347,7 @@ extension ScoresScreenTests {
             _ = rig.labels
         }
 
-        try await whileDeleting(other, rig) {
+        try await whileDeleting(other) {
             if reentry == .row {
                 try rig.press("Song, Rock Masters, Best score 80")
             } else {
@@ -364,7 +364,7 @@ extension ScoresScreenTests {
     func difficultyDuringSlowDelete() async throws {
         try await withClip(size: ScoresScreenRig.narrow) { rig, clip in
             try await rig.loadClip(clip)
-            try await whileDeleting(rig.model.songs[1], rig) {
+            try await whileDeleting(rig.model.songs[1]) {
                 try rig.press("Hard, level 70")
                 #expect(isOpen("Clip", rig) && !list(rig), "the detail closed")
                 #expect(rig.audio.isPlaying)
@@ -381,7 +381,7 @@ extension ScoresScreenTests {
         try await withClip(size: ScoresScreenRig.wide) { rig, clip in
             try await rig.loadClip(clip)
             #expect(rig.audio.isPlaying)
-            try await whileDeleting(rig.model.songs[1], rig) {
+            try await whileDeleting(rig.model.songs[1]) {
                 try rig.press("Pause preview of Clip")
                 #expect(!rig.audio.isPlaying)
             }
@@ -389,21 +389,59 @@ extension ScoresScreenTests {
         }
     }
 
+    @Test("Scores opened during a slow delete fills once the delete ends, also a failed one", arguments: [false, true])
+    func openedDuringSlowDelete(fails: Bool) async throws {
+        let context = try ScoresFixtures.makeContext()
+        let song = try ScoresFixtures.insertSong("Song", charts: [.init(.easy, 30, [Run(score: 9)])], into: context)
+        let other = try ScoresFixtures.insertSong("Other", charts: [.init(.easy, 30, [Run(score: 8)])], into: context)
+        let rig = try await whileDeleting(other, fails: fails) { () -> ScoresScreenRig in
+            let rig = ScoresScreenRig(songs: [song, other])
+            #expect(!isOpen("Song", rig), "a song was read during the delete")
+            return rig
+        }
+        defer { rig.close() }
+        await rig.wait(for: "the screen stayed empty") { self.isOpen("Song", rig) }
+    }
+
+    @Test("a difficulty tapped after another song's row during a slow delete keeps its song")
+    func difficultyAfterAnotherRow() async throws {
+        let context = try ScoresFixtures.makeContext()
+        let songs = try [("First", 9), ("Second", 8), ("Third", 7)].map { title, score in
+            try ScoresFixtures.insertSong(
+                title, charts: [.init(.easy, 30, [Run(score: score)]), .init(.hard, 70, [Run(score: 1)])], into: context
+            )
+        }
+        let rig = ScoresScreenRig(songs: songs)
+        defer { rig.close() }
+        try await whileDeleting(songs[2]) {
+            try rig.press("Second, Rock Masters, Best score 8")
+            try rig.press("Hard, level 70")
+        }
+        await rig.wait(for: "the last tap was lost") { rig.labels.contains("Play First, Hard, level 70") }
+    }
+
     /// Runs `body` while the background delete of `song` is being saved.
-    private func whileDeleting(_ song: Song, _ rig: ScoresScreenRig, _ body: () throws -> Void) async throws {
+    @discardableResult
+    private func whileDeleting<Value>(
+        _ song: Song,
+        fails: Bool = false,
+        _ body: () throws -> Value
+    ) async throws -> Value {
         let container = try #require(song.modelContext).container
         let (started, permission) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
         let manager = ServerSongStatusManager(saveContext: { context in
             started.signal()
             _ = permission.wait(timeout: .now() + 10)
+            if fails { throw CocoaError(.fileWriteUnknown) }
             try context.save()
         })
         let deletion = Task { await manager.deleteLocalSong(song, container: container) }
-        await rig.wait(for: "the delete never started") { started.wait(timeout: .now()) == .success }
+        let hasStarted = await SongSheetHostedSupport.waitUntil { started.wait(timeout: .now()) == .success }
+        #expect(hasStarted, "the delete never started")
         let result = Result { try body() }
         permission.signal()
-        #expect(await deletion.value)
-        try result.get()
+        #expect(await deletion.value != fails)
+        return try result.get()
     }
 }
 

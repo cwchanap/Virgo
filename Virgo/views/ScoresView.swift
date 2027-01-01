@@ -49,8 +49,8 @@ struct ScoresView: View {
                     if isDestinationActive { reload(layout) }
                 }
                 .task(id: isReloadWaiting) {
-                    guard isReloadWaiting else { return }
-                    _ = await SongStoreLock.read {}
+                    // A cancelled wait leaves the flag to the task that replaced it.
+                    guard isReloadWaiting, await SongStoreLock.read({}) != nil else { return }
                     isReloadWaiting = false
                 }
                 .onChange(of: isReloadWaiting) { _, isWaiting in
@@ -168,7 +168,10 @@ struct ScoresView: View {
             practiceState: timing?.key == key ? timing?.state ?? .loading : detail.chart.initialPracticeState,
             layout: layout,
             audioPlaybackService: audioPlaybackService,
-            onSelectChart: { selection.chartID = $0 },
+            // With the song, because another one can already be chosen while a reload waits.
+            onSelectChart: {
+                selection = ScoresSelection(songID: detail.song.id, chartID: $0, showsDetail: selection.showsDetail)
+            },
             onPlay: {
                 let found = SongStoreLock.tryRead { chart(detail.chart.id, of: detail.song.id) }
                 guard let found, let chart = found else { return }
