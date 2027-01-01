@@ -9,7 +9,7 @@ class ServerSongStatusManager: @unchecked Sendable {
 
     init(
         fileManager: ServerSongFileManager = ServerSongFileManager(),
-        saveContext: @escaping @Sendable (ModelContext) throws -> Void = { context in try SongStoreLock.save(context) },
+        saveContext: @escaping @Sendable (ModelContext) throws -> Void = { context in try context.save() },
         // Defaults to the production `.standard`-backed store. Injectable so tests
         // (and any future non-standard caller) can route the bundled-fixture
         // tombstone through an isolated `UserDefaults` suite instead of polluting
@@ -50,7 +50,7 @@ class ServerSongStatusManager: @unchecked Sendable {
             // could fail the combined save and roll back the Song deletion.
             backgroundContext.delete(songToDelete)
 
-            try saveContext(backgroundContext)
+            try SongStoreLock.delete { try saveContext(backgroundContext) }
 
             // Record the user's intent to remove a bundled demo song so the
             // startup seed path does not recreate it on the next launch.

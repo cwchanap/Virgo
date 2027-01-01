@@ -411,7 +411,8 @@ Accessing `song.charts` or `chart.notes` during UI rendering causes crashes. Use
 
 Songs are deleted in a background context, and a retained model of a deleted row still says `isDeleted == false`;
 reading it ends the app. So wrap the check (`isModelAvailable`, then `hasStoreRow`) and the reads in one
-`SongStoreLock.read { }`: the delete saves under the same lock (`SongStoreLock.save`). Keep slow work out of it.
+`await SongStoreLock.read { }`, or `tryRead { }` where the code can't wait: the delete saves under the same lock. That
+save can take seconds for a song with many notes, so the main thread must never block on the lock.
 
 ### @Observable vs @ObservableObject
 `GameplayViewModel` uses Swift 5.9's `@Observable` macro (not `ObservableObject`). This requires `import Observation` and avoids the `@Published` wrapper—all stored properties are automatically tracked.
