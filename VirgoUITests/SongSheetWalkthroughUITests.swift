@@ -237,10 +237,11 @@ final class SongSheetWalkthroughUITests: XCTestCase {
         XCTAssertTrue(switchToDownloadedTab(app: app))
         XCTAssertEqual(app.buttons["songsSource.downloaded"].label, "Downloaded 8")
 
-        // Leave Thunder Beat open in Scores: the first song with attempts is its default.
+        // Leave Thunder Beat open in Scores. A narrow Mac window starts on the list, so open it there.
         let songTitle = "Thunder Beat"
         try tapDock("dock.scores", in: app)
         _ = try requireScoresContent(in: app, timeout: 10)
+        app.buttons["scores-song-row-\(songTitle)"].click()
         requireScores(of: songTitle, on: "Easy", in: app)
         XCTAssertTrue(
             scoresAttempts(startingWith: "Best score 204,310, combo", in: app).firstMatch.waitForExistence(timeout: 5)

@@ -157,12 +157,20 @@ extension XCTestCase {
 
     @discardableResult
     func requireScoresContent(in app: XCUIApplication, timeout: TimeInterval = 10) throws -> XCUIElement {
-        try requireActiveContent("dock.scores", "Scores", in: app, timeout: timeout) {
-            // The song list, or the empty state's button.
-            app.buttons.matching(NSPredicate(
-                format: "identifier BEGINSWITH 'scores-song-row-' OR identifier == 'scoresPickBeatButton'"
-            )).firstMatch
+        // The song list, an open song in a narrow window (macOS removes the list behind it from the tree),
+        // or the empty state's button.
+        let content = waitForActiveContentCandidates("dock.scores", in: app, timeout: timeout) {
+            [
+                app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'scores-song-row-'")).firstMatch,
+                app.buttons["scoresBackButton"],
+                app.buttons["scoresPickBeatButton"]
+            ]
         }
+        guard let content else {
+            XCTFail("Expected ACTIVE Scores content (dock selected + hittable)")
+            throw UITestFailure.elementNotFound("Scores")
+        }
+        return content
     }
 
     @discardableResult
