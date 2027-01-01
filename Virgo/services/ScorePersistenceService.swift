@@ -76,22 +76,22 @@ final class ScorePersistenceService {
             return .saveFailed
         }
 
+        let isNewBest = atFullSpeed && snapshot.score > chart.bestScore
         let record = ScoreRecord(
             score: snapshot.score,
             maxCombo: snapshot.maxCombo,
             accuracy: snapshot.hitAccuracy,
             speedMultiplier: speedMultiplier,
             playedAt: now,
-            atFullSpeed: atFullSpeed
+            atFullSpeed: atFullSpeed,
+            setNewBest: isNewBest
         )
         modelContext.insert(record)
         record.chart = chart
 
         let previousBestScore = chart.bestScore
-        var isNewBest = false
-        if atFullSpeed && record.score > chart.bestScore {
+        if isNewBest {
             chart.bestScore = record.score
-            isNewBest = true
         }
 
         do {
@@ -135,7 +135,8 @@ final class ScorePersistenceService {
                     accuracy: record.accuracy,
                     speedMultiplier: record.speedMultiplier,
                     playedAt: record.playedAt,
-                    atFullSpeed: record.atFullSpeed
+                    atFullSpeed: record.atFullSpeed,
+                    setNewBest: record.setNewBest
                 )
             }
     }

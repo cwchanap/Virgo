@@ -125,6 +125,7 @@ struct ScorePersistenceServiceTests {
         #expect(attempts.map(\.score) == [90_000, 128_450])
         #expect(attempts.map(\.speedMultiplier) == [0.75, 1])
         #expect(attempts.map(\.atFullSpeed) == [true, true], "older attempts take the default")
+        #expect(attempts.map(\.setNewBest) == [false, false], "older attempts take the default")
     }
 
     @Test("ScoreAttemptSummary preserves values and supports equality")
@@ -151,7 +152,8 @@ struct ScorePersistenceServiceTests {
                 accuracy: record.accuracy,
                 speedMultiplier: record.speedMultiplier,
                 playedAt: record.playedAt,
-                atFullSpeed: record.atFullSpeed
+                atFullSpeed: record.atFullSpeed,
+                setNewBest: record.setNewBest
             )
             let copy = ScoreAttemptSummary(
                 id: record.persistentModelID,
@@ -160,7 +162,8 @@ struct ScorePersistenceServiceTests {
                 accuracy: 91.5,
                 speedMultiplier: 0.75,
                 playedAt: date,
-                atFullSpeed: true
+                atFullSpeed: true,
+                setNewBest: false
             )
 
             #expect(summary == copy)

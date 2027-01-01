@@ -37,7 +37,7 @@ class ServerSongService: ObservableObject {
         cache: ServerSongCache? = nil,
         downloader: ServerSongDownloader? = nil,
         statusManager: ServerSongStatusManager? = nil,
-        saveModelContext: @escaping (ModelContext) throws -> Void = { context in try context.save() }
+        saveModelContext: @escaping (ModelContext) throws -> Void = { context in try SongStoreLock.save(context) }
     ) {
         self.downloader = downloader ?? ServerSongDownloader(config: config)
         let resolvedStatusManager = statusManager ?? ServerSongStatusManager(saveContext: saveModelContext)

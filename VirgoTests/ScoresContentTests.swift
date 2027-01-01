@@ -30,10 +30,9 @@ struct ScoresContentTests {
     }
 
     /// The attempts of one chart with these runs, newest first.
-    private func attempts(_ runs: [Run], best: Int? = nil) throws -> ScoresDetail {
+    private func attempts(_ runs: [Run]) throws -> ScoresDetail {
         let context = try ScoresFixtures.makeContext()
         let song = try ScoresFixtures.insertSong("Song", charts: [.init(.easy, 30, runs)], into: context)
-        if let best { song.charts[0].bestScore = best }
         return try #require(content([song], song: song).detail)
     }
 
@@ -88,6 +87,7 @@ struct ScoresContentTests {
         )
         #expect(!content([]).hasAttempts)
         #expect(!content([untouched]).hasAttempts)
+        #expect(content([untouched], song: untouched).detail == nil)
         #expect(content([untouched, practised]).hasAttempts)
     }
 
@@ -167,9 +167,31 @@ struct ScoresContentTests {
         #expect(detail.stripLabel == "10 attempts, oldest first.")
     }
 
+    @Test("with the best run pruned, a later run with the same score is not marked")
+    func prunedBestWithTie() throws {
+        let best = [Run(score: 200), Run(score: 200)]
+        let kept = try attempts(best + (1...8).map { Run(score: $0) })
+        #expect(kept.attempts.map(\.score).suffix(2) == [200, 200])
+        #expect(kept.attempts.map(\.kind).suffix(2) == [.fullSpeed, .best])
+
+        let pruned = try attempts(best + (1...9).map { Run(score: $0) })
+        #expect(pruned.attempts.last?.score == 200)
+        #expect(pruned.attempts.allSatisfy { $0.kind == .fullSpeed })
+        #expect(pruned.chart.scoreState == .best(200))
+    }
+
     @Test("a slowed run saved before the full-speed value existed stays a practice run")
     func olderSlowedRun() throws {
-        let detail = try attempts([Run(score: 200, speed: 0.75, atFullSpeed: true)], best: 200)
+        let context = try ScoresFixtures.makeContext()
+        let song = try ScoresFixtures.insertSong("Song", charts: [.init(.easy, 30)], into: context)
+        // Attempts from then open with the default values.
+        context.insert(ScoreRecord(
+            score: 200, maxCombo: 1, accuracy: 90, speedMultiplier: 0.75, playedAt: ScoresFixtures.now,
+            chart: song.charts[0]
+        ))
+        try context.save()
+
+        let detail = try #require(content([song], song: song).detail)
         #expect(detail.attempts.map(\.kind) == [.practice])
         #expect(detail.attempts.map(\.speedText) == ["75%"])
     }
@@ -221,5 +243,38 @@ struct ScoresContentTests {
         #expect(content([gone, kept], song: gone).rows.map(\.title) == ["Kept"])
         #expect(content([gone, kept], song: gone).detail?.song.title == "Kept")
         #expect(before.detail?.song.title == "Gone")
+    }
+
+    /// Without the lock the delete commits in between, and the first read of a chart ends the app.
+    @Test("a delete that starts while the songs are copied waits for the copy")
+    func deleteDuringCopy() throws {
+        let context = try ScoresFixtures.makeContext()
+        for title in ["Gone", "Kept"] {
+            try ScoresFixtures.insertSong(title, charts: [.init(.easy, 30, [Run(score: 9)])], into: context)
+        }
+        // A fresh context has loaded no chart yet.
+        let reader = ModelContext(context.container)
+        let songs = try reader.fetch(FetchDescriptor<Song>(sortBy: [SortDescriptor(\.title)]))
+        let (goneID, container) = (songs[0].persistentModelID, context.container)
+        let deleted = DispatchSemaphore(value: 0)
+        func copy(afterStoreCheck: () -> Void = {}) -> ScoresContent {
+            ScoresContent(
+                songs: songs, selection: ScoresSelection(songID: goneID), selectsDefault: true,
+                now: ScoresFixtures.now, afterStoreCheck: afterStoreCheck
+            )
+        }
+
+        let during = copy {
+            DispatchQueue.global().async {
+                _ = ServerSongStatusManager().deleteStoredSong(goneID, serverSongId: nil, container: container)
+                deleted.signal()
+            }
+            #expect(deleted.wait(timeout: .now() + 0.5) == .timedOut, "the delete did not wait")
+        }
+        #expect(during.rows.map(\.title) == ["Gone", "Kept"])
+        #expect(during.detail?.attempts.map(\.score) == [9])
+
+        try #require(deleted.wait(timeout: .now() + 10) == .success, "the delete never finished")
+        #expect(copy().rows.map(\.title) == ["Kept"])
     }
 }

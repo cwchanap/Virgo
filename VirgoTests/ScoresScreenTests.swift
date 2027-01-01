@@ -312,6 +312,26 @@ extension ScoresScreenTests {
         }
     }
 
+    @Test(
+        "a clip, playing or still loading, stops when the last song with attempts is deleted",
+        arguments: [ScoresScreenRig.wide, ScoresScreenRig.narrow], [false, true]
+    )
+    func previewStopsWithoutScores(size: CGSize, loaded: Bool) async throws {
+        try await withClip(size: size, attempts: []) { rig, clip in
+            if loaded {
+                try await rig.loadClip(clip)
+                #expect(rig.audio.isPlaying)
+            }
+            let other = rig.model.songs[1]
+            await delete(other, from: try #require(other.modelContext))
+            await rig.wait(for: "the detail stayed") { rig.labels.contains("No scores yet") }
+            if !loaded { try await rig.loadClip(clip) }
+            #expect(list(rig), "the heading is gone")
+            #expect(!rig.audio.isPlaying && rig.audio.currentlyPlaying == nil)
+            #expect(rig.clipStarts == (loaded ? 1 : 0))
+        }
+    }
+
     @Test("a clip goes on when the difficulty changes", arguments: [false, true])
     func previewGoesOn(loaded: Bool) async throws {
         try await withClip(size: ScoresScreenRig.wide) { rig, clip in
@@ -325,13 +345,15 @@ extension ScoresScreenTests {
 
     /// Scores with the clip of its open song requested, but not loaded yet.
     private func withClip(
-        size: CGSize, _ body: (ScoresScreenRig, _ path: String) async throws -> Void
+        size: CGSize,
+        attempts: [Run] = [Run(score: 90)],
+        _ body: (ScoresScreenRig, _ path: String) async throws -> Void
     ) async throws {
         let clip = try AudioPlaybackServiceTests().makeTemporaryWAVPath(durationSeconds: 1)
         defer { try? FileManager.default.removeItem(atPath: clip) }
         let context = try ScoresFixtures.makeContext()
         let song = try ScoresFixtures.insertSong(
-            "Clip", previewFilePath: clip, charts: [.init(.easy, 30, [Run(score: 90)]), .init(.hard, 70)], into: context
+            "Clip", previewFilePath: clip, charts: [.init(.easy, 30, attempts), .init(.hard, 70)], into: context
         )
         let other = try ScoresFixtures.insertSong("Other", charts: [.init(.easy, 30, [Run(score: 9)])], into: context)
         let rig = ScoresScreenRig(
