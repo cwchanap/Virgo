@@ -93,12 +93,12 @@ struct ToyboxListDetailFrame<
                 // One list instance survives every mode. Remounting it in a
                 // `switch` branch would drop ScrollView position and row state
                 // on activation, Back, and every resize across the breakpoint.
+                let width = mode == .split ? listWidth : proxy.size.width
                 listContent(activate)
-                    .frame(
-                        width: mode == .split ? listWidth : proxy.size.width,
-                        alignment: .topLeading
-                    )
+                    .frame(width: width, alignment: .topLeading)
                     .toyboxKeptMounted(isHidden: mode == .detail)
+                    // On macOS the hosting view takes all the width it is offered, and centres the list in it.
+                    .frame(width: width, alignment: .topLeading)
 
                 if mode != .list {
                     detailLayer(mode: mode, width: proxy.size.width)

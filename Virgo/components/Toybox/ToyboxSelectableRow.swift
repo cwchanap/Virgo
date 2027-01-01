@@ -59,7 +59,7 @@ struct ToyboxSelectableRow<Leading: View, Trailing: View>: View {
                             .foregroundStyle(isSelected ? theme.selectedText : theme.mutedText)
                     }
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 trailing
                     .foregroundStyle(isSelected ? theme.selectedText : theme.ink)
             }

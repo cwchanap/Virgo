@@ -59,8 +59,10 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
 
     private func shell(theme: ToyboxTheme) -> some View {
         ViewThatFits(in: .horizontal) {
-            singleRow(theme: theme)
-            wrappedRows(theme: theme)
+            rows(of: options.count, theme: theme)
+            rows(of: (options.count + 1) / 2, theme: theme)
+            rows(of: 2, theme: theme)
+            rows(of: 1, theme: theme)
         }
         // strokeBorder draws INSIDE the frame, so the shell pads by outline +
         // inset: 3pt outline + 4pt inset = the exact 4pt visible gap between
@@ -75,25 +77,13 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
         )
     }
 
-    private func singleRow(theme: ToyboxTheme) -> some View {
-        HStack(spacing: ToyboxMetrics.segmentedGap) {
-            ForEach(options) { option in
-                segment(option, theme: theme)
-            }
-        }
-    }
-
-    private func wrappedRows(theme: ToyboxTheme) -> some View {
-        let split = (options.count + 1) / 2
-        return VStack(spacing: ToyboxMetrics.segmentedGap) {
-            HStack(spacing: ToyboxMetrics.segmentedGap) {
-                ForEach(Array(options.prefix(split))) { option in
-                    segment(option, theme: theme)
-                }
-            }
-            HStack(spacing: ToyboxMetrics.segmentedGap) {
-                ForEach(Array(options.dropFirst(split))) { option in
-                    segment(option, theme: theme)
+    private func rows(of length: Int, theme: ToyboxTheme) -> some View {
+        VStack(spacing: ToyboxMetrics.segmentedGap) {
+            ForEach(Array(stride(from: 0, to: options.count, by: max(1, length))), id: \.self) { start in
+                HStack(spacing: ToyboxMetrics.segmentedGap) {
+                    ForEach(options[start..<min(start + max(1, length), options.count)]) { option in
+                        segment(option, theme: theme)
+                    }
                 }
             }
         }
@@ -120,6 +110,7 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
                     .font(labelFont)
                     .foregroundStyle(isSelected ? theme.selectedText : theme.ink)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.4)
             }
             .padding(.horizontal, 18)
             .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.segmentHeight)
