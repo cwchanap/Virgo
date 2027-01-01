@@ -134,7 +134,32 @@ struct ScoresScreenRenderTests {
         }
     }
 
-    @Test("long content fits and nothing overlaps", arguments: [320, 700, 800, 1180] as [CGFloat])
+    @Test("the best score lies over the card's edge only beside the list, where there is room for it")
+    func arrangement() {
+        func arrangement(_ width: CGFloat) -> ScoresLayout.Arrangement {
+            ScoresLayout(size: CGSize(width: width, height: 744)).arrangement
+        }
+        #expect(arrangement(792) == .medium)
+        #expect(arrangement(799) == .medium)
+        #expect(arrangement(1280) == .wide)
+    }
+
+    /// The switch of `longContent` is too wide to have the sticker beside it, this one is not.
+    @Test("the best score stays in the window", arguments: [390, 792, 799, 800, 1180, 1280] as [CGFloat])
+    func bestScoreFits(width: CGFloat) async throws {
+        let songs = try Self.boardSongs(medium: Self.five)
+        let rig = ScoresScreenRig(
+            songs: songs, size: CGSize(width: width, height: 744), selection: try selection(.medium, of: songs[0])
+        )
+        defer { rig.close() }
+        let window = rig.session.hostingWindowFrame
+        let sticker = try #require(rig.session.frames().first { $0.label == "Best score 128,450" })
+        #expect(
+            sticker.frame.minX >= window.minX && sticker.frame.maxX <= window.maxX, "\(sticker.frame) in \(window)"
+        )
+    }
+
+    @Test("long content fits and nothing overlaps", arguments: [320, 700, 799, 800, 1180] as [CGFloat])
     func longContent(width: CGFloat) async throws {
         let context = try ScoresFixtures.makeContext()
         let runs = [

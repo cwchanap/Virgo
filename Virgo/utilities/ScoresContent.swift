@@ -177,10 +177,11 @@ struct ScoresContent: Equatable {
     var hasAttempts: Bool { rows.contains(where: \.hasAttempts) }
 
     /// Reads the models, so only call it outside rendering. The rows are Songs' Downloaded
-    /// songs, without those whose store row is gone. `selectsDefault` opens the first song with
-    /// attempts when the selected one is missing.
+    /// songs, without those whose store row is gone or that have no charts. `selectsDefault`
+    /// opens the first song with attempts when the selected one is missing.
     init(songs: [Song], selection: ScoresSelection, selectsDefault: Bool, now: Date = Date()) {
         let songs = DownloadedSongsView.downloadedSongs(from: songs.filter(SongRelationshipLoader.hasStoreRow))
+            .filter { !SongSheetContent.availableCharts(of: $0).isEmpty }
         let charts = songs.map { SongSheetContent.availableCharts(of: $0).map(ScoresChart.init) }
         rows = zip(songs, charts).map(Self.row)
 

@@ -70,7 +70,7 @@ Non-goals:
 
 Scores stays mounted behind Songs, where a song can be deleted. Reading a deleted SwiftData model while drawing crashes the app, so Scores follows the song sheet: it copies what it draws, outside rendering.
 
-- **Rows:** ID, title, artist, BPM, tint, whether it has a preview, best score, and whether any chart has attempts. The songs and their order are the ones Songs shows under Downloaded, and both screens share that filter.
+- **Rows:** ID, title, artist, BPM, tint, whether it has a preview, best score, and whether any chart has attempts. The songs and their order are the ones Songs shows under Downloaded, and both screens share that filter. Only songs without any chart are left out, because they can have no scores.
 - **Detail:** the song's charts, and the attempts of the selected chart only.
 
 Scores copies again when it becomes the active destination, when the song list changes, and when the store saves while it is active. A song whose store row is gone is left out. Play and preview check that the chart or song still exists before they use it.
@@ -142,8 +142,8 @@ The best row is a full-speed attempt whose score equals the chart's best. If sev
 
 | Detail width | Switch | Best score | Table |
 |---|---|---|---|
-| 760pt or more | Names and levels | Beside the switch, over the card's edge | Five columns |
-| 600 to 759pt | Names and levels | In the header, left of Play | Five columns |
+| 760pt or more, beside the list | Names and levels | Beside the switch, over the card's edge | Five columns |
+| From 600pt otherwise | Names and levels | In the header, left of Play | Five columns |
 | Less than 600pt | Names only when names and levels do not fit, then two rows with both | Under the switch | Four columns, with the date under the score |
 
 - Names alone are not used when a song has two charts of the same difficulty. VoiceOver always reads the level.
