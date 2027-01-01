@@ -180,6 +180,18 @@ struct ScoresContentTests {
         #expect(pruned.chart.scoreState == .best(200))
     }
 
+    @Test("with the clock set back between two bests, the higher one is marked")
+    func clockSetBack() throws {
+        let context = try ScoresFixtures.makeContext()
+        let song = try ScoresFixtures.insertSong("Song", charts: [.init(.easy, 30, [Run(score: 100)])], into: context)
+        ScoresFixtures.record(
+            [Run(score: 200)], on: song.charts[0], in: context, now: ScoresFixtures.now.addingTimeInterval(-60)
+        )
+        let detail = try #require(content([song], song: song).detail)
+        #expect(detail.attempts.map(\.score) == [100, 200])
+        #expect(detail.attempts.map(\.kind) == [.fullSpeed, .best])
+    }
+
     @Test("a slowed run saved before the full-speed value existed stays a practice run")
     func olderSlowedRun() throws {
         let context = try ScoresFixtures.makeContext()

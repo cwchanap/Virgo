@@ -75,7 +75,7 @@ Scores stays mounted behind Songs, where a song can be deleted. Reading a delete
 - **Rows:** ID, title, artist, BPM, tint, whether it has a preview, best score, and whether any chart has attempts. The songs and their order are the ones Songs shows under Downloaded, and both screens share that filter. Only songs without any chart are left out, because they can have no scores.
 - **Detail:** the song's charts, and the attempts of the selected chart only.
 
-Scores copies again when it becomes the active destination, when the song list changes, and when the store saves while it is active. A song whose store row is gone is left out. The background delete saves under the lock that the copy holds (`SongStoreLock`), so no song disappears halfway through a copy. That save can take seconds for a song with many notes, so the main thread never waits for it: Scores keeps what it shows and copies again once the delete is saved. Play and preview check that the chart or song still exists before they use it.
+Scores copies again when it becomes the active destination, when the song list changes, and when the store saves while it is active. A song whose store row is gone is left out. The background delete saves under the lock that the copy holds (`SongStoreLock`), so no song disappears halfway through a copy. That save can take seconds for a song with many notes, so the main thread never waits for it: Scores keeps what it shows and copies again once the delete is saved. At narrow width a song chosen meanwhile opens then, and the list stays until it does. Pausing a preview always works. Play and preview check that the chart or song still exists before they use it.
 
 That replaces the save filtering and deleted-chart screens which `SongScoresView` and `ChartScoresView` needed. If the open song disappears, the wide layout falls back to its default selection and the narrow layout returns to the list.
 
@@ -121,7 +121,7 @@ Ring, title, artist and the highest best score among the song's charts, or a das
 | Practice, other speed | dashed, no fill | the speed, muted | no |
 | Practice, ended at 100% | dashed, no fill | "Changed", muted | no |
 
-The best row is the last attempt that set a new best. An equal score does not set one. If that run is older than the kept attempts, no row and no bar is marked, and the sticker still shows the score. The legend names only the kinds of bar that are present.
+The best row is the attempt that set the chart's best score. An equal score does not set one. If that run is older than the kept attempts, no row and no bar is marked, and the sticker still shows the score. The legend names only the kinds of bar that are present.
 
 "Played" reads "Yesterday", "3 days ago" or "Last week". VoiceOver reads the strip as one sentence, such as "5 attempts, oldest first. Best 128,450. 1 practice run.", and each table row as one element.
 
