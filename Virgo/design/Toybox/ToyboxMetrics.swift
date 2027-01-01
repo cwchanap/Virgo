@@ -14,6 +14,7 @@ enum ToyboxMetrics {
     /// `previewBadgeLargeDiameter` (VIRGO-39 header).
     static let previewBadgeDiameter: CGFloat = 31
     static let previewBadgeLargeDiameter: CGFloat = 38
+    static let previewBadgeCompactDiameter: CGFloat = 24
 
     // MARK: Radii
 

@@ -17,7 +17,7 @@ Nothing on screen changes in this step.
 
 ### 2. Content
 
-- [ ] Add `ScoresContent` with unit tests: rows, default selection, the chart a song opens on, the kind of each attempt, the best row, the strip's sentence.
+- [x] Add `ScoresContent` with unit tests: rows, default selection, the chart a song opens on, the kind of each attempt, the best row, the strip's sentence.
 
 ### 3. The screen
 

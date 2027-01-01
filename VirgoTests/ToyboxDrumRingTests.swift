@@ -12,7 +12,7 @@ struct ToyboxDrumRingTests {
     func previewBadgeDiameterFollowsRingSize() {
         #expect(ToyboxDrumRing.previewBadgeDiameter(for: .large) == 38)
         #expect(ToyboxDrumRing.previewBadgeDiameter(for: .regular) == 31)
-        #expect(ToyboxDrumRing.previewBadgeDiameter(for: .compact) == 31)
+        #expect(ToyboxDrumRing.previewBadgeDiameter(for: .compact) == 24)
         #expect(ToyboxDrumRing.previewBadgeDiameter(for: .row) == 31)
     }
 
