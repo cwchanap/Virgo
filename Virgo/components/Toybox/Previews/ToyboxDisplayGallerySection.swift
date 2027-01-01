@@ -43,6 +43,7 @@ struct ToyboxDisplayGallerySection: View {
                     ToyboxSticker.virgo(compact: true)
                     ToyboxSticker.celebration("NEW HIGH SCORE!")
                     ToyboxSticker.bestScore(value: "128,450")
+                    ToyboxSticker.bestScore(value: "128,450", compact: true)
                 }
                 HStack(alignment: .center, spacing: 20) {
                     ToyboxSticker.combo(count: 32)

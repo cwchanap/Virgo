@@ -146,7 +146,8 @@ struct ChartScoresView: View {
                     maxCombo: record.maxCombo,
                     accuracy: record.accuracy,
                     speedMultiplier: record.speedMultiplier,
-                    playedAt: record.playedAt
+                    playedAt: record.playedAt,
+                    atFullSpeed: record.atFullSpeed
                 )
             }
     }

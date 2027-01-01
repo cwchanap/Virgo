@@ -47,9 +47,9 @@ enum ToyboxListDetailTransition {
 /// Toybox list + detail container: a fixed-width list column beside the
 /// detail on wide canvases (`>= 800pt`), and a Back-button detail page on
 /// narrow ones. Deliberately NOT `NavigationStack`/`NavigationSplitView` —
-/// the caller owns `selection`, the frame owns only the `showsDetail`
-/// presentation flag, and resizing between wide and narrow never resets
-/// either value.
+/// the caller owns `selection` and `showsDetail`, and resizing between wide
+/// and narrow never resets either value. Without a `backLabel` the detail
+/// draws its own way back.
 struct ToyboxListDetailFrame<
     Selection: Hashable,
     ListContent: View,
@@ -60,18 +60,18 @@ struct ToyboxListDetailFrame<
     @Binding private var selection: Selection?
     private let listWidth: CGFloat
     private let columnSpacing: CGFloat
-    private let backLabel: String
-    @State private var showsDetail: Bool
+    private let backLabel: String?
+    @Binding private var showsDetail: Bool
     private let listContent: (_ select: @escaping (Selection) -> Void) -> ListContent
     @ViewBuilder private let detail: (Selection) -> DetailContent
     @ViewBuilder private let emptyDetail: () -> EmptyDetail
 
     init(
         selection: Binding<Selection?>,
+        showsDetail: Binding<Bool>,
         listWidth: CGFloat = ToyboxMetrics.defaultListWidth,
         columnSpacing: CGFloat = ToyboxMetrics.defaultColumnSpacing,
-        backLabel: String = "Back",
-        initialShowsDetail: Bool = false,
+        backLabel: String? = nil,
         @ViewBuilder list: @escaping (_ select: @escaping (Selection) -> Void) -> ListContent,
         @ViewBuilder detail: @escaping (Selection) -> DetailContent,
         @ViewBuilder emptyDetail: @escaping () -> EmptyDetail
@@ -80,7 +80,7 @@ struct ToyboxListDetailFrame<
         self.listWidth = listWidth
         self.columnSpacing = columnSpacing
         self.backLabel = backLabel
-        _showsDetail = State(initialValue: initialShowsDetail)
+        _showsDetail = showsDetail
         self.listContent = list
         self.detail = detail
         self.emptyDetail = emptyDetail
@@ -115,8 +115,8 @@ struct ToyboxListDetailFrame<
         // it across mode branches would remount it (losing its @State,
         // focus, and scroll offset) on every resize across the breakpoint.
         VStack(alignment: .leading, spacing: mode == .detail ? 14 : 0) {
-            if mode == .detail {
-                backHeader
+            if mode == .detail, let backLabel {
+                backHeader(backLabel)
             }
             detailColumn
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -135,14 +135,14 @@ struct ToyboxListDetailFrame<
         }
     }
 
-    private var backHeader: some View {
+    private func backHeader(_ label: String) -> some View {
         Button(action: goBack) {
-            Text(backLabel)
+            Text(label)
                 .font(ToyboxType.rubik(15, weight: .extraBold))
                 .foregroundStyle(ToyboxTheme.resolve(colorScheme).ink)
         }
         .buttonStyle(ToyboxBackHeaderButtonStyle())
-        .accessibilityLabel(backLabel)
+        .accessibilityLabel(label)
     }
 
     /// Local copies keep the shared transition's `inout` calls out of the

@@ -108,6 +108,25 @@ struct ScorePersistenceServiceTests {
         }
     }
 
+    /// The file was written by the app's own models on the commit before `atFullSpeed`.
+    @Test("a store written before the full-speed value opens and keeps its attempts")
+    func testOlderStoreOpens() async throws {
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/Stores/before-virgo-43.store")
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).store")
+        try FileManager.default.copyItem(at: fixture, to: copy)
+
+        let container = try TestModelContainerFactory.makePersistentContainer(at: copy)
+        TestContainer.keepStoreAlive(container)
+        let chart = try #require(try container.mainContext.fetch(FetchDescriptor<Chart>()).first)
+        let attempts = ScorePersistenceService(modelContext: container.mainContext).recentAttempts(for: chart)
+
+        #expect(chart.bestScore == 128_450)
+        #expect(attempts.map(\.score) == [90_000, 128_450])
+        #expect(attempts.map(\.speedMultiplier) == [0.75, 1])
+        #expect(attempts.map(\.atFullSpeed) == [true, true], "older attempts take the default")
+    }
+
     @Test("ScoreAttemptSummary preserves values and supports equality")
     func testScoreAttemptSummaryValueSemantics() async throws {
         try await TestSetup.withTestSetup {
@@ -131,7 +150,8 @@ struct ScorePersistenceServiceTests {
                 maxCombo: record.maxCombo,
                 accuracy: record.accuracy,
                 speedMultiplier: record.speedMultiplier,
-                playedAt: record.playedAt
+                playedAt: record.playedAt,
+                atFullSpeed: record.atFullSpeed
             )
             let copy = ScoreAttemptSummary(
                 id: record.persistentModelID,
@@ -139,7 +159,8 @@ struct ScorePersistenceServiceTests {
                 maxCombo: 32,
                 accuracy: 91.5,
                 speedMultiplier: 0.75,
-                playedAt: date
+                playedAt: date,
+                atFullSpeed: true
             )
 
             #expect(summary == copy)

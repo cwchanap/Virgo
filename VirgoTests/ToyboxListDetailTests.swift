@@ -97,13 +97,13 @@ struct ToyboxListDetailTests {
     @MainActor
     private func seamCanvas(
         selection: Binding<String?>,
-        initialShowsDetail: Bool,
+        showsDetail: Bool,
         size: CGSize
     ) -> some View {
         ToyboxListDetailFrame(
             selection: selection,
+            showsDetail: .constant(showsDetail),
             backLabel: "Back to all songs",
-            initialShowsDetail: initialShowsDetail,
             list: { select in
                 VStack(spacing: 10) {
                     ToyboxSelectableRow(
@@ -193,20 +193,20 @@ struct ToyboxListDetailTests {
         let wide = CGSize(width: 1280, height: 832)
 
         let list = hostedAccessibilityLabels(
-            of: seamCanvas(selection: .constant("A"), initialShowsDetail: false, size: narrow),
+            of: seamCanvas(selection: .constant("A"), showsDetail: false, size: narrow),
             viewport: narrow
         )
         #expect(list.labels.contains("A") && list.labels.contains("B"), "list rows missing: \(list.labels)")
 
         let split = hostedAccessibilityLabels(
-            of: seamCanvas(selection: .constant("A"), initialShowsDetail: false, size: wide),
+            of: seamCanvas(selection: .constant("A"), showsDetail: false, size: wide),
             viewport: wide
         )
         #expect(split.labels.contains("A") && split.labels.contains("B"), "split list column rows missing")
         #expect(!split.labels.contains("Back to all songs"), "split state must have no back header")
 
         let detail = hostedAccessibilityLabels(
-            of: seamCanvas(selection: .constant("A"), initialShowsDetail: true, size: narrow),
+            of: seamCanvas(selection: .constant("A"), showsDetail: true, size: narrow),
             viewport: narrow
         )
         #expect(detail.labels.contains("Back to all songs"), "narrow detail must expose the back button label")
@@ -286,21 +286,21 @@ struct ToyboxListDetailTests {
         let narrow = CGSize(width: 520, height: 832)
 
         let wideCheck = try Self.renderCheck(
-            initialShowsDetail: false,
+            showsDetail: false,
             size: wide,
             label: "wide",
             basename: "list-detail-wide",
             directory: directory
         )
         let listCheck = try Self.renderCheck(
-            initialShowsDetail: false,
+            showsDetail: false,
             size: narrow,
             label: "narrow list",
             basename: "list-detail-narrow-list",
             directory: directory
         )
         let detailCheck = try Self.renderCheck(
-            initialShowsDetail: true,
+            showsDetail: true,
             size: narrow,
             label: "narrow detail",
             basename: "list-detail-narrow-detail",
@@ -325,7 +325,7 @@ struct ToyboxListDetailTests {
         let size = CGSize(width: 1280, height: 832)
         let check = try Self.renderCheck(
             variant: .settings,
-            initialShowsDetail: true,
+            showsDetail: true,
             size: size,
             label: "settings wide split",
             basename: "list-detail-settings",
@@ -338,7 +338,7 @@ struct ToyboxListDetailTests {
         let dump = hostedAccessibilityLabels(
             of: ToyboxListDetailGalleryFixture.settingsFrame(
                 selection: .constant("Input"),
-                initialShowsDetail: true
+                showsDetail: .constant(true)
             )
             .padding(24)
             .frame(width: size.width, height: size.height)
@@ -387,6 +387,7 @@ private final class HostedSeamState {
 /// single `NSHostingView` across every transition and resize.
 private struct HostedTestHarness: View {
     @State private var selection: String? = "A"
+    @State private var showsDetail = false
     let state: HostedSeamState
 
     /// Selection id → row display title, mirroring production's song lookup.
@@ -400,8 +401,8 @@ private struct HostedTestHarness: View {
                 get: { selection },
                 set: { selection = $0; state.selection = $0 }
             ),
+            showsDetail: $showsDetail,
             backLabel: "Back to all songs",
-            initialShowsDetail: false,
             list: { select in
                 VStack(spacing: 10) {
                     ToyboxSelectableRow(
@@ -506,7 +507,7 @@ private extension ToyboxListDetailTests {
     @MainActor
     static func renderCheck(
         variant: FixtureVariant = .songs,
-        initialShowsDetail: Bool,
+        showsDetail: Bool,
         size: CGSize,
         label: String,
         basename: String,
@@ -517,13 +518,13 @@ private extension ToyboxListDetailTests {
                 ? AnyView(
                     ToyboxListDetailGalleryFixture.settingsFrame(
                         selection: .constant("Input"),
-                        initialShowsDetail: initialShowsDetail
+                        showsDetail: .constant(showsDetail)
                     )
                 )
                 : AnyView(
                     ToyboxListDetailGalleryFixture.frame(
                         selection: .constant("Thunder Beat"),
-                        initialShowsDetail: initialShowsDetail
+                        showsDetail: .constant(showsDetail)
                     )
                 )
             return try rasterizeHostedView(

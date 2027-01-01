@@ -79,11 +79,11 @@ struct SongSheetContentTests {
     func scoreStatesFollowBestAndAttempts() throws {
         let bestWithAttempts = SwiftUICoverageFixtures.makeChart(difficulty: .easy)
         let bestWithoutAttempts = SwiftUICoverageFixtures.makeChart(difficulty: .medium)
-        let slowedOnly = SwiftUICoverageFixtures.makeChart(difficulty: .hard)
+        let practiceOnly = SwiftUICoverageFixtures.makeChart(difficulty: .hard)
         let onlyDeletedAttempt = SwiftUICoverageFixtures.makeChart(difficulty: .expert)
         let unplayed = SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 90)
         let song = makeSong(charts: [
-            bestWithAttempts, bestWithoutAttempts, slowedOnly, onlyDeletedAttempt, unplayed
+            bestWithAttempts, bestWithoutAttempts, practiceOnly, onlyDeletedAttempt, unplayed
         ])
         let context = try insert(song)
 
@@ -97,7 +97,7 @@ struct SongSheetContentTests {
         )
         let kept = ScoreRecord(
             score: 1500, maxCombo: 12, accuracy: 90, speedMultiplier: 0.75,
-            playedAt: Date(), chart: slowedOnly
+            playedAt: Date(), chart: practiceOnly
         )
         let removed = ScoreRecord(
             score: 900, maxCombo: 4, accuracy: 80, speedMultiplier: 0.5,
@@ -134,20 +134,20 @@ struct SongSheetContentTests {
         #expect(stateByID[bestWithAttempts.persistentModelID] == .best(204310))
         // A best score wins even when no attempt rows are saved at all.
         #expect(stateByID[bestWithoutAttempts.persistentModelID] == .best(204311))
-        #expect(stateByID[slowedOnly.persistentModelID] == .slowedOnly)
+        #expect(stateByID[practiceOnly.persistentModelID] == .practiceOnly)
         // The saved deletion does not count either.
         #expect(stateByID[onlyDeletedAttempt.persistentModelID] == .noAttempts)
         #expect(stateByID[unplayed.persistentModelID] == .noAttempts)
     }
 
-    @Test("a best score groups with separators; the slowed-only chip text is a dash")
+    @Test("a best score groups with separators; the practice-only chip text is a dash")
     func scoreTextGroupsAndDash() {
-        #expect(SongSheetScoreState.best(204310).chipText == "204,310")
-        #expect(SongSheetScoreState.best(204310).showsScoresControl)
-        #expect(SongSheetScoreState.slowedOnly.chipText == "–")
-        #expect(SongSheetScoreState.slowedOnly.showsScoresControl)
-        #expect(SongSheetScoreState.noAttempts.chipText == nil)
-        #expect(!SongSheetScoreState.noAttempts.showsScoresControl)
+        #expect(ChartScoreState.best(204310).chipText == "204,310")
+        #expect(ChartScoreState.best(204310).showsScoresControl)
+        #expect(ChartScoreState.practiceOnly.chipText == "–")
+        #expect(ChartScoreState.practiceOnly.showsScoresControl)
+        #expect(ChartScoreState.noAttempts.chipText == nil)
+        #expect(!ChartScoreState.noAttempts.showsScoresControl)
     }
 
     @Test("a zero-score full-speed attempt uses the neutral no-best wording")
@@ -167,7 +167,7 @@ struct SongSheetContentTests {
 
         let entry = try #require(SongSheetContent(song: song).charts.first)
 
-        #expect(entry.scoreState == .slowedOnly)
+        #expect(entry.scoreState == .practiceOnly)
         #expect(entry.scoresAccessibilityLabel == "No best score yet. Show scores for Easy.")
     }
 
@@ -185,7 +185,7 @@ struct SongSheetContentTests {
     @Test("accessibility strings match the spec verbatim")
     func accessibilityStringsAreVerbatim() {
         let playable = Chart(difficulty: .easy)
-        func entry(difficulty: Difficulty, state: SongSheetScoreState) -> SongSheetChartEntry {
+        func entry(difficulty: Difficulty, state: ChartScoreState) -> SongSheetChartEntry {
             SongSheetChartEntry(
                 id: playable.persistentModelID,
                 difficulty: difficulty,
@@ -201,7 +201,7 @@ struct SongSheetContentTests {
         #expect(best.playAccessibilityLabel == "Play Easy")
         #expect(best.scoresAccessibilityLabel == "Best score 204,310. Show scores for Easy.")
 
-        let slowed = entry(difficulty: .medium, state: .slowedOnly)
+        let slowed = entry(difficulty: .medium, state: .practiceOnly)
         #expect(slowed.scoresAccessibilityLabel == "No best score yet. Show scores for Medium.")
     }
 

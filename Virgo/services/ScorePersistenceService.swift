@@ -81,7 +81,8 @@ final class ScorePersistenceService {
             maxCombo: snapshot.maxCombo,
             accuracy: snapshot.hitAccuracy,
             speedMultiplier: speedMultiplier,
-            playedAt: now
+            playedAt: now,
+            atFullSpeed: atFullSpeed
         )
         modelContext.insert(record)
         record.chart = chart
@@ -133,7 +134,8 @@ final class ScorePersistenceService {
                     maxCombo: record.maxCombo,
                     accuracy: record.accuracy,
                     speedMultiplier: record.speedMultiplier,
-                    playedAt: record.playedAt
+                    playedAt: record.playedAt,
+                    atFullSpeed: record.atFullSpeed
                 )
             }
     }

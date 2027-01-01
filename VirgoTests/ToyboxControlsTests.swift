@@ -517,6 +517,24 @@ struct ToyboxControlsTests {
     }
 
     @MainActor
+    @Test("a segment's dot shows its colour; segments without one have none")
+    func segmentDots() throws {
+        let size = CGSize(width: 240, height: 90)
+        let mintPixels = try [ToyboxCandy.mint.color, nil].map { dot in
+            try rasterizeHostedView(
+                ToyboxSegmentedControl(
+                    selection: .constant(1),
+                    options: [ToyboxSegmentOption(value: 1, label: "Easy", dot: dot)]
+                ),
+                size: size
+            )
+            .count { channelDelta($0, RasterPixel(red: 0x35, green: 0xD6, blue: 0xAE, alpha: 255)) <= 24 }
+        }
+        #expect(mintPixels[0] > 60)
+        #expect(mintPixels[1] == 0)
+    }
+
+    @MainActor
     @Test("hosted accessibility tree exposes segment, slider and toggle labels")
     func hostedAccessibilityExposesControlLabels() {
         let viewport = CGSize(width: 640, height: 460)

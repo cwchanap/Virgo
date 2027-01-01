@@ -11,43 +11,6 @@
 import SwiftData
 import SwiftUI
 
-// MARK: - Score state
-
-/// The three score states a song-sheet chart row can show. A best score wins
-/// even when no attempt rows are saved; attempts without a positive best
-/// show a dash; no attempts shows no chip at all.
-enum SongSheetScoreState: Equatable {
-    case best(Int)
-    case slowedOnly
-    case noAttempts
-
-    /// Fixed locale, so the grouped score text never depends on the device's
-    /// or test host's region settings.
-    private static let displayLocale = Locale(identifier: "en_US")
-
-    /// Chip text: the grouped best score ("204,310") or a dash for
-    /// slowed-only; `nil` when the row shows no chip.
-    var chipText: String? {
-        switch self {
-        case .best(let score):
-            // Automatic grouping under the pinned en_US locale = thousands
-            // separators, deterministic regardless of the device region.
-            return score.formatted(
-                .number.grouping(.automatic).locale(Self.displayLocale)
-            )
-        case .slowedOnly:
-            return "–"
-        case .noAttempts:
-            return nil
-        }
-    }
-
-    /// The trophy control shows whenever there are attempts (best or slowed-only).
-    var showsScoresControl: Bool {
-        self != .noAttempts
-    }
-}
-
 // MARK: - Chart entry
 
 /// One chart's copied values for the song sheet. `@MainActor` because the
@@ -58,7 +21,7 @@ struct SongSheetChartEntry: Equatable {
     let difficulty: Difficulty
     let level: Int
     let noteCount: Int
-    let scoreState: SongSheetScoreState
+    let scoreState: ChartScoreState
     /// Copied timing fingerprint — the row's `.task(id:)` trigger. Views must
     /// never read `chart.timingFingerprint` during rendering.
     let timingFingerprint: ChartTimingFingerprint
@@ -76,7 +39,7 @@ struct SongSheetChartEntry: Equatable {
         switch scoreState {
         case .best:
             return "Best score \(scoreState.chipText ?? ""). Show scores for \(difficulty.rawValue)."
-        case .slowedOnly:
+        case .practiceOnly:
             return "No best score yet. Show scores for \(difficulty.rawValue)."
         case .noAttempts:
             return ""
@@ -164,18 +127,10 @@ struct SongSheetContent: Equatable {
             difficulty: chart.difficulty,
             level: chart.level,
             noteCount: chart.notesCount,
-            scoreState: scoreState(for: chart),
+            scoreState: ChartScoreState(chart: chart),
             timingFingerprint: chart.timingFingerprint,
             initialPracticeState: ChartPracticeState.initial(chart: chart)
         )
-    }
-
-    /// Best wins even when no attempt rows are saved; attempts without a
-    /// positive best need one non-deleted attempt; otherwise there are none.
-    private static func scoreState(for chart: Chart) -> SongSheetScoreState {
-        if chart.bestScore > 0 { return .best(chart.bestScore) }
-        if chart.scoreRecords.contains(where: { !$0.isDeleted }) { return .slowedOnly }
-        return .noAttempts
     }
 }
 

@@ -65,6 +65,7 @@ private final class HostedScrollState {
 /// not row pixels.
 private struct HostedScrollingHarness: View {
     @State private var selection: String?
+    @State private var showsDetail = false
     let state: HostedScrollState
 
     var body: some View {
@@ -73,6 +74,7 @@ private struct HostedScrollingHarness: View {
                 get: { selection },
                 set: { selection = $0; state.selection = $0 }
             ),
+            showsDetail: $showsDetail,
             backLabel: "Back",
             list: { select in
                 ScrollView {

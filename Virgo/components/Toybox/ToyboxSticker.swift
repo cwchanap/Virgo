@@ -17,7 +17,7 @@ struct ToyboxSticker: View {
         case virgoCompact
         case virgoHero(scale: CGFloat)
         case celebration(String)
-        case bestScore(label: String, value: String)
+        case bestScore(value: String, compact: Bool)
         case combo(count: Int, isBroken: Bool)
     }
 
@@ -60,9 +60,10 @@ struct ToyboxSticker: View {
         .init(kind: .celebration(text))
     }
 
-    /// e.g. label "Best score" + value "128,450" — sun slab tilted -1.5°.
-    static func bestScore(label: String = "Best score", value: String) -> ToyboxSticker {
-        .init(kind: .bestScore(label: label, value: value))
+    /// A trophy and the value, e.g. "128,450" — sun slab tilted -1.5°. VoiceOver
+    /// reads "Best score 128,450". `compact` fits beside a header's controls.
+    static func bestScore(value: String, compact: Bool = false) -> ToyboxSticker {
+        .init(kind: .bestScore(value: value, compact: compact))
     }
 
     /// Active combo tilts -3° with a shadow; the break state is flat (0°, none).
@@ -112,13 +113,14 @@ struct ToyboxSticker: View {
             Text(text)
                 .font(ToyboxType.rubik(22, weight: .black))
                 .tracking(0.44)
-        case .bestScore(let label, let value):
-            HStack(spacing: 14) {
-                Text(label)
-                    .toyboxUppercaseLabel(ToyboxType.rubik(11, weight: .extraBold), tracking: 0.77)
+        case .bestScore(let value, let compact):
+            HStack(spacing: compact ? 10 : 14) {
+                Image(systemName: "trophy.fill")
+                    .font(ToyboxType.rubik(compact ? 18 : 22, weight: .black))
                 Text(value)
-                    .font(ToyboxType.rubik(30, weight: .black))
+                    .font(ToyboxType.rubik(compact ? 24 : 30, weight: .black))
                     .monospacedDigit()
+                    .lineLimit(1)
             }
         case .combo(let count, let isBroken):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -161,10 +163,10 @@ struct ToyboxSticker: View {
                 shadowOffset: ToyboxMetrics.smallShadow,
                 rotationDegrees: 3
             )
-        case .bestScore:
+        case .bestScore(_, let compact):
             return Spec(
-                height: 64,
-                horizontalPadding: 18,
+                height: compact ? 52 : 64,
+                horizontalPadding: compact ? 14 : 18,
                 cornerRadius: 20,
                 shadowOffset: ToyboxMetrics.smallShadow,
                 rotationDegrees: -1.5
@@ -220,8 +222,8 @@ struct ToyboxSticker: View {
             return "VIRGO"
         case .celebration(let text):
             return text
-        case .bestScore(let label, let value):
-            return "\(label) \(value)"
+        case .bestScore(let value, _):
+            return "Best score \(value)"
         case .combo(let count, let isBroken):
             return isBroken ? "\(count)× Combo break" : "\(count)× Combo"
         }

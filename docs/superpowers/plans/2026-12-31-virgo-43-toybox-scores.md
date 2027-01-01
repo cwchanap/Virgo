@@ -10,10 +10,10 @@ One PR for the whole ticket. The spec owns the design values and decisions. This
 
 Nothing on screen changes in this step.
 
-- [ ] Save the full-speed value with each attempt and pass it through to the attempt summary (spec, decision 1).
-- [ ] Add the colour dot to `ToyboxSegmentedControl`, and the trophy icon to the best-score sticker. Update the gallery.
-- [ ] Let the caller of `ToyboxListDetailFrame` own whether the detail shows, and make its back row optional. Update the gallery and its tests.
-- [ ] Move the score states and the score text out of `SongSheetContent`, so that the song sheet and Scores share them.
+- [x] Save the full-speed value with each attempt and pass it through to the attempt summary (spec, decision 1).
+- [x] Add the colour dot to `ToyboxSegmentedControl`, and the trophy icon to the best-score sticker. Update the gallery.
+- [x] Let the caller of `ToyboxListDetailFrame` own whether the detail shows, and make its back row optional. Update the gallery and its tests.
+- [x] Move the score states and the score text out of `SongSheetContent`, so that the song sheet and Scores share them.
 
 ### 2. Content
 

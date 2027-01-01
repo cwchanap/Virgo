@@ -5,6 +5,8 @@ import SwiftUI
 struct ToyboxSegmentOption<Value: Hashable>: Identifiable {
     let value: Value
     let label: String
+    /// Optional colour dot in front of the label.
+    let dot: Color?
     /// Optional spoken label; defaults to the visible `label`.
     let accessibilityLabel: String?
     /// Optional identifier set on the segment's button.
@@ -13,11 +15,13 @@ struct ToyboxSegmentOption<Value: Hashable>: Identifiable {
     init(
         value: Value,
         label: String,
+        dot: Color? = nil,
         accessibilityLabel: String? = nil,
         accessibilityIdentifier: String? = nil
     ) {
         self.value = value
         self.label = label
+        self.dot = dot
         self.accessibilityLabel = accessibilityLabel
         self.accessibilityIdentifier = accessibilityIdentifier
     }
@@ -104,21 +108,30 @@ struct ToyboxSegmentedControl<SelectionValue: Hashable>: View {
         return Button {
             selection = option.value
         } label: {
-            Text(option.label)
-                .font(labelFont)
-                .foregroundStyle(isSelected ? theme.selectedText : theme.ink)
-                .lineLimit(1)
-                .padding(.horizontal, 18)
-                .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.segmentHeight)
-                .background {
-                    if isSelected {
-                        // Radius == half the 44pt segment height: a true
-                        // circular-style capsule, matching the mockup pill.
-                        RoundedRectangle(cornerRadius: ToyboxMetrics.segmentRadius, style: .circular)
-                            .fill(theme.selectedFill)
-                    }
+            HStack(spacing: 9) {
+                if let dot = option.dot {
+                    // The ring sits around the 12pt dot, as on the board.
+                    Circle()
+                        .fill(dot)
+                        .frame(width: 12, height: 12)
+                        .background { Circle().fill(theme.outline).padding(-2) }
                 }
-                .contentShape(RoundedRectangle(cornerRadius: ToyboxMetrics.segmentRadius, style: .circular))
+                Text(option.label)
+                    .font(labelFont)
+                    .foregroundStyle(isSelected ? theme.selectedText : theme.ink)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 18)
+            .frame(minWidth: ToyboxMetrics.minTouchTarget, minHeight: ToyboxMetrics.segmentHeight)
+            .background {
+                if isSelected {
+                    // Radius == half the 44pt segment height: a true
+                    // circular-style capsule, matching the mockup pill.
+                    RoundedRectangle(cornerRadius: ToyboxMetrics.segmentRadius, style: .circular)
+                        .fill(theme.selectedFill)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: ToyboxMetrics.segmentRadius, style: .circular))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(option.accessibilityLabel ?? option.label)
