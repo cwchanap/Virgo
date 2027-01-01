@@ -180,7 +180,11 @@ struct ScoresContent: Equatable {
     /// songs, without those whose store row is gone or that have no charts. `selectsDefault`
     /// opens the first song with attempts when the selected one is missing.
     init(songs: [Song], selection: ScoresSelection, selectsDefault: Bool, now: Date = Date()) {
-        let songs = DownloadedSongsView.downloadedSongs(from: songs.filter(SongRelationshipLoader.hasStoreRow))
+        // Both checks come before the first value is read: a song without its row can't be read.
+        let stored = songs.filter {
+            SongRelationshipLoader.isModelAvailable($0) && SongRelationshipLoader.hasStoreRow($0)
+        }
+        let songs = DownloadedSongsView.downloadedSongs(from: stored)
             .filter { !SongSheetContent.availableCharts(of: $0).isEmpty }
         let charts = songs.map { SongSheetContent.availableCharts(of: $0).map(ScoresChart.init) }
         rows = zip(songs, charts).map(Self.row)

@@ -90,25 +90,24 @@ struct ScoresAttemptTable: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
             played(attempt, size: 13)
-            ForEach(
-                [("Combo", attempt.comboText), ("Accuracy", attempt.accuracyText), ("Speed", attempt.speedText)],
-                id: \.0
-            ) { name, text in
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { named(name, text) }
-                    VStack(alignment: .leading, spacing: 0) { named(name, text) }
-                }
-            }
+            named("Combo", attempt.comboText)
+            named("Accuracy", attempt.accuracyText)
+            named("Speed", attempt.speedText, isMuted: attempt.kind == .practice)
         }
         .padding(.vertical, 12)
     }
 
-    @ViewBuilder
-    private func named(_ name: String, _ text: String) -> some View {
-        Text(name)
-            .font(ToyboxType.rubik(13, weight: .medium))
-            .foregroundStyle(theme.mutedText)
-        value(text)
+    private func named(_ name: String, _ text: String, isMuted: Bool = false) -> some View {
+        let parts = Group {
+            Text(name)
+                .font(ToyboxType.rubik(13, weight: .medium))
+                .foregroundStyle(theme.mutedText)
+            value(text, isMuted: isMuted)
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { parts }
+            VStack(alignment: .leading, spacing: 0) { parts }
+        }
     }
 
     // MARK: - Values
