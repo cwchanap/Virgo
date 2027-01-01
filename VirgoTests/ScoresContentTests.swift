@@ -257,14 +257,16 @@ struct ScoresContentTests {
         let songs = try reader.fetch(FetchDescriptor<Song>(sortBy: [SortDescriptor(\.title)]))
         let (goneID, container) = (songs[0].persistentModelID, context.container)
         let deleted = DispatchSemaphore(value: 0)
-        func copy(afterStoreCheck: () -> Void = {}) -> ScoresContent {
-            ScoresContent(
-                songs: songs, selection: ScoresSelection(songID: goneID), selectsDefault: true,
-                now: ScoresFixtures.now, afterStoreCheck: afterStoreCheck
-            )
+        func copy(afterStoreCheck: () -> Void = {}) throws -> ScoresContent {
+            try #require(SongStoreLock.tryRead {
+                ScoresContent(
+                    songs: songs, selection: ScoresSelection(songID: goneID), selectsDefault: true,
+                    now: ScoresFixtures.now, afterStoreCheck: afterStoreCheck
+                )
+            })
         }
 
-        let during = copy {
+        let during = try copy {
             DispatchQueue.global().async {
                 _ = ServerSongStatusManager().deleteStoredSong(goneID, serverSongId: nil, container: container)
                 deleted.signal()
@@ -275,6 +277,6 @@ struct ScoresContentTests {
         #expect(during.detail?.attempts.map(\.score) == [9])
 
         try #require(deleted.wait(timeout: .now() + 10) == .success, "the delete never finished")
-        #expect(copy().rows.map(\.title) == ["Kept"])
+        #expect(try copy().rows.map(\.title) == ["Kept"])
     }
 }

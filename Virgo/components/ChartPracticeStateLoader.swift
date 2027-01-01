@@ -41,11 +41,12 @@ final class ChartPracticeStateLoader: ObservableObject {
         // discarded with its per-test container before this task ran).
         guard !Task.isCancelled else { return }
 
-        let known = SongStoreLock.read { () -> (PersistentIdentifier, ChartTimingFingerprint, ChartPracticeState)? in
+        typealias Known = (PersistentIdentifier, ChartTimingFingerprint, ChartPracticeState)
+        let known = await SongStoreLock.read { () -> Known? in
             guard Self.chartIsUsable(chart) else { return nil }
             return (chart.persistentModelID, chart.timingFingerprint, .initial(chart: chart))
         }
-        guard let (chartID, fingerprint, initialState) = known,
+        guard let known, let (chartID, fingerprint, initialState) = known,
               loadedChartID != chartID || loadedFingerprint != fingerprint else { return }
 
         if initialState.isResolved {
@@ -57,11 +58,12 @@ final class ChartPracticeStateLoader: ObservableObject {
 
         state = .loading
         await wait()
-        guard !Task.isCancelled else { return }
 
         // Resolving walks the chart's notes, so a delete must not commit on the way.
-        let resolvedState = SongStoreLock.read { Self.chartIsUsable(chart) ? resolver(chart) : nil }
-        guard let resolvedState, !Task.isCancelled else { return }
+        let resolved = await SongStoreLock.read { () -> ChartPracticeState? in
+            Self.chartIsUsable(chart) ? resolver(chart) : nil
+        }
+        guard let resolved, let resolvedState = resolved, !Task.isCancelled else { return }
 
         state = resolvedState
         loadedChartID = chartID

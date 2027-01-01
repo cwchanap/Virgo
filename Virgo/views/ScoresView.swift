@@ -21,6 +21,8 @@ struct ScoresView: View {
     @State private var timing: CheckedTiming?
     /// The song whose preview badge was tapped last, also while its clip is still loading.
     @State private var previewedSongID: PersistentIdentifier?
+    /// A reload came while a delete was being saved, and runs again after it.
+    @State private var isReloadWaiting = false
 
     @Environment(\.isDestinationActive) private var isDestinationActive
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -43,6 +45,14 @@ struct ScoresView: View {
                     NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)
                 ) { _ in
                     if isDestinationActive { reload(layout) }
+                }
+                .task(id: isReloadWaiting) {
+                    guard isReloadWaiting else { return }
+                    _ = await SongStoreLock.read {}
+                    isReloadWaiting = false
+                }
+                .onChange(of: isReloadWaiting) { _, isWaiting in
+                    if !isWaiting { reload(layout) }
                 }
                 .onChange(of: previewBadgeIsGone(layout)) { _, isGone in
                     guard isGone else { return }
@@ -147,13 +157,14 @@ struct ScoresView: View {
             audioPlaybackService: audioPlaybackService,
             onSelectChart: { selection.chartID = $0 },
             onPlay: {
-                guard let chart = chart(detail.chart.id, of: detail.song.id) else { return }
+                let found = SongStoreLock.tryRead { chart(detail.chart.id, of: detail.song.id) }
+                guard let found, let chart = found else { return }
                 // Back from gameplay this chart is open, also if the window got narrow meanwhile.
                 selection.showsDetail = true
                 onPlay(chart)
             },
             onPreview: {
-                SongStoreLock.read {
+                _ = SongStoreLock.tryRead {
                     guard let song = song(detail.song.id) else { return }
                     previewedSongID = detail.song.id
                     audioPlaybackService.togglePlayback(for: song)
@@ -193,7 +204,13 @@ struct ScoresView: View {
 
     /// Copies the models again, and moves the selection on when its song or chart is gone.
     private func reload(_ layout: ScoresLayout) {
-        let content = ScoresContent(songs: songs, selection: selection, selectsDefault: layout.isSplit)
+        let copied = SongStoreLock.tryRead {
+            ScoresContent(songs: songs, selection: selection, selectsDefault: layout.isSplit)
+        }
+        guard let content = copied else {
+            isReloadWaiting = true
+            return
+        }
         if self.content != content { self.content = content }
 
         var selection = ScoresSelection()
@@ -209,7 +226,8 @@ struct ScoresView: View {
 
     // MARK: - Models
 
-    // Another window or the song sheet can delete a model that is still on screen here.
+    // Another window or the song sheet can delete a model that is still on screen here. Call
+    // these, and read what they return, while holding `SongStoreLock`.
 
     private func song(_ id: PersistentIdentifier) -> Song? {
         songs.first {
@@ -219,11 +237,9 @@ struct ScoresView: View {
     }
 
     private func chart(_ id: PersistentIdentifier, of songID: PersistentIdentifier) -> Chart? {
-        SongStoreLock.read {
-            song(songID).flatMap { song in
-                SongSheetContent.availableCharts(of: song).first {
-                    $0.persistentModelID == id && SongRelationshipLoader.hasStoreRow($0)
-                }
+        song(songID).flatMap { song in
+            SongSheetContent.availableCharts(of: song).first {
+                $0.persistentModelID == id && SongRelationshipLoader.hasStoreRow($0)
             }
         }
     }
@@ -241,7 +257,9 @@ struct ScoresView: View {
     }
 
     private func checkTiming(_ key: TimingKey, of detail: ScoresDetail) async {
-        guard timing?.key != key, let chart = chart(key.chartID, of: detail.song.id) else { return }
+        guard timing?.key != key else { return }
+        let found = await SongStoreLock.read { chart(key.chartID, of: detail.song.id) }
+        guard let found, let chart = found else { return }
         let loader = ChartPracticeStateLoader(initialState: detail.chart.initialPracticeState)
         await loader.load(chart: chart)
         // A check that gave up has no result to keep.
