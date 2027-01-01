@@ -346,7 +346,8 @@ private struct PreviewScreenHost: View {
             serverSongService: model.serverSongService,
             searchText: $model.searchText,
             audioPlaybackService: service,
-            onChartSelect: { _ in }
+            onChartSelect: { _ in },
+            onShowScores: { _ in }
         )
         .environment(\.isDestinationActive, model.isActive)
     }

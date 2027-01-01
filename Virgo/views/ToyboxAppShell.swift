@@ -59,9 +59,10 @@ enum AppDestination: String, CaseIterable, Identifiable, Sendable {
 /// Oversized ACTIVE content stays reachable by scrolling inside its own
 /// destination (MetronomeView owns a ScrollView); the shell only bounds.
 struct ToyboxAppShell<Content: View>: View {
+    /// Owned by `ContentView`, so it survives gameplay. A change from outside behaves like a dock tap.
+    @Binding var selection: AppDestination
     let content: (AppDestination) -> Content
 
-    @State private var selection: AppDestination
     @State private var visited: Set<AppDestination>
     /// Weak box for the window actually hosting this shell — resolved by
     /// `HostingWindowCapture` so focus resignation touches ONLY that
@@ -69,12 +70,12 @@ struct ToyboxAppShell<Content: View>: View {
     @State private var hostingWindowBox = HostingWindowBox()
 
     init(
-        initialDestination: AppDestination = .songs,
+        selection: Binding<AppDestination>,
         @ViewBuilder content: @escaping (AppDestination) -> Content
     ) {
+        _selection = selection
         self.content = content
-        _selection = State(initialValue: initialDestination)
-        _visited = State(initialValue: [initialDestination])
+        _visited = State(initialValue: [selection.wrappedValue])
     }
 
     var body: some View {
@@ -83,7 +84,7 @@ struct ToyboxAppShell<Content: View>: View {
         VStack(spacing: 0) {
             ZStack {
                 ForEach(AppDestination.allCases) { destination in
-                    if visited.contains(destination) {
+                    if destination == selection || visited.contains(destination) {
                         // Bound the slot to the proposal the GeometryReader
                         // receives (the area above the dock row) in BOTH
                         // dimensions. Without the explicit zero minimums and
@@ -104,13 +105,17 @@ struct ToyboxAppShell<Content: View>: View {
                     }
                 }
             }
-            ToyboxDock(selection: selection, onSelect: select)
+            ToyboxDock(selection: selection, onSelect: { selection = $0 })
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, ToyboxMetrics.dockBottomOffset)
         }
+        .onChange(of: selection) { _, destination in
+            visited.insert(destination)
+            resignStaleFocus()
+        }
         // Slots are clipped to the area above the dock; paint the destination's
         // ground here so the dock and status-bar bands match it.
-        .modifier(ShellGround(isToybox: selection == .songs || selection == .metronome))
+        .modifier(ShellGround(isToybox: selection != .settings))
         .tint(Palette.vermillion)
         // `.contain` keeps the container named without swallowing its
         // children: slot content and the four dock buttons (dock.* ids)
@@ -123,13 +128,6 @@ struct ToyboxAppShell<Content: View>: View {
         }
     }
 
-    private func select(_ destination: AppDestination) {
-        guard destination != selection else { return }
-        visited.insert(destination)
-        selection = destination
-        resignStaleFocus()
-    }
-
     /// Focus resignation is SHELL-SPECIFIC (never in the shared
     /// kept-mounted modifier): a parent container's focus binding cannot
     /// clear a binding owned by a descendant text field or capture
@@ -140,8 +138,8 @@ struct ToyboxAppShell<Content: View>: View {
     /// windows/sheets keep their responders untouched. The hosting
     /// window is resolved by `HostingWindowCapture` (not assumed to be
     /// the key window, which a Cmd-shortcut switch or a non-key hosted
-    /// window would violate). Called only on a real selection change —
-    /// reselect returns above and never touches focus.
+    /// window would violate). Called only on a real selection change, so
+    /// reselecting never touches focus.
     private func resignStaleFocus() {
         #if os(macOS)
         guard let window = hostingWindowBox.window,
@@ -155,9 +153,9 @@ struct ToyboxAppShell<Content: View>: View {
 
 // MARK: - Ground
 
-/// The ground behind the dock. Songs and Metronome are on Toybox; the others keep the old
-/// ground until their own tickets (VIRGO-46 removes the choice). Every
-/// destination still gets the old `VirgoTheme`, which the other screens draw with.
+/// The ground behind the dock. Settings keeps the old ground until its own ticket (VIRGO-46
+/// removes the choice). Every destination still gets the old `VirgoTheme`, which Settings
+/// draws with.
 private struct ShellGround: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     let isToybox: Bool

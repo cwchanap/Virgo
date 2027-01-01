@@ -34,6 +34,7 @@ private struct DeleteStateCanvas: View {
                 previewState: .idle,
                 isCompactWidth: false,
                 onPlay: { _ in },
+                onScores: { _ in },
                 onPreviewTap: {},
                 onClose: onClose,
                 onDelete: onDelete

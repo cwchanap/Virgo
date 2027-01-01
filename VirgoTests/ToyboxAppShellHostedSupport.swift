@@ -144,14 +144,20 @@ struct ShellStandInView: View {
     }
 }
 
+/// The owner of the selected destination, as `ContentView` is in the app.
+final class ShellSelection: ObservableObject {
+    @Published var destination = AppDestination.songs
+}
+
 struct ShellTestHarness: View {
+    @ObservedObject var selection = ShellSelection()
     let state: ShellStandInState
     let showsScrollList: Bool
     var showsTintProbe: Bool = false
     var metronomeOversized: Bool = false
 
     var body: some View {
-        ToyboxAppShell { destination in
+        ToyboxAppShell(selection: $selection.destination) { destination in
             ShellStandInView(
                 destination: destination,
                 state: state,

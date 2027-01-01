@@ -4,60 +4,12 @@
 //
 //  The Toybox song sheet (VIRGO-39). Draws copied `SongSheetContent` values —
 //  never a `Song` or `Chart` — one `SongSheetChartRow` per chart, the preview
-//  ring, Close and "Delete song…". One scores sheet for the whole song sheet.
+//  ring, Close and "Delete song…".
 //  The sheet owns the delete confirm, its inert deleting state and inline failure.
 //
 
 import SwiftData
 import SwiftUI
-
-// MARK: - Scores sheet state
-
-/// Which chart's scores are open — one scores sheet for the whole song sheet,
-/// not one per row. Injectable so tests can assert the presented target
-/// without depending on a real second presentation.
-@MainActor
-final class SongSheetScoresState: ObservableObject {
-    @Published var chart: Chart?
-}
-
-// MARK: - Scores sheet content
-
-/// The presented scores sheet: today's `ChartScoresView` with a Done button
-/// that closes it. The Done button belongs to this sheet — NOT to
-/// `ChartScoresView`, which the Scores tab presents with Back.
-struct SongSheetScores: View {
-    let chart: Chart
-    let onDone: () -> Void
-
-    #if os(macOS)
-    /// Sized so the best-score header plus at least three attempt rows fit in
-    /// a content-sized macOS sheet (see the body comment).
-    private static let contentMinHeight: CGFloat = 300
-    #endif
-
-    var body: some View {
-        NavigationStack {
-            ChartScoresView(chart: chart)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done", action: onDone)
-                            .accessibilityIdentifier("chartScoresDoneButton")
-                    }
-                }
-        }
-        #if os(macOS)
-        // CI's macOS scores-sheet screenshots (VIRGO-39) showed the best-score
-        // header and the Done button with nothing between them: a `List` has no
-        // intrinsic height, so a content-sized macOS sheet hugs the header and
-        // gives the list nothing. The minimum keeps the header plus at least
-        // three attempt rows visible; more attempts scroll inside the list.
-        // iPad needs nothing — its sheet has a fixed form height.
-        .frame(minHeight: Self.contentMinHeight)
-        .onExitCommand(perform: onDone)
-        #endif
-    }
-}
 
 // MARK: - Sheet
 
@@ -65,11 +17,12 @@ struct SongSheetScores: View {
 struct SongSheet: View {
     /// The copied values and the chart references they pair with, built once
     /// when the song is tapped. Drawing reads `prepared.content` alone; the
-    /// references only play, open scores and start timing checks.
+    /// references only play, show scores and start timing checks.
     private let prepared: SongSheetPrepared
     private let previewState: ToyboxPreviewState
     private let isCompactWidth: Bool
     private let onPlay: (Chart) -> Void
+    private let onScores: (Chart) -> Void
     private let onPreviewTap: () -> Void
     private let onClose: () -> Void
     /// The delete work itself: stops the clip and deletes through
@@ -79,7 +32,6 @@ struct SongSheet: View {
     /// Per-row loader override (tests); `nil` gives each row its own loader.
     private let rowLoaderOverride: ((Chart) -> ChartPracticeStateLoader?)?
 
-    @StateObject private var scores: SongSheetScoresState
     /// The delete confirm is presented.
     @State private var isConfirmPresented = false
     /// A delete is running: the sheet cannot close and everything else is inert.
@@ -93,41 +45,36 @@ struct SongSheet: View {
         previewState: ToyboxPreviewState,
         isCompactWidth: Bool,
         onPlay: @escaping (Chart) -> Void,
+        onScores: @escaping (Chart) -> Void,
         onPreviewTap: @escaping () -> Void,
         onClose: @escaping () -> Void,
         onDelete: @escaping () async -> Bool,
-        scores: SongSheetScoresState? = nil,
         rowLoaderOverride: ((Chart) -> ChartPracticeStateLoader?)? = nil
     ) {
         self.prepared = prepared
         self.previewState = previewState
         self.isCompactWidth = isCompactWidth
         self.onPlay = onPlay
+        self.onScores = onScores
         self.onPreviewTap = onPreviewTap
         self.onClose = onClose
         self.onDelete = onDelete
         self.rowLoaderOverride = rowLoaderOverride
-        // Created here (not as a default argument): default expressions
-        // evaluate nonisolated, and the state holder is MainActor-isolated.
-        self._scores = StateObject(wrappedValue: scores ?? SongSheetScoresState())
     }
 
     var body: some View {
         ScrollView {
             sheetContent
         }
-            .sheet(item: $scores.chart) { chart in
-                SongSheetScores(chart: chart, onDone: { scores.chart = nil })
-            }
             // Decision 3: the sheet cannot close while it deletes. Close is
             // inert (the content is disabled below) and the system's own
             // dismissal — swipe down, macOS Escape — is blocked; the macOS
-            // Escape hook closes through the normal path only when no nested
-            // modal (delete confirm or scores sheet) owns it.
-            .interactiveDismissDisabled(isDeleting || isConfirmPresented || scores.chart != nil)
+            // Escape hook closes through the normal path only when the
+            // delete confirm does not own it.
+            .interactiveDismissDisabled(isDeleting || isConfirmPresented)
             #if os(macOS)
             .onExitCommand {
-                guard !isDeleting, !isConfirmPresented, scores.chart == nil else { return }
+                guard !isDeleting, !isConfirmPresented else { return }
                 onClose()
             }
             #endif
@@ -244,7 +191,7 @@ struct SongSheet: View {
                     },
                     onScores: {
                         guard Self.isStillPresent(chart) else { return }
-                        scores.chart = chart
+                        onScores(chart)
                     },
                     loader: rowLoaderOverride?(chart)
                 )

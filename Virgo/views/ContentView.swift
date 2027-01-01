@@ -23,6 +23,9 @@ struct ContentView: View {
     @StateObject private var audioPlaybackService = AudioPlaybackService()
     @State private var searchText = ""
     @State private var gameplayNavigation = GameplayNavigationState()
+    /// Kept here because gameplay replaces the shell: leaving it returns to where it was started.
+    @State private var selectedDestination = AppDestination.songs
+    @State private var scoresSelection = ScoresSelection()
     @State private var isPreparingStartupData =
         ContentStartupPolicy.shouldPrepareBeforeFirstRender(arguments: ProcessInfo.processInfo.arguments)
     @State private var startupSongsOverride: [Song]?
@@ -142,13 +145,13 @@ struct ContentView: View {
             .accessibilityIdentifier("startupPreparationView")
     }
 
-    // The retained Toybox shell (HPA-1014): ToyboxAppShell owns selection,
+    // The retained Toybox shell (HPA-1014): ToyboxAppShell owns
     // the monotonic visited set and the floating dock; this switch only
     // supplies each destination's real content with its spec stack
     // ownership. Songs bindings and chart callbacks are
     // unchanged from the old TabView wiring.
     private var tabShell: some View {
-        ToyboxAppShell { destination in
+        ToyboxAppShell(selection: $selectedDestination) { destination in
             switch destination {
             case .songs:
                 NavigationStack {
@@ -158,14 +161,20 @@ struct ContentView: View {
                         serverSongService: serverSongService,
                         searchText: $searchText,
                         audioPlaybackService: audioPlaybackService,
-                        onChartSelect: openGameplay
+                        onChartSelect: openGameplay,
+                        onShowScores: showScores
                     )
                 }
             case .metronome:
                 MetronomeView()
             case .scores:
-                // LibraryView already owns its NavigationStack.
-                LibraryView(songs: displayedSongs)
+                ScoresView(
+                    songs: displayedSongs,
+                    selection: $scoresSelection,
+                    audioPlaybackService: audioPlaybackService,
+                    onPlay: openGameplay,
+                    onPickBeat: { selectedDestination = .songs }
+                )
             case .settings:
                 NavigationStack {
                     SettingsView()
@@ -180,6 +189,11 @@ struct ContentView: View {
 
     private func openGameplay(with chart: Chart) {
         gameplayNavigation.openGameplay(with: chart)
+    }
+
+    private func showScores(_ selection: ScoresSelection) {
+        scoresSelection = selection
+        selectedDestination = .scores
     }
 
     private func fetchLiveSongs() -> [Song] {
@@ -273,7 +287,7 @@ struct ContentView: View {
             assertionFailure("Failed to seed UI test data: \(error.localizedDescription)")
         }
 
-        // The scores chips and scores sheet render from persisted attempts, so
+        // The scores chips and the Scores screen render from persisted attempts, so
         // record them right after Thunder Beat's songs are (re-)seeded.
         if fixturesToSeed.contains("Thunder Beat"),
            let thunderBeat = fetchLiveSongs().first(where: { $0.title == "Thunder Beat" }) {

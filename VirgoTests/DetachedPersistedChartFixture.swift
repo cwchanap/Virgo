@@ -2,10 +2,7 @@
 //  DetachedPersistedChartFixture.swift
 //  VirgoTests
 //
-//  FIX ROUND 2 (VIRGO-39): the detached persisted chart fixture moved out of
-//  SongScoresViewAfterDeleteTests' macOS-only block — the unit-test target
-//  also builds for iPad, where ChartPracticeStateLoaderTests needs it too.
-//  Pure SwiftData, no hosted-window parts.
+//  Also built for iPad, where ChartPracticeStateLoaderTests needs it.
 //
 
 import Foundation

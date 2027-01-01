@@ -259,8 +259,32 @@ struct ScoresScreenTests {
         #expect(rig.clipStarts == 0 && rig.audio.currentlyPlaying == nil)
     }
 
-    // MARK: - Preview
+    @Test("a deleted chart never reaches Play; the song goes on with the others")
+    func deletedChartIsNotPlayed() async throws {
+        let context = try ScoresFixtures.makeContext()
+        let song = try ScoresFixtures.insertSong(
+            "Song", charts: [.init(.easy, 30, [Run(score: 9)]), .init(.hard, 70, [Run(score: 8)])], into: context
+        )
+        let rig = ScoresScreenRig(songs: [song])
+        defer { rig.close() }
+        await rig.waitForPlay()
+        rig.model.isActive = false
+        _ = rig.labels
+        context.delete(try #require(ScoresFixtures.chart(.easy, of: song)))
+        try context.save()
+        try rig.press("Play Song, Easy, level 30")
+        #expect(rig.played.isEmpty)
 
+        rig.model.isActive = true
+        let labels = rig.labels
+        #expect(labels.contains("Play Song, Hard, level 70"))
+        #expect(!labels.contains { $0.contains("Easy") }, "got \(labels)")
+    }
+}
+
+// MARK: - Preview
+
+extension ScoresScreenTests {
     enum LeavingTheBadge: CaseIterable {
         case anotherSong, backToTheList, anotherScreen
     }

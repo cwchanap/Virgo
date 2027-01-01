@@ -3,7 +3,7 @@
 //  VirgoTests
 //
 //  The `-UITesting` score seed for Thunder Beat (VIRGO-39): the song sheet's
-//  trophy controls and the scores sheet render from these two recorded attempts.
+//  trophy controls and the Scores screen render from these two recorded attempts.
 //
 
 import Testing
