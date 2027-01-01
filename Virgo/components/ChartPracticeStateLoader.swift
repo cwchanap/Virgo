@@ -41,13 +41,14 @@ final class ChartPracticeStateLoader: ObservableObject {
         // discarded with its per-test container before this task ran).
         guard !Task.isCancelled else { return }
 
-        typealias Known = (PersistentIdentifier, ChartTimingFingerprint, ChartPracticeState)
-        let known = await SongStoreLock.read { () -> Known? in
+        let known = await SongStoreLock.read { () -> (ChartTimingFingerprint, ChartPracticeState)? in
             guard Self.chartIsUsable(chart) else { return nil }
-            return (chart.persistentModelID, chart.timingFingerprint, .initial(chart: chart))
+            return (chart.timingFingerprint, .initial(chart: chart))
         }
-        guard let known, let (chartID, fingerprint, initialState) = known,
-              loadedChartID != chartID || loadedFingerprint != fingerprint else { return }
+        guard let known, let (fingerprint, initialState) = known else { return }
+        // The ID is also readable once the chart is deleted.
+        let chartID = chart.persistentModelID
+        guard loadedChartID != chartID || loadedFingerprint != fingerprint else { return }
 
         if initialState.isResolved {
             state = initialState
