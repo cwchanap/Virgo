@@ -105,13 +105,11 @@ class BaseSwiftDataRelationshipLoader<Model: PersistentModel, Data>: ObservableO
 // MARK: - Song Relationship Loader
 struct SongRelationshipData {
     let chartCount: Int
-    let measureCount: Int
     let charts: [Chart]
     let availableDifficulties: [Difficulty]
 
     static let empty = SongRelationshipData(
         chartCount: 0,
-        measureCount: 1,
         charts: [],
         availableDifficulties: []
     )
@@ -136,17 +134,17 @@ class SongRelationshipLoader: BaseSwiftDataRelationshipLoader<Song, SongRelation
     }
 
     static func relationshipData(for song: Song) -> SongRelationshipData {
-        guard isModelAvailable(song) else { return .empty }
+        // Reading a song that was deleted in the background ends the app. For the same
+        // reason no note is read here: a walk over every note can overlap a delete.
+        guard isModelAvailable(song), hasStoreRow(song) else { return .empty }
 
         let validCharts = song.charts.filter { isModelAvailable($0) }
-        let measureCount = calculateMeasureCount(from: validCharts)
         let difficulties = validCharts.compactMap { $0.difficulty }
             .removingDuplicates()
             .sorted { $0.sortOrder < $1.sortOrder }
 
         return SongRelationshipData(
             chartCount: validCharts.count,
-            measureCount: measureCount,
             charts: validCharts,
             availableDifficulties: difficulties
         )
@@ -194,14 +192,6 @@ class SongRelationshipLoader: BaseSwiftDataRelationshipLoader<Song, SongRelation
             predicate: #Predicate<T> { $0.persistentModelID == modelID }
         ))) ?? 0
         return remaining > 0
-    }
-
-    private static func calculateMeasureCount(from charts: [Chart]) -> Int {
-        // Access notes relationships safely - charts are already loaded on main thread
-        let allNotes = charts.flatMap { chart in
-            chart.notes.filter { isModelAvailable($0) }
-        }
-        return allNotes.map(\.measureNumber).max() ?? 1
     }
 
     private static func isDetachedPersistentModel<T: PersistentModel>(_ model: T) -> Bool {
