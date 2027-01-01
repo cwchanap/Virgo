@@ -137,6 +137,27 @@ struct ScoresNavigationTests {
         try await wait(for: "2 attempts, oldest first. Best 95.", in: session)
     }
 
+    @Test("a window that gets narrow during gameplay still returns to the played chart")
+    func backToScoresInANarrowerWindow() async throws {
+        let context = try ScoresFixtures.makeContext()
+        try ScoresFixtures.insertSong(
+            "One", charts: [.init(.easy, 30, [Run(score: 90)]), .init(.medium, 50, [Run(score: 120)])], into: context
+        )
+        let session = launch(context, size: Self.wide)
+        defer { session.close() }
+
+        // No row is tapped: wide opens the first song with attempts by itself, on Medium.
+        try await press("Scores", in: session)
+        try await press("Easy, level 30", in: session)
+        try await press("Play One, Easy, level 30", in: session)
+        try await wait(for: "Go back", in: session)
+
+        session.resize(to: CGSize(width: 600, height: 832))
+        try await press("Go back", in: session)
+        try await wait(for: "Play One, Easy, level 30", in: session)
+        #expect(session.labels().labels.contains("Back to all songs"))
+    }
+
     @Test("leaving gameplay started from Songs returns to Songs")
     func backToSongs() async throws {
         let context = try ScoresFixtures.makeContext()

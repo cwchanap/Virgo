@@ -44,6 +44,8 @@ Non-goals:
 
 **1. An attempt also saves whether it was played at full speed throughout.** The ticket says storage does not change. Hapadona approved this exception on 2026-12-31. It is one yes/no value on `ScoreRecord`, which the save call already receives. It defaults to yes, so existing data should open without migration code (the plan tests this), and older mixed-speed runs keep reading 100%.
 
+Hapadona's review of 2027-01-01 added a second yes/no value: whether the attempt set a new best. The kept scores alone cannot tell the run that set the best from a later one with the same score once the first is pruned. It defaults to no, so attempts saved before it have no trophy; the sticker still shows their best.
+
 **2. The legend says "Practice" instead of "Slowed".** The results screen already calls every run that cannot set a best a practice run.
 
 **3. A song opens on the chart that holds its best score,** so the detail shows the number the player just tapped. Without a best it opens on the first chart with attempts, otherwise on the first chart. "First" follows the song sheet's order: difficulty, then level.
@@ -73,7 +75,7 @@ Scores stays mounted behind Songs, where a song can be deleted. Reading a delete
 - **Rows:** ID, title, artist, BPM, tint, whether it has a preview, best score, and whether any chart has attempts. The songs and their order are the ones Songs shows under Downloaded, and both screens share that filter. Only songs without any chart are left out, because they can have no scores.
 - **Detail:** the song's charts, and the attempts of the selected chart only.
 
-Scores copies again when it becomes the active destination, when the song list changes, and when the store saves while it is active. A song whose store row is gone is left out. Play and preview check that the chart or song still exists before they use it.
+Scores copies again when it becomes the active destination, when the song list changes, and when the store saves while it is active. A song whose store row is gone is left out. The background delete saves under the lock that the copy holds (`SongStoreLock`), so no song disappears halfway through a copy. Play and preview check that the chart or song still exists before they use it.
 
 That replaces the save filtering and deleted-chart screens which `SongScoresView` and `ChartScoresView` needed. If the open song disappears, the wide layout falls back to its default selection and the narrow layout returns to the list.
 
@@ -119,7 +121,7 @@ Ring, title, artist and the highest best score among the song's charts, or a das
 | Practice, other speed | dashed, no fill | the speed, muted | no |
 | Practice, ended at 100% | dashed, no fill | "Changed", muted | no |
 
-The best row is a full-speed attempt whose score equals the chart's best. If several match, the oldest one has it, because an equal score does not set a new best. If the best run is older than the kept attempts, no row and no bar is marked, and the sticker still shows the score. The legend names only the kinds of bar that are present.
+The best row is the last attempt that set a new best. An equal score does not set one. If that run is older than the kept attempts, no row and no bar is marked, and the sticker still shows the score. The legend names only the kinds of bar that are present.
 
 "Played" reads "Yesterday", "3 days ago" or "Last week". VoiceOver reads the strip as one sentence, such as "5 attempts, oldest first. Best 128,450. 1 practice run.", and each table row as one element.
 

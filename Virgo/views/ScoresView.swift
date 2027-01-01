@@ -147,7 +147,10 @@ struct ScoresView: View {
             audioPlaybackService: audioPlaybackService,
             onSelectChart: { selection.chartID = $0 },
             onPlay: {
-                if let chart = chart(detail.chart.id, of: detail.song.id) { onPlay(chart) }
+                guard let chart = chart(detail.chart.id, of: detail.song.id) else { return }
+                // Back from gameplay this chart is open, also if the window got narrow meanwhile.
+                selection.showsDetail = true
+                onPlay(chart)
             },
             onPreview: {
                 guard let song = song(detail.song.id) else { return }

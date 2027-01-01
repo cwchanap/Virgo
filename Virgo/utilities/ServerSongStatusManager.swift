@@ -9,7 +9,7 @@ class ServerSongStatusManager: @unchecked Sendable {
 
     init(
         fileManager: ServerSongFileManager = ServerSongFileManager(),
-        saveContext: @escaping @Sendable (ModelContext) throws -> Void = { context in try context.save() },
+        saveContext: @escaping @Sendable (ModelContext) throws -> Void = { context in try SongStoreLock.save(context) },
         // Defaults to the production `.standard`-backed store. Injectable so tests
         // (and any future non-standard caller) can route the bundled-fixture
         // tombstone through an isolated `UserDefaults` suite instead of polluting
@@ -26,49 +26,49 @@ class ServerSongStatusManager: @unchecked Sendable {
     func deleteLocalSong(_ song: Song, container: ModelContainer) async -> Bool {
         let songServerSongId = song.serverSongId
         let songId = song.persistentModelID
-        // Capture immutable dependencies to avoid capturing `self` in detached task.
-        let fileManager = self.fileManager
-        let saveContext = self.saveContext
-        let deletionStore = self.deletionStore
-
         return await Task.detached {
-            let backgroundContext = ModelContext(container)
-            do {
-                guard let songToDelete = try Self.findSongInContext(songId: songId, context: backgroundContext) else {
-                    return true // Already deleted or not found
-                }
-
-                let bgmFilePath = songToDelete.bgmFilePath
-                let previewFilePath = songToDelete.previewFilePath
-
-                // Only delete the durable local Song here. The server cache
-                // status flags are reconciled exclusively by the caller's
-                // post-success `refreshDownloadStatus()` on the main context.
-                // Mutating cache rows in this detached context raced with
-                // `refreshCatalog`'s cache replacement: a stale cache write
-                // could fail the combined save and roll back the Song deletion.
-                backgroundContext.delete(songToDelete)
-
-                try saveContext(backgroundContext)
-
-                // Record the user's intent to remove a bundled demo song so the
-                // startup seed path does not recreate it on the next launch.
-                // `recordIfBundled` ignores non-bundled ids (e.g. server-downloaded
-                // songs), so this is a no-op for the normal server-download delete.
-                // Uses the injected store so tests isolate the tombstone to a unique
-                // UserDefaults suite rather than writing to `UserDefaults.standard`.
-                deletionStore.recordIfBundled(songId: songServerSongId)
-
-                Self.deleteAssociatedFiles(
-                    bgmPath: bgmFilePath, previewPath: previewFilePath, fileManager: fileManager
-                )
-
-                return true
-            } catch {
-                Logger.error("Delete error details: \(error)")
-                return false
-            }
+            self.deleteStoredSong(songId, serverSongId: songServerSongId, container: container)
         }.value
+    }
+
+    /// The delete itself, in its own context; blocks, so call it off the main thread.
+    func deleteStoredSong(_ songId: PersistentIdentifier, serverSongId: String?, container: ModelContainer) -> Bool {
+        let backgroundContext = ModelContext(container)
+        do {
+            guard let songToDelete = try Self.findSongInContext(songId: songId, context: backgroundContext) else {
+                return true // Already deleted or not found
+            }
+
+            let bgmFilePath = songToDelete.bgmFilePath
+            let previewFilePath = songToDelete.previewFilePath
+
+            // Only delete the durable local Song here. The server cache
+            // status flags are reconciled exclusively by the caller's
+            // post-success `refreshDownloadStatus()` on the main context.
+            // Mutating cache rows in this detached context raced with
+            // `refreshCatalog`'s cache replacement: a stale cache write
+            // could fail the combined save and roll back the Song deletion.
+            backgroundContext.delete(songToDelete)
+
+            try saveContext(backgroundContext)
+
+            // Record the user's intent to remove a bundled demo song so the
+            // startup seed path does not recreate it on the next launch.
+            // `recordIfBundled` ignores non-bundled ids (e.g. server-downloaded
+            // songs), so this is a no-op for the normal server-download delete.
+            // Uses the injected store so tests isolate the tombstone to a unique
+            // UserDefaults suite rather than writing to `UserDefaults.standard`.
+            deletionStore.recordIfBundled(songId: serverSongId)
+
+            Self.deleteAssociatedFiles(
+                bgmPath: bgmFilePath, previewPath: previewFilePath, fileManager: fileManager
+            )
+
+            return true
+        } catch {
+            Logger.error("Delete error details: \(error)")
+            return false
+        }
     }
 
     /// Refresh download status for all server songs

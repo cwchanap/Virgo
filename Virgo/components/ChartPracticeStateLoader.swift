@@ -55,10 +55,11 @@ final class ChartPracticeStateLoader: ObservableObject {
 
         state = .loading
         await wait()
-        guard !Task.isCancelled, Self.chartIsUsable(chart) else { return }
-
-        let resolvedState = resolver(chart)
         guard !Task.isCancelled else { return }
+
+        // Resolving walks the chart's notes, so a delete must not commit on the way.
+        let resolvedState = SongStoreLock.read { Self.chartIsUsable(chart) ? resolver(chart) : nil }
+        guard let resolvedState, !Task.isCancelled else { return }
 
         state = resolvedState
         loadedChartID = chartID
