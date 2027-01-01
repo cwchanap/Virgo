@@ -153,9 +153,11 @@ struct ScoresView: View {
                 onPlay(chart)
             },
             onPreview: {
-                guard let song = song(detail.song.id) else { return }
-                previewedSongID = detail.song.id
-                audioPlaybackService.togglePlayback(for: song)
+                SongStoreLock.read {
+                    guard let song = song(detail.song.id) else { return }
+                    previewedSongID = detail.song.id
+                    audioPlaybackService.togglePlayback(for: song)
+                }
             },
             onBack: { selection.showsDetail = false }
         )
@@ -217,9 +219,11 @@ struct ScoresView: View {
     }
 
     private func chart(_ id: PersistentIdentifier, of songID: PersistentIdentifier) -> Chart? {
-        song(songID).flatMap { song in
-            SongSheetContent.availableCharts(of: song).first {
-                $0.persistentModelID == id && SongRelationshipLoader.hasStoreRow($0)
+        SongStoreLock.read {
+            song(songID).flatMap { song in
+                SongSheetContent.availableCharts(of: song).first {
+                    $0.persistentModelID == id && SongRelationshipLoader.hasStoreRow($0)
+                }
             }
         }
     }
