@@ -211,6 +211,8 @@ struct ScoresScreenRenderTests {
                 )
             }
         }
+        let segments = elements.map(\.identifier).filter { $0.hasPrefix("scoresDifficulty") }
+        #expect(segments.count == 6 && Set(segments).count == 6, "\(segments)")
     }
 }
 #endif

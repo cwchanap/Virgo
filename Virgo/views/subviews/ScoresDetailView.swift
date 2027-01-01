@@ -200,7 +200,7 @@ struct ScoresDetailView: View {
                     label: withLevels ? "\(chart.difficulty.rawValue) \(chart.level)" : chart.difficulty.rawValue,
                     dot: chart.difficulty.toyboxCandy.color,
                     accessibilityLabel: "\(chart.difficulty.rawValue), level \(chart.level)",
-                    accessibilityIdentifier: "scoresDifficulty\(chart.difficulty.rawValue)"
+                    accessibilityIdentifier: "scoresDifficulty\(chart.difficulty.rawValue)\(chart.level)"
                 )
             },
             accessibilityLabel: "Difficulty",
