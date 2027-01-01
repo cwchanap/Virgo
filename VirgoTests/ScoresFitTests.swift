@@ -80,7 +80,10 @@ extension ToyboxTypeAccessibilityTests {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
 
             let scrollViews = Self.scrollViews(in: window)
-            #expect(!scrollViews.isEmpty, "\(state.name) shows nothing")
+            // The list stays mounted behind a narrow detail, so only the count proves that the detail is there.
+            let showsDetail = state.selection.showsDetail || (state.name == "list" && width >= 800)
+            #expect(scrollViews.count == (showsDetail ? 2 : 1), "\(state.name) at \(width)pt, \(textSize)")
+            #expect(scrollViews.allSatisfy { $0.contentSize.height > 50 }, "\(state.name) has an empty column")
             for scrollView in scrollViews {
                 // Content that is too wide widens the scroll view itself.
                 let frame = scrollView.convert(scrollView.bounds, to: window)
