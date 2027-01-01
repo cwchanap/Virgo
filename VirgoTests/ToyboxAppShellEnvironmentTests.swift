@@ -32,8 +32,10 @@ struct ToyboxAppShellEnvironmentTests {
 /// the other slots. The environment objects are injected only above the shell,
 /// as in the app.
 private struct ShellMetronomeHarness: View {
+    @State private var selection = AppDestination.songs
+
     var body: some View {
-        ToyboxAppShell { destination in
+        ToyboxAppShell(selection: $selection) { destination in
             if destination == .metronome {
                 MetronomeView()
             } else {

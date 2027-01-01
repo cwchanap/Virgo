@@ -16,6 +16,7 @@ struct SongsTabView: View {
     @Binding var searchText: String
     @ObservedObject var audioPlaybackService: AudioPlaybackService
     let onChartSelect: (Chart) -> Void
+    let onShowScores: (ScoresSelection) -> Void
 
     @State private var source = SongsSource.downloaded
     /// The song whose preview badge was tapped last. The service names a song
@@ -187,6 +188,14 @@ struct SongsTabView: View {
                         onPlay: { chart in
                             openSong = nil
                             onChartSelect(chart)
+                        },
+                        onScores: { chart in
+                            openSong = nil
+                            onShowScores(ScoresSelection(
+                                songID: prepared.content.songID,
+                                chartID: chart.persistentModelID,
+                                showsDetail: true
+                            ))
                         },
                         onPreviewTap: {
                             guard SongRelationshipLoader.isModelAvailable(prepared.song),

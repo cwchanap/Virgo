@@ -33,7 +33,8 @@ struct DeleteSheetHost: View {
             serverSongService: serverSongService,
             searchText: $searchText,
             audioPlaybackService: audioPlaybackService,
-            onChartSelect: onChartSelect
+            onChartSelect: onChartSelect,
+            onShowScores: { _ in }
         )
     }
 }

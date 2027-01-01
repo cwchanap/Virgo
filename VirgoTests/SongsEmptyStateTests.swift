@@ -33,7 +33,8 @@ private struct SongsScreenHost: View {
             serverSongService: model.serverSongService,
             searchText: $model.searchText,
             audioPlaybackService: AudioPlaybackService(startPlayback: { _ in false }),
-            onChartSelect: { _ in }
+            onChartSelect: { _ in },
+            onShowScores: { _ in }
         )
     }
 }

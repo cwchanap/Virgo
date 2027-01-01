@@ -197,13 +197,13 @@ extension ToyboxAppShellTests {
     @Test(
         "hosted shell: the destination's ground fills the bottom dock inset",
         arguments: zip(
-            [AppDestination.songs, .metronome, .scores],
-            [ToyboxThemeHex.light.ground, ToyboxThemeHex.light.ground, 0xF4EFE4]
+            [AppDestination.songs, .metronome, .scores, .settings],
+            [ToyboxThemeHex.light.ground, ToyboxThemeHex.light.ground, ToyboxThemeHex.light.ground, 0xF4EFE4]
         )
     )
     func hostedDestinationSurfaceFillsDockInset(destination: AppDestination, ground: UInt32) throws {
         let bitmap = try rasterizeHostedView(
-            ToyboxAppShell(initialDestination: destination) { _ in
+            ToyboxAppShell(selection: .constant(destination)) { _ in
                 Color.clear
             },
             size: CGSize(width: 1280, height: 832),
@@ -272,6 +272,47 @@ extension ToyboxAppShellTests {
 
         Self.pressDock(on: session, .songs, context: "switch back to Songs")
         #expect(state.songsFieldFocused == false, "returning must not refocus the previously focused field")
+    }
+
+    @MainActor
+    @Test("hosted shell: a selection made outside builds the destination once, as a dock press does")
+    func hostedOutsideSelection() {
+        let state = ShellStandInState()
+        let selection = ShellSelection()
+        let session = HostedAccessibilitySession(
+            of: ShellTestHarness(selection: selection, state: state, showsScrollList: false),
+            viewport: CGSize(width: 1280, height: 832)
+        )
+        defer { session.close() }
+        Self.mutateSongsChildState(on: session)
+        #expect(session.press(targetLabel: "Metronome").accepted)
+        #expect(selection.destination == .metronome, "the owner must see a dock press")
+        Self.pressDock(on: session, .songs, context: "back to Songs")
+
+        selection.destination = .scores
+        Self.assertOnlyContent(on: session, active: .scores, context: "first visit from outside")
+        #expect(state.appearCounts[.scores] == 1)
+
+        selection.destination = .songs
+        Self.assertSongsChildStateRetained(on: session, state: state, context: "after the outside visit")
+        #expect(state.appearCounts[.songs] == 1)
+    }
+
+    @MainActor
+    @Test("hosted shell: a selection made outside drops focus held by a child text field")
+    func hostedOutsideSelectionResignsFocus() {
+        let state = ShellStandInState()
+        let selection = ShellSelection()
+        let session = HostedAccessibilitySession(
+            of: ShellTestHarness(selection: selection, state: state, showsScrollList: false),
+            viewport: CGSize(width: 1280, height: 832)
+        )
+        defer { session.close() }
+        #expect(session.focusTextField(labeled: "Songs draft field"))
+        Self.waitForSongsFieldFocus(state, on: session, expected: true, context: "after field focus")
+
+        selection.destination = .scores
+        Self.waitForSongsFieldFocus(state, on: session, expected: false, context: "after the outside switch")
     }
 
     @MainActor

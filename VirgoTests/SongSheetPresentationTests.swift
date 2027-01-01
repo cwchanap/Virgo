@@ -27,6 +27,7 @@ private struct SongsGridHost: View {
     let serverSongService: ServerSongService
     @ObservedObject var service: AudioPlaybackService
     let onChartSelect: (Chart) -> Void
+    var onShowScores: (ScoresSelection) -> Void = { _ in }
 
     var body: some View {
         SongsTabView(
@@ -35,7 +36,8 @@ private struct SongsGridHost: View {
             serverSongService: serverSongService,
             searchText: $searchText,
             audioPlaybackService: service,
-            onChartSelect: onChartSelect
+            onChartSelect: onChartSelect,
+            onShowScores: onShowScores
         )
     }
 }
@@ -56,7 +58,8 @@ private struct LiveSongsGridHost: View {
             serverSongService: serverSongService,
             searchText: $searchText,
             audioPlaybackService: service,
-            onChartSelect: onChartSelect
+            onChartSelect: onChartSelect,
+            onShowScores: { _ in }
         )
     }
 }
@@ -227,13 +230,15 @@ struct SongSheetPresentationTests {
     private func mount(
         _ songs: [Song],
         viewport: CGSize,
+        onShowScores: @escaping (ScoresSelection) -> Void = { _ in },
         onChartSelect: @escaping (Chart) -> Void
     ) -> (window: NSWindow, hostingView: NSView) {
         let host = SongsGridHost(
             songs: songs,
             serverSongService: ServerSongService(),
             service: AudioPlaybackService(startPlayback: { _ in false }),
-            onChartSelect: onChartSelect
+            onChartSelect: onChartSelect,
+            onShowScores: onShowScores
         )
         return SongSheetHostedSupport.mount(host, viewport: viewport)
     }
@@ -376,9 +381,12 @@ struct SongSheetPresentationTests {
             let fixture = try SongSheetFixtures.makeStandardFixture()
             try fixture.context.save()
             var selected: [Chart] = []
-            let (window, hostingView) = mount([fixture.song], viewport: gridViewport) {
-                selected.append($0)
-            }
+            var shownScores: [ScoresSelection] = []
+            let (window, hostingView) = mount(
+                [fixture.song], viewport: gridViewport,
+                onShowScores: { shownScores.append($0) },
+                onChartSelect: { selected.append($0) }
+            )
             defer { tearDown(window: window) }
 
             let (sheet, sheetHostingView) = try await openCardSheet(
@@ -408,7 +416,7 @@ struct SongSheetPresentationTests {
             SongSheetHostedSupport.click(trophy.frame, in: sheet, viewport: sheetHostingView.frame.size)
 
             #expect(selected.isEmpty, "a deleted chart reached gameplay")
-            #expect(sheet.attachedSheet == nil, "a deleted chart opened its scores sheet")
+            #expect(shownScores.isEmpty, "a deleted chart's scores were opened")
         }
     }
 

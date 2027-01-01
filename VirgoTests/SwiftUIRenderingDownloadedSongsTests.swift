@@ -1,5 +1,5 @@
 //
-//  SwiftUIRenderingSongLibraryTests.swift
+//  SwiftUIRenderingDownloadedSongsTests.swift
 //  VirgoTests
 //
 
@@ -8,100 +8,12 @@ import SwiftUI
 import SwiftData
 @testable import Virgo
 
-/// Song-library component rendering ownership, consolidated from the campaign
-/// SongLibraryCoverageTests and SecondWaveCoverageTests (HPA-583): adding these
-/// to `SwiftUIRenderingLibraryAndResultsTests` would breach both of that file's
-/// SwiftLint ERROR budgets (struct1 416/600 type body, file 663/1000). The
-/// LibraryView / DownloadedSongsView / SongCard rendered-content contracts have
-/// no other owner (SavedSongRow's lives in the other file).
-@Suite("SwiftUI Song Library Rendering Tests", .serialized)
+/// Owns the rendered content of `DownloadedSongsView` and `SongCard`.
+@Suite("SwiftUI downloaded-song rendering", .serialized)
 @MainActor
-struct SwiftUIRenderingSongLibraryTests {
+struct SwiftUIRenderingDownloadedSongsTests {
 
-    // MARK: - LibraryView
-
-    @Test("LibraryView renders empty downloaded-song state")
-    func testLibraryViewEmptyState() async throws {
-        try await TestSetup.withTestSetup {
-            SwiftUITestUtilities.assertView(
-                LibraryView(songs: []),
-                containsStrings: [
-                    "Downloaded Songs", "0 songs downloaded", "No Downloaded Songs",
-                    "Download songs from the server to see them here"
-                ]
-            )
-        }
-    }
-
-    @Test("LibraryView filters songs by server-imported flag")
-    func testLibraryViewFiltersByServerImportedFlag() async throws {
-        try await TestSetup.withTestSetup {
-            let dtxSong1 = SwiftUICoverageFixtures.makeSong(
-                title: "DTX Track One",
-                genre: "DTX Import",
-                charts: [SwiftUICoverageFixtures.makeChart(difficulty: .easy, level: 20)]
-            )
-            let dtxSong2 = SwiftUICoverageFixtures.makeSong(
-                title: "DTX Track Two",
-                genre: "DTX Import",
-                charts: [SwiftUICoverageFixtures.makeChart(difficulty: .hard, level: 60)]
-            )
-            let rockSong = SwiftUICoverageFixtures.makeSong(title: "Rock Anthem", genre: "Rock", isServerImported: false)
-            let popSong = SwiftUICoverageFixtures.makeSong(title: "Pop Hit", genre: "Pop", isServerImported: false)
-
-            let allSongs = [dtxSong1, dtxSong2, rockSong, popSong]
-
-            let filtered = allSongs.filter { $0.isServerImported }
-            #expect(filtered.count == 2)
-            #expect(filtered.allSatisfy { $0.isServerImported })
-            let filteredTitles = Set(filtered.map(\.title))
-            #expect(filteredTitles == ["DTX Track One", "DTX Track Two"])
-            #expect(!filtered.contains { $0.genre == "Rock" || $0.genre == "Pop" })
-
-            SwiftUITestUtilities.assertView(
-                LibraryView(songs: allSongs),
-                containsStrings: ["Downloaded Songs", "2 songs downloaded"],
-                excludesStrings: ["No Downloaded Songs"]
-            )
-        }
-    }
-
-    @Test("LibraryView header reflects populated downloaded songs count")
-    func testLibraryViewPopulatedState() async throws {
-        try await TestSetup.withTestSetup {
-            let downloadedSong = SwiftUICoverageFixtures.makeSong(
-                title: "Stored Groove",
-                genre: "DTX Import",
-                charts: [
-                    SwiftUICoverageFixtures.makeChart(
-                        difficulty: .easy,
-                        level: 25,
-                        notes: [SwiftUICoverageFixtures.makeNote(measureNumber: 1)]
-                    ),
-                    SwiftUICoverageFixtures.makeChart(
-                        difficulty: .hard,
-                        level: 65,
-                        notes: [SwiftUICoverageFixtures.makeNote(noteType: .snare, measureNumber: 2)]
-                    )
-                ]
-            )
-            let nonDownloadedSong = SwiftUICoverageFixtures.makeSong(title: "Streaming Only", genre: "Rock", isServerImported: false)
-            let allSongs = [downloadedSong, nonDownloadedSong]
-
-            let downloadedSongs = allSongs.filter { $0.isServerImported }
-            #expect(downloadedSongs.count == 1)
-            #expect(downloadedSongs.first?.title == "Stored Groove")
-            #expect(!downloadedSongs.contains { $0.title == "Streaming Only" })
-
-            SwiftUITestUtilities.assertView(
-                LibraryView(songs: allSongs),
-                containsStrings: ["Downloaded Songs", "1 songs downloaded"],
-                excludesStrings: ["No Downloaded Songs"]
-            )
-        }
-    }
-
-    // MARK: - DownloadedSongsView (consolidated from SecondWaveCoverageTests)
+    // MARK: - DownloadedSongsView
 
     @Test("DownloadedSongsView renders populated state with DTX Import songs")
     func testDownloadedSongsViewPopulatedState() async throws {

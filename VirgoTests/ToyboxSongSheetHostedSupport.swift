@@ -451,7 +451,6 @@ enum SongSheetFixtures {
         log: HitLog,
         isCompactWidth: Bool = false,
         previewState: ToyboxPreviewState = .idle,
-        scores: SongSheetScoresState? = nil,
         rowLoaderOverride: ((Chart) -> ChartPracticeStateLoader?)? = nil
     ) -> some View {
         ToyboxSheetChrome(isCompactWidth: isCompactWidth) {
@@ -460,13 +459,13 @@ enum SongSheetFixtures {
                 previewState: previewState,
                 isCompactWidth: isCompactWidth,
                 onPlay: { log.played.append($0) },
+                onScores: { log.scores.append($0) },
                 onPreviewTap: { log.previewTaps += 1 },
                 onClose: { log.closes += 1 },
                 onDelete: {
                     log.deletes += 1
                     return true
                 },
-                scores: scores,
                 rowLoaderOverride: rowLoaderOverride
             )
         }

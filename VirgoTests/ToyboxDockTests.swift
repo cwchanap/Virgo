@@ -47,7 +47,7 @@ struct ToyboxDockTests {
         for (scheme, schemeLabel) in [(ColorScheme.light, "light"), (ColorScheme.dark, "dark")] {
             for row in Self.hostedRows {
                 let size = CGSize(width: row.width, height: 832)
-                let shell = ToyboxAppShell { _ in Color.clear.appSurface() }
+                let shell = ToyboxAppShell(selection: .constant(.songs)) { _ in Color.clear.appSurface() }
                 let snapshot = hostedAccessibilityFramesAndWindow(of: shell, viewport: size)
                 let bitmap = try rasterizeHostedView(shell, size: size, colorScheme: scheme)
                 for destination in AppDestination.allCases {

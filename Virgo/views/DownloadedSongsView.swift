@@ -8,7 +8,7 @@
 import SwiftUI
 import SwiftData
 
-// MARK: - Downloaded Songs View
+// MARK: - Downloaded songs
 struct DownloadedSongsView: View {
     static func rowViewID(for song: Song) -> String {
         let stableSongID = PersistentIdentifierPersistenceKey.canonicalKey(

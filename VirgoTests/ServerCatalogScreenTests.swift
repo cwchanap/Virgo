@@ -57,7 +57,8 @@ private struct Screen: View {
             serverSongService: model.service,
             searchText: $model.searchText,
             audioPlaybackService: model.audio,
-            onChartSelect: { _ in }
+            onChartSelect: { _ in },
+            onShowScores: { _ in }
         )
     }
 }

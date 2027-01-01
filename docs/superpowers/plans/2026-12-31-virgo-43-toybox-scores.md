@@ -27,10 +27,10 @@ Nothing on screen changes in this step.
 
 ### 4. Switch over
 
-- [ ] Move the selected destination from `ToyboxAppShell` to `ContentView`, next to the Scores selection. Paint the Toybox ground for Scores.
-- [ ] Point the song sheet's trophy control to Scores. Remove the scores sheet, its state object, its Done button and the Escape guard for it.
-- [ ] Return to the destination that gameplay was started from.
-- [ ] Delete `LibraryView`, `SavedSongRow`, `SongScoresView`, `ChartScoresView`, `ScoreAttemptRow` and `DifficultyPips` with its scale, which only they use. Remove the tests that only covered them. Move the deletion tests in `SongScoresViewAfterDeleteTests` to the new screen, and rename the files and suites named after Library.
+- [x] Move the selected destination from `ToyboxAppShell` to `ContentView`, next to the Scores selection. Paint the Toybox ground for Scores.
+- [x] Point the song sheet's trophy control to Scores. Remove the scores sheet, its state object, its Done button and the Escape guard for it.
+- [x] Return to the destination that gameplay was started from.
+- [x] Delete `LibraryView`, `SavedSongRow`, `SongScoresView`, `ChartScoresView`, `ScoreAttemptRow` and `DifficultyPips` with its scale, which only they use. Remove the tests that only covered them. Move the deletion tests in `SongScoresViewAfterDeleteTests` to the new screen, and rename the files and suites named after Library.
 
 ### 5. UI tests and guidance
 

@@ -101,6 +101,7 @@ private func mountCanvasSheet(
             previewState: .idle,
             isCompactWidth: false,
             onPlay: { log.played.append($0) },
+            onScores: { log.scores.append($0) },
             onPreviewTap: {},
             onClose: { log.closes += 1 },
             onDelete: { await service.deleteLocalSong(song) },
