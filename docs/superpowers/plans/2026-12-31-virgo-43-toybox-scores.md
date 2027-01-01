@@ -34,9 +34,9 @@ Nothing on screen changes in this step.
 
 ### 5. UI tests and guidance
 
-- [ ] Update the UI test helpers: Scores is found by an accessibility identifier instead of "Downloaded Songs", and `library-song-row-` becomes a Scores identifier.
-- [ ] Rewrite the two UI tests that open scores: the song sheet's trophy controls, and deleting a song whose scores are open. The seeded Thunder Beat attempts stay as they are.
-- [ ] `CLAUDE.md`: Scores is on Toybox, draws copied values, and is where the trophy control leads. `ContentView` owns the destination. Dashed bars are the one exception to the dashed rule. The passages about Scores on the old ground and about the scores sheet go.
+- [x] Update the UI test helpers: Scores is found by an accessibility identifier instead of "Downloaded Songs", and `library-song-row-` becomes a Scores identifier.
+- [x] Rewrite the two UI tests that open scores: the song sheet's trophy controls, and deleting a song whose scores are open. The seeded Thunder Beat attempts stay as they are.
+- [x] `CLAUDE.md`: Scores is on Toybox, draws copied values, and is where the trophy control leads. `ContentView` owns the destination. Dashed bars are the one exception to the dashed rule. The passages about Scores on the old ground and about the scores sheet go.
 - [ ] Run all the checks below.
 
 ## E2E acceptance criteria (run by an agent)
