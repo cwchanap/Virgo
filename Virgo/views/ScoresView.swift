@@ -205,7 +205,7 @@ struct ScoresView: View {
     /// Copies the models again, and moves the selection on when its song or chart is gone.
     private func reload(_ layout: ScoresLayout) {
         let copied = SongStoreLock.tryRead {
-            ScoresContent(songs: songs, selection: selection, selectsDefault: layout.isSplit)
+            ScoresContent(songs: songs, selection: self.selection, selectsDefault: layout.isSplit)
         }
         guard let content = copied else {
             isReloadWaiting = true
