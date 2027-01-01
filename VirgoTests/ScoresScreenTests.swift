@@ -18,7 +18,8 @@ struct ScoresScreenTests {
 
     private func list(_ rig: ScoresScreenRig) -> Bool { rig.labels.contains("Scores") }
     private func isOpen(_ title: String, _ rig: ScoresScreenRig) -> Bool {
-        rig.labels.contains { $0.hasSuffix("review \(title)") || $0.hasSuffix("review for \(title)") }
+        let badges = ["Preview \(title)", "Pause preview of \(title)", "No preview for \(title)"]
+        return rig.labels.contains(where: badges.contains)
     }
 
     private func delete(_ song: Song, from context: ModelContext) async {
