@@ -144,6 +144,19 @@ struct ScoresScreenRenderTests {
         #expect(arrangement(1280) == .wide)
     }
 
+    @Test(
+        "the four levels share one row in iPad portrait, and take two at 390pt",
+        arguments: [(CGSize(width: 834, height: 1106), 1), (ScoresScreenRig.narrow, 2)]
+    )
+    func difficultyRows(size: CGSize, rows: Int) throws {
+        let songs = try Self.boardSongs(medium: Self.five)
+        let rig = ScoresScreenRig(songs: songs, size: size, selection: try selection(.medium, of: songs[0]))
+        defer { rig.close() }
+        let segments = rig.session.frames().filter { $0.identifier.hasPrefix("scoresDifficulty") }
+        #expect(segments.count == 4)
+        #expect(Set(segments.map { $0.frame.midY.rounded() }).count == rows, "\(segments.map(\.frame))")
+    }
+
     /// The switch of `longContent` is too wide to have the sticker beside it, this one is not.
     @Test("the best score stays in the window", arguments: [390, 792, 799, 800, 1180, 1280] as [CGFloat])
     func bestScoreFits(width: CGFloat) async throws {
