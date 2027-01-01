@@ -161,12 +161,13 @@ struct ScoresScreenTests {
     @Test("Play is disabled while the chart's timing is being checked", arguments: [0, 1])
     func checkingTiming(attempts: Int) throws {
         let context = try ScoresFixtures.makeContext()
-        let song = try ScoresFixtures.insertSong(
-            "Song", charts: [.init(.easy, 30, Array(repeating: Run(score: 90), count: attempts))], into: context
-        )
-        let content = ScoresContent(
-            songs: [song], selection: ScoresSelection(songID: song.persistentModelID), selectsDefault: false
-        )
+        // Without an attempt anywhere no song would be open.
+        let song = try ScoresFixtures.insertSong("Song", charts: [
+            .init(.easy, 30, Array(repeating: Run(score: 90), count: attempts)), .init(.hard, 70, [Run(score: 9)])
+        ], into: context)
+        let easy = try #require(ScoresFixtures.chart(.easy, of: song))
+        let selection = ScoresSelection(songID: song.persistentModelID, chartID: easy.persistentModelID)
+        let content = ScoresContent(songs: [song], selection: selection, selectsDefault: false)
         let session = HostedAccessibilitySession(
             of: ScoresDetailView(
                 detail: try #require(content.detail), practiceState: .loading,
