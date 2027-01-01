@@ -73,6 +73,9 @@ struct ScoresChart: Identifiable, Equatable {
     var bestScore: Int {
         if case .best(let score) = scoreState { score } else { 0 }
     }
+
+    /// `nil` while the chart has no best score.
+    var bestText: String? { bestScore > 0 ? ChartScoreState.scoreText(bestScore) : nil }
 }
 
 // MARK: - Attempt

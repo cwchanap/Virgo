@@ -21,9 +21,9 @@ Nothing on screen changes in this step.
 
 ### 3. The screen
 
-- [ ] Build `ScoresView` with its detail, strip and table, in the three detail arrangements, the short and narrow layouts and all states. Add Light and Dark previews.
-- [ ] Load outside rendering, and reload on the three triggers in the spec.
-- [ ] Apply the preview rule, and check the chart's timing before Play is enabled.
+- [x] Build `ScoresView` with its detail, strip and table, in the three detail arrangements, the short and narrow layouts and all states. Add Light and Dark previews.
+- [x] Load outside rendering, and reload on the three triggers in the spec.
+- [x] Apply the preview rule, and check the chart's timing before Play is enabled.
 
 ### 4. Switch over
 

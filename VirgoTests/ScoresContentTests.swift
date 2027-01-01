@@ -32,7 +32,7 @@ struct ScoresContentTests {
     /// The attempts of one chart with these runs, newest first.
     private func attempts(_ runs: [Run], best: Int? = nil) throws -> ScoresDetail {
         let context = try ScoresFixtures.makeContext()
-        let song = try ScoresFixtures.insertSong("Song", charts: [(.easy, 30, runs)], into: context)
+        let song = try ScoresFixtures.insertSong("Song", charts: [.init(.easy, 30, runs)], into: context)
         if let best { song.charts[0].bestScore = best }
         return try #require(content([song], song: song).detail)
     }
@@ -43,14 +43,16 @@ struct ScoresContentTests {
     func rows() throws {
         let context = try ScoresFixtures.makeContext()
         let played = try ScoresFixtures.insertSong(
-            "Played", charts: [(.easy, 30, [Run(score: 90)]), (.hard, 70, [Run(score: 128_450)])], into: context
+            "Played",
+            charts: [.init(.easy, 30, [Run(score: 90)]), .init(.hard, 70, [Run(score: 128_450)])],
+            into: context
         )
         let notImported = SwiftUICoverageFixtures.makeSong(title: "Not imported", isServerImported: false)
         context.insert(notImported)
         let practised = try ScoresFixtures.insertSong(
-            "Practised", charts: [(.easy, 30, [Run(score: 90, speed: 0.75)])], into: context
+            "Practised", charts: [.init(.easy, 30, [Run(score: 90, speed: 0.75)])], into: context
         )
-        let untouched = try ScoresFixtures.insertSong("Untouched", charts: [(.easy, 30, [])], into: context)
+        let untouched = try ScoresFixtures.insertSong("Untouched", charts: [.init(.easy, 30)], into: context)
         let songs = [untouched, notImported, played, practised]
 
         let rows = content(songs).rows
@@ -69,9 +71,9 @@ struct ScoresContentTests {
     @Test("without songs or attempts there is nothing to list; one practice run is enough")
     func hasAttempts() throws {
         let context = try ScoresFixtures.makeContext()
-        let untouched = try ScoresFixtures.insertSong("Untouched", charts: [(.easy, 30, [])], into: context)
+        let untouched = try ScoresFixtures.insertSong("Untouched", charts: [.init(.easy, 30)], into: context)
         let practised = try ScoresFixtures.insertSong(
-            "Practised", charts: [(.easy, 30, [Run(score: 90, speed: 0.75)])], into: context
+            "Practised", charts: [.init(.easy, 30, [Run(score: 90, speed: 0.75)])], into: context
         )
         #expect(!content([]).hasAttempts)
         #expect(!content([untouched]).hasAttempts)
@@ -83,8 +85,8 @@ struct ScoresContentTests {
     @Test("the default is the first song with attempts, and only where it is wanted")
     func defaultSong() throws {
         let context = try ScoresFixtures.makeContext()
-        let untouched = try ScoresFixtures.insertSong("Untouched", charts: [(.easy, 30, [])], into: context)
-        let played = try ScoresFixtures.insertSong("Played", charts: [(.easy, 30, [Run(score: 9)])], into: context)
+        let untouched = try ScoresFixtures.insertSong("Untouched", charts: [.init(.easy, 30)], into: context)
+        let played = try ScoresFixtures.insertSong("Played", charts: [.init(.easy, 30, [Run(score: 9)])], into: context)
 
         #expect(content([untouched, played]).detail?.song.title == "Played")
         #expect(content([untouched, played], selectsDefault: false).detail == nil)
@@ -98,13 +100,15 @@ struct ScoresContentTests {
     func openingChart() throws {
         let context = try ScoresFixtures.makeContext()
         let best = try ScoresFixtures.insertSong("Best", charts: [
-            (.hard, 70, [Run(score: 120)]), (.easy, 30, [Run(score: 90)]), (.expert, 90, [Run(score: 500, speed: 0.5)])
+            .init(.hard, 70, [Run(score: 120)]), .init(.easy, 30, [Run(score: 90)]),
+            .init(.expert, 90, [Run(score: 500, speed: 0.5)])
         ], into: context)
         let practised = try ScoresFixtures.insertSong("Practised", charts: [
-            (.easy, 30, []), (.hard, 80, [Run(score: 9, speed: 0.5)]), (.hard, 70, [Run(score: 8, speed: 0.5)])
+            .init(.easy, 30), .init(.hard, 80, [Run(score: 9, speed: 0.5)]),
+            .init(.hard, 70, [Run(score: 8, speed: 0.5)])
         ], into: context)
         let untouched = try ScoresFixtures.insertSong(
-            "Untouched", charts: [(.medium, 60, []), (.medium, 50, [])], into: context
+            "Untouched", charts: [.init(.medium, 60), .init(.medium, 50)], into: context
         )
         let songs = [best, practised, untouched]
 
@@ -193,8 +197,8 @@ struct ScoresContentTests {
     @Test("a deleted song is left out, also when only its store row is gone; copied values survive")
     func deletedSongs() throws {
         let context = try ScoresFixtures.makeContext()
-        let kept = try ScoresFixtures.insertSong("Kept", charts: [(.easy, 30, [Run(score: 9)])], into: context)
-        let gone = try ScoresFixtures.insertSong("Gone", charts: [(.easy, 30, [Run(score: 9)])], into: context)
+        let kept = try ScoresFixtures.insertSong("Kept", charts: [.init(.easy, 30, [Run(score: 9)])], into: context)
+        let gone = try ScoresFixtures.insertSong("Gone", charts: [.init(.easy, 30, [Run(score: 9)])], into: context)
         let before = content([gone, kept], song: gone)
 
         let background = ModelContext(context.container)

@@ -22,6 +22,18 @@ enum ScoresFixtures {
         var accuracy = 90.0
     }
 
+    struct ChartRuns {
+        let difficulty: Difficulty
+        let level: Int
+        var runs: [Run] = []
+
+        init(_ difficulty: Difficulty, _ level: Int, _ runs: [Run] = []) {
+            self.difficulty = difficulty
+            self.level = level
+            self.runs = runs
+        }
+    }
+
     /// A store that outlives its test: a closed hosted view can still read from it.
     static func makeContext() throws -> ModelContext {
         let container = TestContainer.ephemeralContainer().container
@@ -35,12 +47,14 @@ enum ScoresFixtures {
     static func insertSong(
         _ title: String,
         artist: String = "Rock Masters",
+        bpm: Double = 140,
         previewFilePath: String? = nil,
-        charts: [(difficulty: Difficulty, level: Int, runs: [Run])],
-        into context: ModelContext
+        charts: [ChartRuns],
+        into context: ModelContext,
+        now: Date = now
     ) throws -> Song {
         let song = SwiftUICoverageFixtures.makeSong(
-            title: title, artist: artist, bpm: 140,
+            title: title, artist: artist, bpm: bpm,
             charts: charts.map { SwiftUICoverageFixtures.makeChart(difficulty: $0.difficulty, level: $0.level) },
             previewFilePath: previewFilePath
         )
@@ -49,7 +63,7 @@ enum ScoresFixtures {
         for (chart, entry) in zip(song.charts.sorted { $0.sortKey < $1.sortKey }, charts.sorted {
             ($0.difficulty.sortOrder, $0.level) < ($1.difficulty.sortOrder, $1.level)
         }) {
-            record(entry.runs, on: chart, in: context)
+            record(entry.runs, on: chart, in: context, now: now)
         }
         return song
     }
@@ -65,6 +79,20 @@ enum ScoresFixtures {
                 now: now.addingTimeInterval(-3600 - Double(runs.count - 1 - index) * 86_400)
             )
         }
+    }
+
+    /// Bar 34 has a time signature that cannot be read, as in `SongSheetFixtures.unplayableExplanation`.
+    static func makeUnplayable(_ chart: Chart) throws {
+        try chart.setRhythmMetadata(ChartRhythmMetadata(
+            timeSignature: nil,
+            feel: .straight,
+            measureLengthOverrides: [],
+            bgmStartAnchor: nil,
+            timingStatus: .fatal,
+            diagnostics: [PersistedRhythmDiagnostic(
+                code: .malformedTimeSignature, severity: .timingFatal, sourceMeasureIndex: 33
+            )]
+        ))
     }
 
     static func chart(_ difficulty: Difficulty, of song: Song) -> Chart? {

@@ -121,6 +121,7 @@ struct ToyboxSticker: View {
                     .font(ToyboxType.rubik(compact ? 24 : 30, weight: .black))
                     .monospacedDigit()
                     .lineLimit(1)
+                    .minimumScaleFactor(0.4)
             }
         case .combo(let count, let isBroken):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
