@@ -18,6 +18,7 @@ struct ContentView: View {
         SortDescriptor(\ServerSong.title, comparator: .localizedStandard),
         SortDescriptor(\ServerSong.songId)
     ]
+    private static let settingsStore = LaunchArguments.settingsStore(for: ProcessInfo.processInfo.arguments)
     @Query(sort: ContentView.serverSongSort) private var serverSongs: [ServerSong]
     @StateObject private var serverSongService = ServerSongService()
     @StateObject private var audioPlaybackService = AudioPlaybackService()
@@ -176,7 +177,7 @@ struct ContentView: View {
                     onPickBeat: { selectedDestination = .songs }
                 )
             case .settings:
-                SettingsView()
+                SettingsView(userDefaults: Self.settingsStore)
             }
         }
     }

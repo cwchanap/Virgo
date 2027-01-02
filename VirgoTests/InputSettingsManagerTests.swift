@@ -450,6 +450,27 @@ struct InputSettingsManagerTests {
         }
     }
 
+    @Test("UI tests move and reset drums in a store of their own, and the regular one stays as it was")
+    func uiTestsHaveTheirOwnDrumPositions() {
+        let (regular, suite) = TestUserDefaults.makeIsolated()
+        defer { regular.removePersistentDomain(forName: suite) }
+        #expect(LaunchArguments.settingsStore(for: ["Virgo"]) === UserDefaults.standard)
+        #expect(LaunchArguments.settingsStore(for: ["Virgo", LaunchArguments.resetState], regular: regular) === regular)
+
+        DrumNotationSettingsManager(userDefaults: regular).setNotePosition(.line1, for: .snare)
+        let before = regular.data(forKey: DrumNotationSettingsManager.settingsKey)
+        let testing = LaunchArguments.settingsStore(for: ["Virgo", LaunchArguments.uiTesting], regular: regular)
+        defer { testing.removePersistentDomain(forName: LaunchArguments.uiTestingSuite) }
+        let manager = DrumNotationSettingsManager(userDefaults: testing)
+        manager.setNotePosition(.line5, for: .kick)
+        // The app gets the same store in its next launch.
+        let next = LaunchArguments.settingsStore(for: [LaunchArguments.uiTesting], regular: regular)
+        #expect(DrumNotationSettingsManager.loadPositions(from: next)[.kick] == .line5)
+        manager.resetToDefaults()
+
+        #expect(before != nil && regular.data(forKey: DrumNotationSettingsManager.settingsKey) == before)
+    }
+
     @Test("DrumNotationSettingsManager setNotePosition persists immediately")
     func drumNotationSettingsManagerSetAndGet() async throws {
         try await TestSetup.withTestSetup {
