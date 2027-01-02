@@ -22,7 +22,7 @@ struct SettingsScreenTests {
         var section = SettingsSection.input
         var showsDetail = false
         let input: InputSettingsManager
-        var keyCapture = InputKeyCaptureState()
+        var editor: InputMappingEditor?
         let userDefaults: UserDefaults
 
         var body: some View {
@@ -32,8 +32,7 @@ struct SettingsScreenTests {
                         section: section, showsDetail: showsDetail, userDefaults: userDefaults,
                         makeInput: {
                             InputSettingsView(
-                                layout: $0, onBack: $1, settingsManager: input, keyCaptureState: keyCapture,
-                                monitorsHardware: false
+                                layout: $0, onBack: $1, settingsManager: input, editor: editor, monitorsHardware: false
                             )
                         }
                     )
@@ -79,7 +78,7 @@ struct SettingsScreenTests {
             return SettingsSection.allCases.filter { rows.contains($0.accessibilityIdentifier) }
         }
         let list = SettingsSection.allCases.map(\.title)
-        let input = "Reset All Mappings to Default"
+        let input = "Snare, key F"
 
         shows(list, without: [input, back], "narrow opens on the list")
         #expect(selected().isEmpty, "a narrow list selects nothing")
@@ -106,39 +105,52 @@ struct SettingsScreenTests {
     }
 
     @Test(
-        "Cancel is above the dock while a key is captured, also in a low window, and keeps the mapping",
+        "A conflict scrolls into view above the dock, also in a low window, and Cancel keeps the mappings",
         arguments: [(1280, 832), (1024, 300), (800, 400), (640, 320), (320, 744)]
             .map { CGSize(width: $0.0, height: $0.1) }
     )
-    func captureCanBeCancelled(size: CGSize) throws {
+    func conflictIsInSight(size: CGSize) async throws {
         let (manager, userDefaults, suite) = TestInputSettingsManager.makeIsolated(
             suiteName: "SettingsScreenTests.\(UUID().uuidString)"
         )
         defer { userDefaults.removePersistentDomain(forName: suite) }
-        let keys = DrumType.allCases.map(manager.getKeyBinding)
-        let capture = InputKeyCaptureState()
-        (capture.selectedDrumType, capture.isCapturingKey) = (.hiHatPedal, true)
+        let mappings = manager.getKeyboardMappings()
+        let keys = SpyKeyEventMonitor()
+        let editor = InputMappingEditor(
+            settings: manager, learnSession: MIDILearnSession(settingsManager: manager), keyEvents: keys,
+            announce: { _ in }
+        )
         let session = HostedAccessibilitySession(
-            of: Shell(
-                shown: Shown(), showsDetail: true, input: manager, keyCapture: capture, userDefaults: userDefaults
-            ),
+            of: Shell(shown: Shown(), showsDetail: true, input: manager, editor: editor, userDefaults: userDefaults)
+                // An animated scroll stands still while the display is off.
+                .environment(\._accessibilityReduceMotion, true),
             viewport: size
         )
         defer { session.close() }
+        // The last row, which is furthest from sight.
+        editor.tap(.init(drum: .cowbell, kind: .key))
+        #expect(keys.send("f", keyCode: 3))
+
+        func frame(_ identifier: String) throws -> CGRect {
+            try #require(session.frames().first { $0.identifier == identifier }, "\(identifier)").frame
+        }
+        // The list scrolls there on the main queue, which does not run inside a synchronous test.
+        try await Task.sleep(for: .milliseconds(200))
         try session.snapshot(
             to: SongSheetHostedSupport.artifactDirectory()
-                .appendingPathComponent("settings-capture-\(Int(size.width)).png"),
+                .appendingPathComponent("input-conflict-dock-\(Int(size.width)).png"),
             colorScheme: .light
         )
-
-        let elements = session.frames()
-        let cancel = try #require(elements.first { $0.label == "Cancel" }).frame
-        #expect(cancel.height >= 44 && cancel.width >= 44, "\(cancel)")
-        #expect(try cancel.minY >= Self.dockTop(elements) && cancel.maxY <= session.hostingWindowFrame.maxY)
+        for identifier in ["inputReplace", "inputConflictCancel"] {
+            let button = try frame(identifier)
+            #expect(button.width >= 43.9 && button.height >= 43.9, "\(identifier): \(button)")
+            #expect(try button.minY >= Self.dockTop(session.frames()), "\(identifier): \(button)")
+            #expect(try button.maxY <= frame("inputReset").minY, "\(identifier): \(button)")
+        }
         #expect(session.click(targetLabel: "Cancel"))
         _ = session.labels()
-        #expect(!capture.isCapturingKey && capture.selectedDrumType == nil)
-        #expect(DrumType.allCases.map(manager.getKeyBinding) == keys)
+        #expect(editor.state == .idle)
+        #expect(manager.getKeyboardMappings() == mappings)
     }
 
     @Test(

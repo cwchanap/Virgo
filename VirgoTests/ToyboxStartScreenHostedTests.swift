@@ -318,15 +318,15 @@ struct ToyboxStartScreenHostedTests {
         let settingsClicked = session.click(targetLabel: "Settings")
         #expect(settingsClicked, "Settings dock click failed; labels: \(session.labels().labels)")
 
-        let settings = pollLabels(on: session) { $0.contains("Reset All Mappings to Default") }
-        for label in ["Input", "Drum notation", "Appearance", "Reset All Mappings to Default"] {
+        let settings = pollLabels(on: session) { $0.contains("Reset all…") }
+        for label in ["Input", "Drum notation", "Appearance", "Reset all…"] {
             #expect(settings.contains(label), "Settings must show “\(label)”; got \(settings)")
         }
 
         let press = session.press(targetLabel: "Appearance")
         #expect(press.found && press.accepted, "Appearance press failed; labels: \(session.labels().labels)")
-        let appearance = pollLabels(on: session) { !$0.contains("Reset All Mappings to Default") }
-        #expect(!appearance.contains("Reset All Mappings to Default"), "Input must close; got \(appearance)")
+        let appearance = pollLabels(on: session) { !$0.contains("Reset all…") }
+        #expect(!appearance.contains("Reset all…"), "Input must close; got \(appearance)")
         #expect(appearance.contains("System"), "Appearance must open; got \(appearance)")
         #expect(!appearance.contains("Start") && appearance.contains("Songs"), "the shell must stay; got \(appearance)")
     }

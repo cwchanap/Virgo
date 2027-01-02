@@ -159,6 +159,8 @@ class InputManager: ObservableObject {
     #if os(macOS)
     private var globalEventMonitor: Any?
     private var localEventMonitor: Any?
+    /// The window the run was started in. Keys of the app's other windows are not for it.
+    weak var window: NSWindow?
     #endif
     
     // Timing calculation cache
@@ -859,13 +861,13 @@ extension InputManager {
             let consumed = MainActor.assumeIsolated {
                 learnSession.consume(event, selectedSourceID: selectedSourceID)
             }
-            if consumed {
+            if consumed != nil {
                 reloadMappingsFromSettings()
             }
         } else {
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if self.learnSession.consume(event, selectedSourceID: selectedSourceID) {
+                if self.learnSession.consume(event, selectedSourceID: selectedSourceID) != nil {
                     self.reloadMappingsFromSettings()
                 }
             }
@@ -899,6 +901,8 @@ extension InputManager {
     private func startKeyboardListening() {
         // Stop any existing monitors first
         stopKeyboardListening()
+        // Not the key window, which can be a sheet that is closing.
+        window = NSApp?.mainWindow
         
         // Store monitors for proper cleanup
         globalEventMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -906,8 +910,9 @@ extension InputManager {
         }
         
         localEventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            self?.handleKeyboardEvent(event)
-            return event
+            guard let self else { return event }
+            if let window = self.window, event.window !== window { return event }
+            return self.handleKeyboardEvent(event) ? nil : event
         }
     }
     
@@ -925,52 +930,24 @@ extension InputManager {
         }
     }
     
-    private func handleKeyboardEvent(_ event: NSEvent) {
-        // Guard against nil or invalid events
-        guard event.type == .keyDown else { return }
+    /// Whether it is a drum's key, which is then used up: macOS beeps at a key that nobody takes, and Space
+    /// presses the focused button.
+    @discardableResult
+    func handleKeyboardEvent(_ event: NSEvent) -> Bool {
+        // Shortcuts and typed text are no hits.
+        guard event.type == .keyDown, !event.modifierFlags.contains(.command),
+              !(event.window?.firstResponder is NSText) else { return false }
         
-        let keyString = keyStringFromEvent(event)
+        let keyString = KeyName.name(of: event)
         
         // Validate key string is not empty
-        guard !keyString.isEmpty else { return }
+        guard !keyString.isEmpty else { return false }
         
         let context = currentKeyboardInputContext()
-        if let drumType = context.keyboardMapping[keyString] {
-            // Clamp velocity to valid range [0.1, 1.0]
-            let rawVelocity = Double(event.pressure)
-            let velocity = min(1.0, max(0.1, rawVelocity.isFinite ? rawVelocity : 1.0))
-            processInput(drumType, velocity: velocity)
-        }
-    }
-    
-    private func keyStringFromEvent(_ event: NSEvent) -> String {
-        // Handle special keys first
-        switch event.keyCode {
-        case 49: return "space"
-        case 53: return "escape"
-        case 36: return "return"
-        case 48: return "tab"
-        case 51: return "delete"
-        case 123: return "left"
-        case 124: return "right"
-        case 125: return "down"
-        case 126: return "up"
-        case 3: return "f"
-        case 38: return "j"
-        case 2: return "d"
-        case 40: return "k"
-        case 1: return "s"
-        case 37: return "l"
-        case 41: return "semicolon"
-        case 5: return "g"
-        default:
-            // For regular keys, use the character representation
-            if let characters = event.characters?.lowercased(), !characters.isEmpty {
-                return characters
-            }
-            // Fallback to key code for unmappable keys
-            return "key\(event.keyCode)"
-        }
+        guard let drumType = context.keyboardMapping[keyString] else { return false }
+        // Holding a key is one hit. And a key event has no pressure: AppKit raises an exception when asked for it.
+        if !event.isARepeat { processInput(drumType) }
+        return true
     }
 }
 #else

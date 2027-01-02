@@ -39,7 +39,10 @@ struct DrumNotationSettingsView: View {
             layout: layout,
             onBack: onBack,
             banner: layout.hasRoomUnderStaves ? nil : bar,
-            accessory: { resetButton },
+            accessory: {
+                SettingsResetButton(layout: layout) { asksToReset = true }
+                    .accessibilityIdentifier("drumNotationReset")
+            },
             content: {
                 DrumStaffEditor(
                     width: layout.contentWidth,
@@ -66,19 +69,5 @@ struct DrumNotationSettingsView: View {
             cancelAccessibilityIdentifier: "drumNotationResetCancel",
             onConfirm: settings.resetToDefaults
         )
-    }
-
-    @ViewBuilder
-    private var resetButton: some View {
-        Group {
-            if layout.hasSubtitleInTitleRow {
-                ToyboxOutlineButton("Reset all…", systemImage: "arrow.clockwise") { asksToReset = true }
-            } else {
-                ToyboxRoundIconButton(systemImage: "arrow.clockwise", accessibilityLabel: "Reset all…") {
-                    asksToReset = true
-                }
-            }
-        }
-        .accessibilityIdentifier("drumNotationReset")
     }
 }

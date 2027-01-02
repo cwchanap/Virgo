@@ -289,15 +289,20 @@ first appears (`refreshCatalogIfEmpty()`); after that only the user refreshes it
 - `InputManager`: Real-time MIDI and keyboard input; delegates hit events to `InputTimingMatcher`
 - `InputTimingMatcher`: Pure value-type struct that maps raw hit timestamps to note positions and returns a `NoteMatchResult` (Perfect/Great/Good/Miss + timing error). Accuracy windows: Perfect ±25ms, Great ±50ms, Good ±100ms.
 - `ScoreEngine`: Pure value-type scoring engine; owns combo multiplier tiers and per-hit scoring — no I/O or SwiftUI dependencies. `LiveScoreSnapshot` holds its values for the gameplay header, the saved attempt and `SessionResultsContent`
-- `InputSettingsManager`: Configurable key/MIDI mappings persisted in `UserDefaults`
+- `InputSettingsManager`: Configurable key/MIDI mappings persisted in `UserDefaults`. Every window has its own manager,
+  so loading never writes, and each change goes on top of what is stored
+- `KeyName`: The one owner of key names, for Settings and gameplay alike, and of their text on a chip. Renaming a key
+  breaks stored mappings
+- `InputMappingEditor`: What is going on in Settings > Input: nothing, one chip listening, or one conflict that asks
+  before it moves a key or pad. It owns the key monitor
 
 ### MIDI Subsystem
 - `MIDIDeviceRegistry`: Discovers and tracks connected CoreMIDI sources; implements `MIDISourceProviding` and `MIDISourceChangeListening` protocols
 - `MIDIEventRouter`: Stateless struct that decodes raw `MIDIPacketBytes` into `MIDINoteEvent` values; handles running status and filters clock/sysex bytes
-- `MIDILearnSession`: `@MainActor ObservableObject` that manages the MIDI learn capture flow (10s timeout, conflict detection)
+- `MIDILearnSession`: `@MainActor ObservableObject` that manages the MIDI learn capture flow (10s timeout). It saves a free pad and reports one that another drum has
 - `MIDIHostTimeConverter`: Converts CoreMIDI host timestamps (`mach_absolute_time`) to `Date` for timing comparison
-- `MIDIPreviewMonitor`: Passes incoming MIDI events to `MIDIDiagnosticsStore` for the diagnostics UI
-- `MIDIDiagnosticsStore`: `@MainActor ObservableObject` holding the last decoded `MIDIDiagnosticSnapshot` for display in settings
+- `MIDIPreviewMonitor`: Passes incoming MIDI events to `InputMappingEditor`, and those of the chosen source to `MIDIDiagnosticsStore`
+- `MIDIDiagnosticsStore`: `@MainActor ObservableObject` holding the last decoded `MIDIDiagnosticSnapshot` for the source bar in Settings
 
 ### Design System (`Virgo/design/`)
 Two color "worlds" (`SurfaceWorld.paper` / `.ink`) resolve into a semantic `VirgoTheme`
@@ -317,7 +322,7 @@ migration completes. The Engraved guidance above stays in force until then.
 
 **Migrated screens:** Songs (`SongsTabView` with its header, song card, narrow row and empty states, and the server
 list it hosts: `ServerSongsView` and `ServerSongRow`), Metronome, Scores (`ScoresView`), gameplay, session results
-(`SessionResultsView`), and Settings except for the content of Input. Results are no sheet: `GameplayView` shows them
+(`SessionResultsView`), and Settings. Results are no sheet: `GameplayView` shows them
 in the same window, over the gameplay column, which stays mounted but hidden (`toyboxKeptMounted`) so Play again
 starts at once. All their texts come from one value, `SessionResultsContent`, set when a run ends. Tapping a song
 presents the Toybox song sheet (`SongSheet`, which draws copied `SongSheetContent` values because it deletes its own song); the difficulty picker
@@ -334,12 +339,13 @@ UI-test seeds (`-UITesting`) record two Thunder Beat attempts (a full-speed Easy
 shell (`ToyboxAppShell`): leaving gameplay returns to where it was started. The shell paints the Toybox ground around
 the dock for every destination. `SettingsView` shows its three sections (`SettingsSection`) on `ToyboxListDetailFrame`,
 and each section draws itself in a `SettingsPanel`, which is the card beside the list or the narrow screen with its own
-back button. Drum notation (`DrumStaffEditor` over `DrumStaffGeometry`) and Appearance are Toybox; Input
-(`InputSettingsView`) has the Toybox frame, but its content is still Engraved. Input listens to MIDI only while it is
-the open section of the active destination. `MetronomeScreen`
-draws the metronome and `MetronomeControls`, one for the whole app like the engine, owns the chosen tempo and time
-signature. Each tempo or signature set on a running `MetronomeEngine` restarts the bar with an accented click, so
-`MetronomeControls` sends a tempo only after 100 ms of stillness, and both together through one stop and start.
+back button. Drum notation is `DrumStaffEditor` over `DrumStaffGeometry`. Input (`InputSettingsView`) has one
+`InputMappingRow` per drum under the `MIDISourceBar`, which is the only view that observes hits. It listens to MIDI
+only while it is the open section of the active destination, and has no Key column on iPad, where nothing hears a
+key. `MetronomeScreen` draws the metronome and `MetronomeControls`, one for the whole app like the engine, owns the
+chosen tempo and time signature. Each tempo or signature set on a running `MetronomeEngine` restarts the bar with an
+accented click, so `MetronomeControls` sends a tempo only after 100 ms of stillness, and both together through one
+stop and start.
 
 **Theme & appearance:** `ToyboxTheme.light` / `.dark` / `.resolve(_ colorScheme: ColorScheme)`;
 components read `@Environment(\.colorScheme)` directly — there is no second theme
@@ -426,7 +432,7 @@ save can take seconds for a song with many notes, so the main thread must never 
 Frequently-updating `@Published` properties on `@EnvironmentObject` or `@ObservedObject` force re-evaluation of every dependent view. `MetronomeEngine.$currentBeat` must NOT be observed directly in `GameplayView` (which contains hundreds of notation subviews). Instead, `GameplayViewModel` subscribes via Combine and batches visual updates.
 
 ### Test Environment Detection
-`TestEnvironment.isRunningTests` (checks `XCTestCase` class existence) is used by audio components to skip AVFoundation initialization. `LaunchArguments` defines shared constants (`-UITesting`, `-ResetState`, `-SkipSeed`) for UI test launch configuration; with `-UITesting` the Settings screen keeps drum positions in a store of its own (`LaunchArguments.settingsStore`). `ContentStartupPolicy` encodes the pure startup-action decision logic as a testable enum.
+`TestEnvironment.isRunningTests` (checks `XCTestCase` class existence) is used by audio components to skip AVFoundation initialization. `LaunchArguments` defines shared constants (`-UITesting`, `-ResetState`, `-SkipSeed`) for UI test launch configuration; with `-UITesting` the Settings screen keeps drum positions and input mappings in a store of its own (`LaunchArguments.settingsStore`). `ContentStartupPolicy` encodes the pure startup-action decision logic as a testable enum.
 
 ### Test Framework
 All unit tests use **Swift Testing** (`import Testing`, `#expect`, `#require`, `@Suite`), not XCTest. `TestContainer` in `TestHelpers.swift` provides isolated in-memory `ModelContainer`/`ModelContext` instances per test to prevent SwiftData state leakage.

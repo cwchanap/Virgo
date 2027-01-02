@@ -101,6 +101,25 @@ struct MIDIPreviewMonitorTests {
         #expect(diagnostics.lastEvent?.mappedDrumType == .snare)
     }
 
+    @Test("with a chosen source only its hits are recorded, with none the hits of any device")
+    func recordsOnlyTheChosenSource() {
+        let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated()
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let diagnostics = MIDIDiagnosticsStore()
+        let monitor = MIDIPreviewMonitor(diagnosticsStore: diagnostics, settingsManager: settings)
+        func hit(_ note: UInt8, _ source: String) {
+            monitor.handle(packets: [.init(timestamp: 1, bytes: [0x99, note, 90])], sourceID: source,
+                           sourceDisplayName: source)
+        }
+
+        hit(40, "other")
+        #expect(diagnostics.lastEvent?.note == 40)
+        settings.setSelectedMIDISource(id: "kit", displayName: "Kit")
+        hit(41, "kit")
+        hit(42, "other")
+        #expect(diagnostics.lastEvent?.note == 41 && diagnostics.hitCount == 2)
+    }
+
     @Test("start and stop delegate live preview listening through the injected listener")
     func startAndStopDelegateLivePreviewListening() {
         let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(
@@ -194,7 +213,6 @@ struct MIDIPreviewMonitorTests {
         defer { userDefaults.removePersistentDomain(forName: suiteName) }
 
         settings.setSelectedMIDISource(id: "coremidi:2", displayName: "TD-17")
-        settings.setMidiMapping(38, for: .snare)
 
         let diagnostics = MIDIDiagnosticsStore()
         let learnSession = MIDILearnSession(settingsManager: settings)
@@ -209,13 +227,13 @@ struct MIDIPreviewMonitorTests {
         }
 
         monitor.handle(
-            packets: [.init(timestamp: 50, bytes: [0x90, 38, 110])],
+            packets: [.init(timestamp: 50, bytes: [0x90, 40, 110])],
             sourceID: "coremidi:2",
             sourceDisplayName: "TD-17"
         )
 
-        #expect(settings.getMidiMappings()[38] == .ride)
-        #expect(diagnostics.lastEvent?.note == 38)
+        #expect(settings.getMidiMappings()[40] == .ride)
+        #expect(diagnostics.lastEvent?.note == 40)
         #expect(diagnostics.lastEvent?.mappedDrumType == .ride)
     }
 
