@@ -31,6 +31,56 @@ struct KeyNameTests {
         #expect(KeyName.text(for: name) == text)
     }
 
+    @Test("A lone symbol is read by its name", arguments: [
+        ("semicolon", "semicolon"), ("left", "left"), (",", "comma"), ("/", "solidus"), ("f", "F"), ("7", "7"),
+        ("space", "Space"), ("\u{F704}", "F1")
+    ])
+    func spokenTexts(name: String, text: String) {
+        #expect(KeyName.spokenText(for: name) == text)
+    }
+
+    private func press(
+        _ characters: String, _ keyCode: UInt16, _ modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false,
+        in window: NSWindow? = nil
+    ) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+            windowNumber: window?.windowNumber ?? 0, context: nil, characters: characters,
+            charactersIgnoringModifiers: characters, isARepeat: isRepeat, keyCode: keyCode
+        ))
+    }
+
+    @Test("Gameplay uses up its keys, or macOS beeps at each; it counts no repeats, shortcuts or typed text")
+    func gameplayUsesUpItsKeys() async throws {
+        let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(
+            suiteName: "KeyNameTests.gameplayUsesUpItsKeys"
+        )
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let delegate = InputManagerMIDIGameplayTests.RecordingInputManagerDelegate()
+        let input = InputManager(settingsManager: settings)
+        input.delegate = delegate
+        input.configure(bpm: 120, timeSignature: .fourFour, notes: [])
+        input.startListening(songStartTime: Date())
+        defer { input.stopListening() }
+
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 99, height: 99), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let text = NSTextView()
+        window.contentView = text
+        window.orderBack(nil)
+        #expect(window.makeFirstResponder(text))
+
+        #expect(!input.handleKeyboardEvent(try press("f", 3, .command)))
+        #expect(!input.handleKeyboardEvent(try press("f", 3, in: window)))
+        #expect(!input.handleKeyboardEvent(try press("z", 6)))
+        #expect(input.handleKeyboardEvent(try press("f", 3, isRepeat: true)))
+        #expect(input.handleKeyboardEvent(try press("f", 3)))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(delegate.receivedHits.map(\.drumType) == [.snare])
+    }
+
     /// Keys as they arrive from AppKit: keyCode and characters.
     @Test("A key set in Settings plays that drum in gameplay", arguments: [
         (41, ";"), (41, "s"), (12, "q"), (3, "F"), (49, " "), (36, "\r"), (123, "\u{F702}"), (96, "\u{F708}"),
@@ -41,10 +91,7 @@ struct KeyNameTests {
             suiteName: "KeyNameTests.settingsAndGameplayAgree"
         )
         defer { userDefaults.removePersistentDomain(forName: suiteName) }
-        let event = try #require(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-            characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode
-        ))
+        let event = try press(characters, keyCode)
         settings.setKeyBinding(KeyName.name(of: event), for: .cowbell)
 
         let delegate = InputManagerMIDIGameplayTests.RecordingInputManagerDelegate()

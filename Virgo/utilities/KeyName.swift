@@ -57,9 +57,11 @@ enum KeyName {
         return hasNoShape ? "Key" : name.uppercased()
     }
 
-    /// VoiceOver may pass over a lone symbol, so those are read by name: "semicolon", "left".
+    /// VoiceOver may pass over a lone symbol, so those are read by name: "semicolon", "left", "comma".
     static func spokenText(for name: String) -> String {
         let text = text(for: name)
-        return text.count == 1 && name.count > 1 ? name : text
+        guard text.count == 1, let scalar = text.unicodeScalars.first, !CharacterSet.alphanumerics.contains(scalar)
+        else { return text }
+        return name.count > 1 ? name : scalar.properties.name?.lowercased() ?? text
     }
 }

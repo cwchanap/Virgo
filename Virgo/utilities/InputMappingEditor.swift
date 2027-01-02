@@ -42,9 +42,12 @@ final class InputMappingEditor: ObservableObject {
         let mapping: Mapping
         let owner: DrumType
 
-        var message: String {
+        var message: String { message(KeyName.text) }
+        fileprivate var spokenMessage: String { message(KeyName.spokenText) }
+
+        private func message(_ keyText: (String) -> String) -> String {
             switch mapping {
-            case .key(let name): return "\(KeyName.text(for: name)) is already used by \(owner.displayName)."
+            case .key(let name): return "\(keyText(name)) is already used by \(owner.displayName)."
             case .pad(let note): return "Pad \(note) is already used by \(owner.displayName)."
             }
         }
@@ -210,7 +213,7 @@ final class InputMappingEditor: ObservableObject {
 
     private func show(_ conflict: Conflict) {
         enter(.conflict(conflict))
-        announce(conflict.message)
+        announce(conflict.spokenMessage)
     }
 
     /// Takes the mapping away from any other drum.

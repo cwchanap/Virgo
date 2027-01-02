@@ -167,8 +167,9 @@ private struct MIDISourceBarStates: View {
     }
 
     private func bar(chosen: Bool, connected: Bool, hit: Bool = false) -> some View {
-        // Never written to, because the preview has a store of its own.
-        let settings = InputSettingsManager(userDefaults: UserDefaults(suiteName: "MIDISourceBarPreview") ?? .standard)
+        // Stores of their own, because choosing the kit is saved.
+        let store = UserDefaults(suiteName: "MIDISourceBarPreview-\(chosen)")
+        let settings = InputSettingsManager(userDefaults: store ?? .standard)
         let kit = MIDISourceDescriptor(id: "kit", displayName: "USB MIDI drum kit", isConnected: true)
         let registry = MIDIDeviceRegistry(
             settingsManager: settings, sourceProvider: Sources(sources: connected ? [kit] : [])

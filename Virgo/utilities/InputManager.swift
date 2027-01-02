@@ -906,8 +906,7 @@ extension InputManager {
         }
         
         localEventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            self?.handleKeyboardEvent(event)
-            return event
+            self?.handleKeyboardEvent(event) == true ? nil : event
         }
     }
     
@@ -925,20 +924,24 @@ extension InputManager {
         }
     }
     
-    func handleKeyboardEvent(_ event: NSEvent) {
-        // Guard against nil or invalid events
-        guard event.type == .keyDown else { return }
+    /// Whether it is a drum's key, which is then used up: macOS beeps at a key that nobody takes, and Space
+    /// presses the focused button.
+    @discardableResult
+    func handleKeyboardEvent(_ event: NSEvent) -> Bool {
+        // Shortcuts and typed text are no hits.
+        guard event.type == .keyDown, !event.modifierFlags.contains(.command),
+              !(event.window?.firstResponder is NSText) else { return false }
         
         let keyString = KeyName.name(of: event)
         
         // Validate key string is not empty
-        guard !keyString.isEmpty else { return }
+        guard !keyString.isEmpty else { return false }
         
         let context = currentKeyboardInputContext()
-        if let drumType = context.keyboardMapping[keyString] {
-            // A key event has no pressure: AppKit raises an exception when asked for it.
-            processInput(drumType)
-        }
+        guard let drumType = context.keyboardMapping[keyString] else { return false }
+        // Holding a key is one hit. And a key event has no pressure: AppKit raises an exception when asked for it.
+        if !event.isARepeat { processInput(drumType) }
+        return true
     }
 }
 #else
