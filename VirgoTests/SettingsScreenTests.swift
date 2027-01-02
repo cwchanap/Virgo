@@ -141,6 +141,43 @@ struct SettingsScreenTests {
         #expect(DrumType.allCases.map(manager.getKeyBinding) == keys)
     }
 
+    @Test(
+        "In a low window the sections scroll: they leave the heading free, and the last one can go above the dock",
+        arguments: [(1024, 300), (800, 300), (640, 320)].map { CGSize(width: $0.0, height: $0.1) }
+    )
+    func listScrolls(size: CGSize) throws {
+        let (manager, userDefaults, suite) = TestInputSettingsManager.makeIsolated(
+            suiteName: "SettingsScreenTests.\(UUID().uuidString)"
+        )
+        defer { userDefaults.removePersistentDomain(forName: suite) }
+        let session = HostedAccessibilitySession(
+            of: Shell(shown: Shown(), input: manager, userDefaults: userDefaults), viewport: size
+        )
+        defer { session.close() }
+        func snapshot(_ name: String) throws {
+            try session.snapshot(
+                to: SongSheetHostedSupport.artifactDirectory()
+                    .appendingPathComponent("settings-list-\(Int(size.width))-\(name).png"),
+                colorScheme: .light
+            )
+        }
+        func frame(_ section: SettingsSection) throws -> CGRect {
+            try #require(session.frames().first { $0.identifier == section.accessibilityIdentifier }).frame
+        }
+
+        let elements = session.frames()
+        let heading = try #require(elements.first { $0.label == "Settings" && !$0.identifier.hasPrefix("dock.") })
+        #expect(try frame(.input).maxY <= heading.frame.minY)
+        try snapshot("top")
+
+        let list = try #require(session.scrollGeometry())
+        session.scrollTo(y: list.contentHeight - list.viewportHeight)
+        // With the shadow of a selected row.
+        #expect(try frame(.appearance).minY - ToyboxMetrics.smallShadow >= Self.dockTop(elements))
+        #expect(try frame(.appearance).maxY <= heading.frame.minY)
+        try snapshot("end")
+    }
+
     @Test("Each Appearance card sets its mode under the same stored value, and only that card is selected")
     func appearance() throws {
         let (userDefaults, suite) = TestUserDefaults.makeIsolated()

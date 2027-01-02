@@ -95,11 +95,21 @@ struct SettingsView: View {
                 listWidth: layout.side + layout.listWidth + listInset,
                 columnSpacing: layout.columnSpacing - listInset
             ) { select in
-                list(layout, select: select)
-                    .padding(EdgeInsets(
-                        top: 0, leading: layout.side, bottom: layout.bottom,
-                        trailing: layout.isSplit ? listInset : layout.side
-                    ))
+                let margins = EdgeInsets(
+                    top: 0, leading: layout.side, bottom: layout.bottom,
+                    trailing: layout.isSplit ? listInset : layout.side
+                )
+                ViewThatFits(in: .vertical) {
+                    VStack(spacing: 10) {
+                        rows(layout, select: select)
+                        // One set of confetti per screen: Appearance has room for it in its detail.
+                        if !(layout.isSplit && section == .appearance) { confetti }
+                    }
+                    .padding(margins)
+                    ScrollView { rows(layout, select: select).padding(margins) }
+                        .scrollBounceBehavior(.basedOnSize)
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
             } detail: { section in
                 detail(section, layout)
                     .padding(.trailing, layout.isSplit ? layout.side : 0)
@@ -111,7 +121,7 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func list(
+    private func rows(
         _ layout: SettingsLayout, select: @escaping (SettingsSection) -> Void
     ) -> some View {
         VStack(spacing: 10) {
@@ -125,15 +135,15 @@ struct SettingsView: View {
                 .minimumScaleFactor(0.4)
                 .accessibilityIdentifier(item.accessibilityIdentifier)
             }
-            // One set of confetti per screen: Appearance has room for it in its detail.
-            if !(layout.isSplit && section == .appearance) {
-                ViewThatFits(in: .vertical) {
-                    ToyboxConfetti().frame(minHeight: 180, idealHeight: 180, maxHeight: .infinity)
-                    Color.clear
-                }
-            }
         }
-        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Only where there is room for it. It asks for none, so it never makes the rows scroll.
+    private var confetti: some View {
+        GeometryReader { room in
+            if room.size.height >= 180 { ToyboxConfetti() }
+        }
+        .frame(minHeight: 0, idealHeight: 0, maxHeight: .infinity)
     }
 
     private func iconTile(_ section: SettingsSection) -> some View {
