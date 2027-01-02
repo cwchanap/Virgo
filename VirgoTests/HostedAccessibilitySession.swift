@@ -66,6 +66,27 @@ final class HostedAccessibilitySession {
         hostingView.frame = CGRect(origin: .zero, size: size)
     }
 
+    /// Drags with the mouse, through the window's own event handling. Points are
+    /// in the screen coordinates of `frames()`. `whileHeld` runs before the release.
+    func drag(from start: CGPoint, by distance: CGSize, whileHeld: () -> Void = {}) {
+        let steps = 5
+        func send(_ type: NSEvent.EventType, step: Int) {
+            let part = CGFloat(step) / CGFloat(steps)
+            let point = CGPoint(x: start.x + distance.width * part, y: start.y + distance.height * part)
+            let event = NSEvent.mouseEvent(
+                with: type, location: window.convertPoint(fromScreen: point), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1
+            )
+            if let event { window.sendEvent(event) }
+            pump()
+        }
+        send(.leftMouseDown, step: 0)
+        for step in 1...steps { send(.leftMouseDragged, step: step) }
+        whileHeld()
+        send(.leftMouseUp, step: steps)
+    }
+
     /// Scrolls the first hosted `NSScrollView` on the live mount and returns
     /// the post-clamp document offset it actually reached.
     @discardableResult

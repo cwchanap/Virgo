@@ -50,7 +50,7 @@ Non-goals:
 
 **2. When there is no room for ten drums, the staff wraps onto two staves of five,** as sheet music does. Every drum stays visible with its name, at least 44pt wide, and without sideways scrolling.
 
-**3. The bar sits under the staff as on the board, and takes the title row's place in low or narrow windows.** There the staff needs the height, and a bar over the staff could cover the drum being moved.
+**3. The bar sits under the staff as on the board, and takes the title row's place in low or narrow windows and with enlarged text.** There the staff needs the height, and a bar over the staff could cover the drum being moved.
 
 **4. One set of confetti per screen.** The ticket puts it in a short detail panel, the board under the list. Appearance is the only short panel and shows it there. The other sections show it under the list. Windows without that room have none.
 

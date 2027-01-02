@@ -70,7 +70,7 @@ struct SettingsView: View {
 
     var body: some View {
         GeometryReader { area in
-            screen(SettingsLayout(size: area.size, hasLargeText: dynamicTypeSize.isAccessibilitySize))
+            screen(SettingsLayout(size: area.size, textSize: dynamicTypeSize))
         }
         .toyboxSurface()
     }

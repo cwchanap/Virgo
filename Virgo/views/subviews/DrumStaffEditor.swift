@@ -33,13 +33,18 @@ struct DrumStaffEditor: View {
     private var theme: ToyboxTheme { ToyboxTheme.resolve(colorScheme) }
 
     var body: some View {
-        let heights = DrumStaffGeometry.heights(width: width - 2 * ToyboxMetrics.outlineWidth, textScale: textScale)
+        let heights = Self.heights(width: width, textScale: textScale)
         GeometryReader { area in
             staves(DrumStaffGeometry(width: area.size.width, height: area.size.height, textScale: textScale))
         }
         .frame(minHeight: heights.lowerBound, maxHeight: heights.upperBound)
         .padding(ToyboxMetrics.outlineWidth)
         .toyboxSlab(cornerRadius: ToyboxMetrics.smallCardRadius, shadowOffset: ToyboxMetrics.noShadow)
+    }
+
+    /// The least and greatest height of the staves for the whole editor's width, outline included.
+    static func heights(width: CGFloat, textScale: CGFloat) -> ClosedRange<CGFloat> {
+        DrumStaffGeometry.heights(width: width - 2 * ToyboxMetrics.outlineWidth, textScale: textScale)
     }
 
     // MARK: - Drawing

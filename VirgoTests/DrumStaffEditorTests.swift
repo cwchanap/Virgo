@@ -250,6 +250,35 @@ struct DrumStaffEditorTests {
         )
     }
 
+    @Test("A mouse drag on a drum moves and saves it, and one beside the drums changes nothing")
+    func mouseDrag() throws {
+        let bench = Bench()
+        let session = mounted(bench.userDefaults)
+        defer { session.close() }
+        func center(of drum: DrumType) throws -> CGPoint {
+            let frame = try #require(
+                session.frames().first { $0.identifier == "drumStaff-\(drum.storageKey)" }?.frame
+            )
+            return CGPoint(x: frame.midX, y: frame.midY)
+        }
+
+        // One position is half a line distance, about 14pt here. Up is a larger y on the screen.
+        let snare = try center(of: .snare)
+        session.drag(from: snare, by: CGSize(width: 3, height: 14)) {
+            #expect(session.node(labeled: "Snare")?.value == "Third space")
+            #expect(bench.stored == defaults, "nothing is saved before the drum is let go")
+        }
+        #expect(session.node(labeled: "Snare")?.value == "Third space")
+        var expected = defaults
+        expected[.snare] = .spaceBetween3And4
+        #expect(bench.stored == expected)
+
+        // Far above the kick is nothing to take hold of.
+        let kick = try center(of: .kick)
+        session.drag(from: CGPoint(x: kick.x, y: kick.y + 150), by: CGSize(width: 0, height: -60))
+        #expect(bench.stored == expected)
+    }
+
     @Test("VoiceOver reads each drum with its position, and moves it one position at a time")
     func voiceOver() throws {
         let bench = Bench()
