@@ -321,7 +321,12 @@ final class VirgoUITests: XCTestCase {
         XCTAssertGreaterThan(atRest, 0, "The snare sits above the kick")
 
         let start = snare.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -25)))
+        let target = start.withOffset(CGVector(dx: 0, dy: -25))
+        #if os(macOS)
+        start.click(forDuration: 0.2, thenDragTo: target)
+        #else
+        start.press(forDuration: 0.2, thenDragTo: target)
+        #endif
         let moved = snareAboveKick()
         XCTAssertGreaterThan(moved, atRest + 5, "The snare should follow the drag")
 
