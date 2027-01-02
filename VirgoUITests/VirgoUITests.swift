@@ -317,7 +317,7 @@ final class VirgoUITests: XCTestCase {
 
         let start = snare.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -25)))
-        let moved = snare.value as? String
+        let moved = try XCTUnwrap(snare.value as? String)
         XCTAssertNotEqual(moved, "Third line", "The snare should follow the drag")
 
         // The section opens again with the stored position.
