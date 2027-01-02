@@ -97,6 +97,38 @@ struct SettingsScreenRenderTests {
         }
     }
 
+    /// The sweep finds the lowest window with the bar under the staves for every width. Where that height
+    /// changes is where it is tightest, so only those windows are mounted, and the ones just too low for it.
+    @Test("the bar of a moving drum never needs scrolling, whatever the window")
+    func barIsInSight() throws {
+        func hasRoom(_ width: Int, _ height: Int) -> Bool {
+            SettingsLayout(size: CGSize(width: width, height: height)).hasRoomUnderStaves
+        }
+        let lowest = try (800...1300).map { width in
+            (width: width, height: try #require((400...1200).first { hasRoom(width, $0) }, "\(width)pt"))
+        }
+        let tightest = lowest.indices.filter { index in
+            index == 0 || index == lowest.count - 1
+                || lowest[index - 1].height != lowest[index].height || lowest[index + 1].height != lowest[index].height
+        }.map { lowest[$0] }
+        #expect(tightest.count <= 8, "\(tightest)")
+
+        for (width, lowest) in tightest {
+            for height in [lowest, lowest - 1] {
+                let size = CGSize(width: width, height: height)
+                try withScreen(size, .drumNotation, move: Self.snareMove) { session in
+                    let bar = try #require(
+                        session.frames().first { $0.value == "Third space" || $0.label == "Third space" }
+                    )
+                    #expect(session.hostingWindowFrame.contains(bar.frame), "\(size): \(bar.frame)")
+                    guard height == lowest else { return }
+                    let scroll = try #require(session.scrollGeometry())
+                    #expect(scroll.contentHeight <= scroll.viewportHeight + 0.5, "\(size): \(scroll)")
+                }
+            }
+        }
+    }
+
     @Test("everything fits at every width", arguments: [320, 520, 799, 800, 1180] as [CGFloat])
     func fits(width: CGFloat) throws {
         let size = CGSize(width: width, height: 744)

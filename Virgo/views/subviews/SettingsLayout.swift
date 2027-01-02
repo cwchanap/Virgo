@@ -12,16 +12,16 @@ struct SettingsLayout: Equatable {
     let isSplit: Bool
     /// A low window, such as the default Mac window.
     let isShort: Bool
-    let hasLargeText: Bool
+    private let textSize: DynamicTypeSize
     private let width: CGFloat
     private let height: CGFloat
 
-    init(size: CGSize, hasLargeText: Bool = false) {
+    init(size: CGSize, textSize: DynamicTypeSize = .large) {
         width = size.width
         height = size.height
         isSplit = size.width >= ToyboxMetrics.splitBreakpoint
         isShort = size.height < 560
-        self.hasLargeText = hasLargeText
+        self.textSize = textSize
     }
 
     // MARK: - Screen
@@ -45,12 +45,13 @@ struct SettingsLayout: Equatable {
         detailWidth - (isSplit ? 2 * (cardPadding + ToyboxMetrics.outlineWidth) : 0)
     }
     /// Under the staves, for the bar that names a moving drum. Two staves need a higher window than one.
+    /// The sum holds for text of the usual size; with larger text the bar always goes to the title row.
     var hasRoomUnderStaves: Bool {
         // The headers, paddings and the bar itself.
         let others: CGFloat = 340
-        let staves = DrumStaffGeometry.heights(width: contentWidth, textScale: 1).lowerBound
-        return isSplit && height >= staves + others
+        let staves = DrumStaffEditor.heights(width: contentWidth, textScale: 1).lowerBound
+        return isSplit && textSize <= .large && height >= staves + others
     }
     /// A subtitle in large text needs the room of the content, which scrolls.
-    var hasSubtitleInTitleRow: Bool { isSplit && !hasLargeText }
+    var hasSubtitleInTitleRow: Bool { isSplit && !textSize.isAccessibilitySize }
 }

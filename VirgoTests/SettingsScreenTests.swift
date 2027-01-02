@@ -19,11 +19,15 @@ struct SettingsScreenTests {
 
     private struct Shell: View {
         @ObservedObject var shown: Shown
+        let input: InputSettingsManager
+        let userDefaults: UserDefaults
 
         var body: some View {
             ToyboxAppShell(selection: $shown.destination) { destination in
                 if destination == .settings {
-                    SettingsView(makeInput: { InputSettingsView(layout: $0, onBack: $1, monitorsHardware: false) })
+                    SettingsView(userDefaults: userDefaults, makeInput: {
+                        InputSettingsView(layout: $0, onBack: $1, settingsManager: input, monitorsHardware: false)
+                    })
                 } else {
                     Text("Another screen")
                 }
@@ -36,7 +40,14 @@ struct SettingsScreenTests {
         let wide = CGSize(width: 1280, height: 832)
         let narrow = CGSize(width: 390, height: 844)
         let shown = Shown()
-        let session = HostedAccessibilitySession(of: Shell(shown: shown), viewport: narrow)
+        let (manager, userDefaults, suite) = TestInputSettingsManager.makeIsolated(
+            suiteName: "SettingsScreenTests.\(UUID().uuidString)"
+        )
+        defer { userDefaults.removePersistentDomain(forName: suite) }
+        let session = HostedAccessibilitySession(
+            of: Shell(shown: shown, input: manager, userDefaults: userDefaults).defaultAppStorage(userDefaults),
+            viewport: narrow
+        )
         defer { session.close() }
 
         let back = "Back to Settings"
