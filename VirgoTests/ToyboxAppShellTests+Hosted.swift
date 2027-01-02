@@ -195,13 +195,11 @@ extension ToyboxAppShellTests {
 
     @MainActor
     @Test(
-        "hosted shell: the destination's ground fills the bottom dock inset",
-        arguments: zip(
-            [AppDestination.songs, .metronome, .scores, .settings],
-            [ToyboxThemeHex.light.ground, ToyboxThemeHex.light.ground, ToyboxThemeHex.light.ground, 0xF4EFE4]
-        )
+        "hosted shell: the Toybox ground fills the bottom dock inset",
+        arguments: AppDestination.allCases
     )
-    func hostedDestinationSurfaceFillsDockInset(destination: AppDestination, ground: UInt32) throws {
+    func hostedDestinationSurfaceFillsDockInset(destination: AppDestination) throws {
+        let ground = ToyboxThemeHex.light.ground
         let bitmap = try rasterizeHostedView(
             ToyboxAppShell(selection: .constant(destination)) { _ in
                 Color.clear

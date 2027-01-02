@@ -14,9 +14,11 @@ struct SettingsLayout: Equatable {
     let isShort: Bool
     let hasLargeText: Bool
     private let width: CGFloat
+    private let height: CGFloat
 
     init(size: CGSize, hasLargeText: Bool = false) {
         width = size.width
+        height = size.height
         isSplit = size.width >= ToyboxMetrics.splitBreakpoint
         isShort = size.height < 560
         self.hasLargeText = hasLargeText
@@ -41,6 +43,13 @@ struct SettingsLayout: Equatable {
     var detailSpacing: CGFloat { isSplit && isShort ? 12 : 16 }
     var contentWidth: CGFloat {
         detailWidth - (isSplit ? 2 * (cardPadding + ToyboxMetrics.outlineWidth) : 0)
+    }
+    /// Under the staves, for the bar that names a moving drum. Two staves need a higher window than one.
+    var hasRoomUnderStaves: Bool {
+        // The headers, paddings and the bar itself.
+        let others: CGFloat = 340
+        let staves = DrumStaffGeometry.heights(width: contentWidth, textScale: 1).lowerBound
+        return isSplit && height >= staves + others
     }
     /// A subtitle in large text needs the room of the content, which scrolls.
     var hasSubtitleInTitleRow: Bool { isSplit && !hasLargeText }

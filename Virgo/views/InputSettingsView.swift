@@ -110,7 +110,6 @@ struct InputSettingsView: View {
     @State private var showResetAlert = false
     @State private var appeared = false
     @State private var isMonitoringActive = false
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) var theme
     @Environment(\.isDestinationActive) private var isDestinationActive
 
@@ -121,8 +120,13 @@ struct InputSettingsView: View {
 
     let keyEventMonitor: KeyEventMonitoring
 
+    private let layout: SettingsLayout
+    private let onBack: () -> Void
+
     @MainActor
     init(
+        layout: SettingsLayout,
+        onBack: @escaping () -> Void,
         settingsManager: InputSettingsManager? = nil,
         keyCaptureState: InputKeyCaptureState? = nil,
         midiDeviceRegistry: MIDIDeviceRegistry? = nil,
@@ -133,6 +137,8 @@ struct InputSettingsView: View {
         monitorsHardware: Bool = !TestEnvironment.isRunningTests &&
             !ProcessInfo.processInfo.arguments.contains(LaunchArguments.uiTesting)
     ) {
+        self.layout = layout
+        self.onBack = onBack
         self.monitorsHardware = monitorsHardware
         self.keyEventMonitor = keyEventMonitor ?? SystemKeyEventMonitor()
         let resolvedSettingsManager = settingsManager ?? InputSettingsManager()
@@ -168,60 +174,13 @@ struct InputSettingsView: View {
     }
 
     var body: some View {
-        ScrollView {
+        SettingsPanel(title: "Input", layout: layout, onBack: onBack) {
             VStack(spacing: 0) {
-                #if os(macOS)
-                // Title section with back button for macOS
-                LedgerRow {
-                    HStack {
-                        Button(action: { dismiss() }, label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "chevron.left")
-                                    .font(.title2)
-                                    .foregroundColor(theme.primary)
-                                Text("Back")
-                                    .font(.headline)
-                                    .foregroundColor(theme.primary)
-                            }
-                        })
-                        .buttonStyle(PlainButtonStyle())
-
-                        Spacer()
-
-                        Text("Input Settings")
-                            .font(AppType.display)
-                            .foregroundColor(theme.primary)
-
-                        Spacer()
-                    }
-                }
-                #endif
-
-                #if os(iOS)
-                VStack(spacing: 0) {
-                    keyboardMappingSection
-                    midiMappingSection
-                }
-                #else
-                HStack(alignment: .top, spacing: 20) {
-                    keyboardMappingSection
-                        .frame(maxWidth: .infinity)
-                    midiMappingSection
-                        .frame(maxWidth: .infinity)
-                }
-                .padding(.horizontal)
-                #endif
-
-                // Reset Section
+                keyboardMappingSection
+                midiMappingSection
                 resetSection
             }
-            .padding(.top, 20)
         }
-        .appSurface()
-        #if os(iOS)
-        .navigationTitle("Input Settings")
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
         .onAppear {
             appeared = true
             settingsManager.loadSettings()
@@ -236,13 +195,16 @@ struct InputSettingsView: View {
             reconcileMonitoring(effectiveIsActive)
         }
         .onDisappear {
-            // A popped detail may not render another change — deactivate now.
+            // A closed detail may not render another change — deactivate now.
             appeared = false
             reconcileMonitoring(false)
         }
         .overlay {
             if isCapturingKey {
                 keyCapturingOverlay
+                    .clipShape(RoundedRectangle(
+                        cornerRadius: layout.isSplit ? ToyboxMetrics.cardRadius : 0, style: .circular
+                    ))
             }
         }
     }
@@ -439,8 +401,4 @@ struct InputSettingsView: View {
         return "key\(event.keyCode)"
     }
     #endif
-}
-
-#Preview {
-    InputSettingsView()
 }

@@ -23,6 +23,8 @@ struct HostedAccessibilityElementFrameInfo {
     let frame: CGRect
     /// `isAccessibilityEnabled` — the macOS readback of the `.disabled` state.
     let isEnabled: Bool?
+    /// `isAccessibilitySelected` — the macOS readback of the `.isSelected` trait.
+    let isSelected: Bool?
     /// `accessibilityHelp` — the macOS readback of `.help` / AXHelp.
     let help: String?
     /// Non-empty identifiers of accessibility ancestors, outermost first.
@@ -67,6 +69,7 @@ func walkElementFrames(roots: [Any]) -> [HostedAccessibilityElementFrameInfo] {
                     value: value,
                     frame: frame,
                     isEnabled: performAXBool(object, NSSelectorFromString("isAccessibilityEnabled")),
+                    isSelected: performAXBool(object, NSSelectorFromString("isAccessibilitySelected")),
                     help: performAXString(object, NSSelectorFromString("accessibilityHelp")),
                     ancestorIdentifiers: entry.ancestorIdentifiers
                 )

@@ -13,6 +13,73 @@ import Testing
 @Suite("Settings screen", .serialized)
 @MainActor
 struct SettingsScreenTests {
+    private final class Shown: ObservableObject {
+        @Published var destination = AppDestination.settings
+    }
+
+    private struct Shell: View {
+        @ObservedObject var shown: Shown
+
+        var body: some View {
+            ToyboxAppShell(selection: $shown.destination) { destination in
+                if destination == .settings {
+                    SettingsView(makeInput: { InputSettingsView(layout: $0, onBack: $1, monitorsHardware: false) })
+                } else {
+                    Text("Another screen")
+                }
+            }
+        }
+    }
+
+    @Test("Settings opens on Input when wide and on the list when narrow, and keeps its section")
+    func sections() {
+        let wide = CGSize(width: 1280, height: 832)
+        let narrow = CGSize(width: 390, height: 844)
+        let shown = Shown()
+        let session = HostedAccessibilitySession(of: Shell(shown: shown), viewport: narrow)
+        defer { session.close() }
+
+        let back = "Back to Settings"
+        func shows(_ present: [String], without absent: [String], _ when: Comment) {
+            let labels = session.labels()
+            let all = labels.labels + labels.values
+            #expect(present.allSatisfy(all.contains) && !absent.contains(where: all.contains), "\(when): \(all)")
+        }
+        func press(_ label: String) {
+            #expect(session.press(targetLabel: label).accepted, "cannot press “\(label)”")
+        }
+        // The open section's title has the same label as its row.
+        func selected() -> [SettingsSection] {
+            let rows = session.frames().filter { $0.isSelected == true }.map(\.identifier)
+            return SettingsSection.allCases.filter { rows.contains($0.accessibilityIdentifier) }
+        }
+        let list = SettingsSection.allCases.map(\.title)
+        let input = "Reset All Mappings to Default"
+
+        shows(list, without: [input, back, "Soon"], "narrow opens on the list")
+        #expect(selected().isEmpty, "a narrow list selects nothing")
+        session.resize(to: wide)
+        shows(list + [input], without: [back], "wide opens on Input")
+        #expect(selected() == [.input])
+
+        session.resize(to: narrow)
+        press("Appearance")
+        shows(["Light", "Dark", "System", back], without: ["Input", "Drum notation", input], "the detail is open")
+        press(back)
+        shows(list, without: ["System", back], "Back shows the list")
+
+        press("Appearance")
+        session.resize(to: wide)
+        shows(list + ["System"], without: [back, input], "the section survives widening")
+        #expect(selected() == [.appearance])
+        shown.destination = .metronome
+        shows([], without: list, "another destination")
+        shown.destination = .settings
+        shows(list + ["System"], without: [input], "the section survives a visit elsewhere")
+        session.resize(to: narrow)
+        shows(["System", back], without: [input, "Input"], "the section survives narrowing")
+    }
+
     @Test("Each Appearance card sets its mode under the same stored value, and only that card is selected")
     func appearance() throws {
         let (userDefaults, suite) = TestUserDefaults.makeIsolated()

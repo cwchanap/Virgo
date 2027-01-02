@@ -2,175 +2,168 @@
 //  SettingsView.swift
 //  Virgo
 //
-//  Created by Claude Code on 14/8/2025.
+//  The Settings screen: three sections, and the open one beside or instead of them.
 //
 
 import SwiftUI
 
+enum SettingsSection: String, CaseIterable, Identifiable {
+    case input
+    case drumNotation
+    case appearance
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .input: return "Input"
+        case .drumNotation: return "Drum notation"
+        case .appearance: return "Appearance"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .input: return "keyboard"
+        case .drumNotation: return "music.note"
+        case .appearance: return "circle.lefthalf.filled"
+        }
+    }
+
+    var candy: ToyboxCandy {
+        switch self {
+        case .input: return .mint
+        case .drumNotation: return .pink
+        case .appearance: return .sun
+        }
+    }
+
+    var accessibilityIdentifier: String { "settings.\(rawValue)" }
+}
+
 struct SettingsView: View {
-    @EnvironmentObject private var metronome: MetronomeEngine
-    @Environment(\.theme) private var theme
-    @Environment(\.dismiss) private var dismiss
+    typealias MakeInput = @MainActor (SettingsLayout, _ onBack: @escaping () -> Void) -> InputSettingsView
+
+    @State private var section: SettingsSection
+    /// At narrow width: the detail instead of the list.
+    @State private var showsDetail: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private let userDefaults: UserDefaults
+    private let move: DrumStaffMove?
+    private let makeInput: MakeInput
+
+    /// The parameters are for previews and tests.
+    init(
+        section: SettingsSection = .input,
+        showsDetail: Bool = false,
+        userDefaults: UserDefaults = .standard,
+        move: DrumStaffMove? = nil,
+        makeInput: @escaping MakeInput = { InputSettingsView(layout: $0, onBack: $1) }
+    ) {
+        _section = State(initialValue: section)
+        _showsDetail = State(initialValue: showsDetail)
+        self.userDefaults = userDefaults
+        self.move = move
+        self.makeInput = makeInput
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Header
-            VStack(spacing: 10) {
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text("Settings")
-                            .font(AppType.display)
-                            .foregroundColor(theme.primary)
-                        Text("Configure app preferences and controls")
-                            .font(.plexMono(13))
-                            .foregroundColor(theme.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "gearshape")
-                        .font(.title2)
-                        .foregroundColor(theme.secondary)
-                }
-                .padding(.horizontal)
-                .padding(.top)
-            }
-            .padding(.top, 20)
-            .padding(.bottom, 16)
-
-            // Settings sections
-            VStack(spacing: 0) {
-                // Input Settings
-                NavigationLink(destination: InputSettingsView()) {
-                    settingsRow(
-                        icon: "keyboard.fill",
-                        title: "Input Settings",
-                        subtitle: "Configure keyboard and MIDI mappings"
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
-
-                // Audio Settings
-                NavigationLink(destination: AudioSettingsView()) {
-                    settingsRow(
-                        icon: "waveform",
-                        title: "Audio Settings",
-                        subtitle: "Configure audio and playback preferences"
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
-
-                // Drum Notation Settings
-                NavigationLink(destination: GeometryReader {
-                    DrumNotationSettingsView(layout: SettingsLayout(size: $0.size)) { dismiss() }
-                }.toyboxSurface()) {
-                    settingsRow(
-                        icon: "music.note",
-                        title: "Drum Notation",
-                        subtitle: "Configure drum note positions on staff lines"
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
-
-                // Placeholder for future settings
-                settingsRowDisabled(
-                    icon: "bell.fill",
-                    title: "Notifications",
-                    subtitle: "Configure app notifications and alerts"
-                )
-
-                NavigationLink(destination: GeometryReader {
-                    AppearanceSettingsView(layout: SettingsLayout(size: $0.size)) { dismiss() }
-                }.toyboxSurface()) {
-                    settingsRow(
-                        icon: "paintbrush.fill",
-                        title: "Appearance",
-                        subtitle: "Light, dark, or follow system"
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
-
-                settingsRowDisabled(
-                    icon: "icloud.fill",
-                    title: "Sync Settings",
-                    subtitle: "Manage cloud sync and backup preferences"
-                )
-            }
-
-            Spacer()
+        GeometryReader { area in
+            screen(SettingsLayout(size: area.size, hasLargeText: dynamicTypeSize.isAccessibilitySize))
         }
-        .appSurface()
-        .navigationTitle("Settings")
+        .toyboxSurface()
     }
 
-    // MARK: - Helper Views
-
-    private func settingsRow(icon: String, title: String, subtitle: String) -> some View {
-        LedgerRow {
-            HStack(spacing: 16) {
-                Image(systemName: icon)
-                    .font(.title2)
-                    .foregroundColor(theme.accent)
-                    .frame(width: 32, alignment: .center)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(AppType.headline)
-                        .foregroundColor(theme.primary)
-
-                    Text(subtitle)
-                        .font(.hanken(14))
-                        .foregroundColor(theme.secondary)
-                        .multilineTextAlignment(.leading)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.body)
-                    .fontWeight(.medium)
-                    .foregroundColor(theme.secondary)
+    private func screen(_ layout: SettingsLayout) -> some View {
+        // The list includes the margins, so its scroll view does not cut off shadows.
+        let listInset: CGFloat = 8
+        return VStack(alignment: .leading, spacing: 0) {
+            // At narrow width the open section has its own header.
+            if layout.isSplit || !showsDetail {
+                ToyboxScreenHeader(title: "Settings", isNarrow: layout.hasCompactHeader)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .padding(EdgeInsets(
+                        top: layout.top, leading: layout.side, bottom: layout.headerSpacing, trailing: layout.side
+                    ))
+            }
+            ToyboxListDetailFrame(
+                selection: Binding(get: { section }, set: { section = $0 ?? section }),
+                showsDetail: $showsDetail,
+                listWidth: layout.side + layout.listWidth + listInset,
+                columnSpacing: layout.columnSpacing - listInset
+            ) { select in
+                list(layout, select: select)
+                    .padding(EdgeInsets(
+                        top: 0, leading: layout.side, bottom: layout.bottom,
+                        trailing: layout.isSplit ? listInset : layout.side
+                    ))
+            } detail: { section in
+                detail(section, layout)
+                    .padding(.trailing, layout.isSplit ? layout.side : 0)
+                    .padding(.bottom, layout.isSplit ? layout.bottom : 0)
+            } emptyDetail: {
+                EmptyView()
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func settingsRowDisabled(icon: String, title: String, subtitle: String) -> some View {
-        LedgerRow {
-            HStack(spacing: 16) {
-                Image(systemName: icon)
-                    .font(.title2)
-                    .foregroundColor(theme.secondary)
-                    .frame(width: 32, alignment: .center)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(AppType.headline)
-                        .foregroundColor(theme.secondary)
-
-                    Text(subtitle)
-                        .font(.hanken(14))
-                        .foregroundColor(theme.secondary)
-                        .multilineTextAlignment(.leading)
-                }
-
-                Spacer()
-
-                Text("Soon")
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .foregroundColor(theme.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(theme.rule, lineWidth: 1)
-                    )
+    private func list(
+        _ layout: SettingsLayout, select: @escaping (SettingsSection) -> Void
+    ) -> some View {
+        VStack(spacing: 10) {
+            ForEach(SettingsSection.allCases) { item in
+                ToyboxSelectableRow(
+                    title: item.title,
+                    isSelected: layout.isSplit && item == section,
+                    onActivate: { select(item) },
+                    leading: { iconTile(item) }
+                )
+                .minimumScaleFactor(0.4)
+                .accessibilityIdentifier(item.accessibilityIdentifier)
             }
+            // One set of confetti per screen: Appearance has room for it in its detail.
+            if !(layout.isSplit && section == .appearance) {
+                ViewThatFits(in: .vertical) {
+                    ToyboxConfetti().frame(minHeight: 180, idealHeight: 180, maxHeight: .infinity)
+                    Color.clear
+                }
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func iconTile(_ section: SettingsSection) -> some View {
+        Image(systemName: section.systemImage)
+            .font(.system(size: 19, weight: .bold))
+            .foregroundStyle(ToyboxTheme.light.textOnCandy)
+            .frame(width: 44, height: 44)
+            .background(section.candy.color, in: RoundedRectangle(cornerRadius: 14, style: .circular))
+    }
+
+    @ViewBuilder
+    private func detail(_ section: SettingsSection, _ layout: SettingsLayout) -> some View {
+        let onBack = { showsDetail = false }
+        switch section {
+        case .input:
+            makeInput(layout, onBack)
+        case .drumNotation:
+            DrumNotationSettingsView(layout: layout, userDefaults: userDefaults, move: move, onBack: onBack)
+        case .appearance:
+            AppearanceSettingsView(layout: layout, onBack: onBack)
         }
     }
 }
 
-#Preview {
-    NavigationStack {
-        SettingsView()
-            .environmentObject(MetronomeEngine())
-    }
+#if DEBUG
+#Preview("Settings - Light") {
+    SettingsView().frame(width: 1280, height: 744).preferredColorScheme(.light)
 }
+
+#Preview("Settings - Dark") {
+    SettingsView(section: .drumNotation).frame(width: 1280, height: 744).preferredColorScheme(.dark)
+}
+#endif
