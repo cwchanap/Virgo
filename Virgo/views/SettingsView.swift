@@ -77,7 +77,9 @@ struct SettingsView: View {
                     subtitle: "Configure app notifications and alerts"
                 )
 
-                NavigationLink(destination: AppearanceSettingsView()) {
+                NavigationLink(destination: GeometryReader {
+                    AppearanceSettingsView(layout: SettingsLayout(size: $0.size)) { dismiss() }
+                }.toyboxSurface()) {
                     settingsRow(
                         icon: "paintbrush.fill",
                         title: "Appearance",
