@@ -67,7 +67,7 @@ extension ToyboxTypeAccessibilityTests {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let screen = SettingsView(
             section: .drumNotation, showsDetail: true, userDefaults: userDefaults,
-            move: DrumStaffMove(drum: .snare, start: .line3, position: .spaceBetween3And4)
+            move: DrumStaffMove(drum: .hiHatPedal, start: .line3, position: .belowLine2)
         )
         .defaultAppStorage(userDefaults)
         .appThemeRoot()
@@ -85,6 +85,24 @@ extension ToyboxTypeAccessibilityTests {
         #expect(bar.height > 40, "the bar is cut off: \(bar)")
         if bar.maxY > visible.minY {
             #expect(scrollView.contentSize.height <= scrollView.bounds.height + 0.5, "\(bar) in \(visible)")
+        }
+    }
+
+    /// The bar takes this layout when the others are too wide.
+    @MainActor
+    @Test("The bar's two lines have room for every name at 320pt", arguments: [DynamicTypeSize.large, .xxxLarge])
+    func movingDrumBarHasRoom(textSize: DynamicTypeSize) {
+        let width = SettingsLayout(size: CGSize(width: 320, height: 744)).contentWidth - 2 * 4
+        for drum in DrumType.allCases {
+            for position in DrumStaffGeometry.positions {
+                let bar = DrumMoveBar(move: DrumStaffMove(drum: drum, start: .line3, position: position), inset: 4)
+                let size = UIHostingController(rootView: bar.twoLines.environment(\.dynamicTypeSize, textSize))
+                    .sizeThatFits(in: CGSize(width: CGFloat.infinity, height: .infinity))
+                #expect(
+                    size.width <= width && size.height <= ToyboxMetrics.pillHeight,
+                    "\(drum.displayName) to \(position.displayName): \(size)"
+                )
+            }
         }
     }
 
