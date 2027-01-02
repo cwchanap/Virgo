@@ -316,11 +316,11 @@ while screens migrate one by one; HPA-1070 removes the Engraved tokens/fonts/com
 migration completes. The Engraved guidance above stays in force until then.
 
 **Migrated screens:** Songs (`SongsTabView` with its header, song card, narrow row and empty states, and the server
-list it hosts: `ServerSongsView` and `ServerSongRow`), Metronome, Scores (`ScoresView`), gameplay, and session
-results (`SessionResultsView`), and Settings except for the content of Input. Results are no sheet: `GameplayView`
-shows them in the same window, over the gameplay column, which stays mounted but hidden (`toyboxKeptMounted`) so Play again starts at once. All their texts
-come from one value, `SessionResultsContent`, set when a run ends. Tapping a song presents the Toybox song sheet
-(`SongSheet`, which draws copied `SongSheetContent` values because it deletes its own song); the difficulty picker
+list it hosts: `ServerSongsView` and `ServerSongRow`), Metronome, Scores (`ScoresView`), gameplay, session results
+(`SessionResultsView`), and Settings except for the content of Input. Results are no sheet: `GameplayView` shows them
+in the same window, over the gameplay column, which stays mounted but hidden (`toyboxKeptMounted`) so Play again
+starts at once. All their texts come from one value, `SessionResultsContent`, set when a run ends. Tapping a song
+presents the Toybox song sheet (`SongSheet`, which draws copied `SongSheetContent` values because it deletes its own song); the difficulty picker
 is gone, and the sheet is the only place a song is deleted — Scores has no Delete button and
 `ServerSongService.deleteLocalSong` no longer posts a notice. A row's trophy control closes the sheet and shows
 that chart in Scores. `ScoresView` stays mounted behind the other screens, so it draws copied `ScoresContent`
