@@ -859,13 +859,13 @@ extension InputManager {
             let consumed = MainActor.assumeIsolated {
                 learnSession.consume(event, selectedSourceID: selectedSourceID)
             }
-            if consumed {
+            if consumed != nil {
                 reloadMappingsFromSettings()
             }
         } else {
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if self.learnSession.consume(event, selectedSourceID: selectedSourceID) {
+                if self.learnSession.consume(event, selectedSourceID: selectedSourceID) != nil {
                     self.reloadMappingsFromSettings()
                 }
             }

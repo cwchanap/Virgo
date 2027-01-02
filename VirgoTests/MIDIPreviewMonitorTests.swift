@@ -194,7 +194,6 @@ struct MIDIPreviewMonitorTests {
         defer { userDefaults.removePersistentDomain(forName: suiteName) }
 
         settings.setSelectedMIDISource(id: "coremidi:2", displayName: "TD-17")
-        settings.setMidiMapping(38, for: .snare)
 
         let diagnostics = MIDIDiagnosticsStore()
         let learnSession = MIDILearnSession(settingsManager: settings)
@@ -209,13 +208,13 @@ struct MIDIPreviewMonitorTests {
         }
 
         monitor.handle(
-            packets: [.init(timestamp: 50, bytes: [0x90, 38, 110])],
+            packets: [.init(timestamp: 50, bytes: [0x90, 40, 110])],
             sourceID: "coremidi:2",
             sourceDisplayName: "TD-17"
         )
 
-        #expect(settings.getMidiMappings()[38] == .ride)
-        #expect(diagnostics.lastEvent?.note == 38)
+        #expect(settings.getMidiMappings()[40] == .ride)
+        #expect(diagnostics.lastEvent?.note == 40)
         #expect(diagnostics.lastEvent?.mappedDrumType == .ride)
     }
 

@@ -56,4 +56,10 @@ enum KeyName {
             || [.control, .format, .privateUse].contains(scalar.properties.generalCategory)
         return hasNoShape ? "Key" : name.uppercased()
     }
+
+    /// VoiceOver may pass over a lone symbol, so those are read by name: "semicolon", "left".
+    static func spokenText(for name: String) -> String {
+        let text = text(for: name)
+        return text.count == 1 && name.count > 1 ? name : text
+    }
 }

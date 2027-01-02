@@ -169,39 +169,6 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
         }
     }
 
-    @Test("InputSettingsView renders replace action and learn feedback")
-    func inputSettingsViewRendersReplaceAndLearnFeedback() async throws {
-        try await TestSetup.withTestSetup {
-            let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(
-                suiteName: "InputSettingsMIDICoverageTests.testInputSettingsViewRendersReplaceAndLearnFeedback"
-            )
-            defer { userDefaults.removePersistentDomain(forName: suiteName) }
-            settings.setSelectedMIDISource(id: "source-2", displayName: "TD-17")
-            settings.setMidiMapping(38, for: .kick)
-
-            let learnSession = MIDILearnSession(settingsManager: settings)
-            learnSession.beginCapture(for: .snare)
-            _ = learnSession.consume(
-                MIDINoteEvent(sourceID: "source-2", channel: 9, note: 38, velocity: 120, hostTime: 10),
-                selectedSourceID: "source-2"
-            )
-
-            let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
-                InputSettingsView(
-                    layout: .test,
-                    onBack: {},
-                    settingsManager: settings,
-                    midiLearnSession: learnSession
-                ),
-                size: CGSize(width: 1440, height: 1400)
-            )
-
-            let texts = SwiftUITestUtilities.renderedTexts(from: mounted.root)
-            #expect(texts.contains("Replace"))
-            #expect(texts.contains("Replaced Kick with Snare for note 38"))
-        }
-    }
-
     @Test("MetronomeView renders with the shared engine from the environment")
     func testMetronomeViewRendering() async throws {
         try await TestSetup.withTestSetup {

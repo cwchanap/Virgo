@@ -14,7 +14,14 @@ typealias MIDILearnTimeoutTimerFactory = @MainActor (
 final class MIDILearnSession: ObservableObject {
     @Published private(set) var targetDrumType: DrumType?
     @Published private(set) var isCapturing = false
-    @Published private(set) var lastConflictMessage: String?
+
+    enum Capture: Equatable {
+        case saved(note: UInt8)
+        /// Nothing is saved, because another drum has this pad.
+        case inUse(note: UInt8, by: DrumType)
+    }
+
+    var onTimeout: (() -> Void)?
 
     private let settingsManager: InputSettingsManager
     private let isSelectedSourceAvailable: @MainActor () -> Bool
@@ -58,7 +65,6 @@ final class MIDILearnSession: ObservableObject {
         activeCaptureID = captureID
         targetDrumType = drumType
         isCapturing = true
-        lastConflictMessage = nil
 
         let timer = makeTimer(timeoutSeconds) { [weak self] in
             self?.timeoutCaptureIfNeeded(captureID: captureID)
@@ -81,30 +87,27 @@ final class MIDILearnSession: ObservableObject {
         }
     }
 
-    @discardableResult
-    func consume(_ event: MIDINoteEvent, selectedSourceID: String?) -> Bool {
+    /// Ends the capture with the first hit from the chosen source, and returns nil for anything else.
+    func consume(_ event: MIDINoteEvent, selectedSourceID: String?) -> Capture? {
         guard isCapturing,
               let targetDrumType,
               event.sourceID == selectedSourceID,
               event.velocity > 0 else {
-            return false
+            return nil
         }
-
-        if let previousDrum = settingsManager.getMidiMappings()[event.note],
-           previousDrum != targetDrumType {
-            lastConflictMessage =
-                "Replaced \(previousDrum.learnDisplayName) " +
-                "with \(targetDrumType.learnDisplayName) for note \(event.note)"
-        }
-
-        settingsManager.setMidiMapping(event.note, for: targetDrumType)
         cancelCapture()
-        return true
+
+        if let owner = settingsManager.getMidiMappings()[event.note], owner != targetDrumType {
+            return .inUse(note: event.note, by: owner)
+        }
+        settingsManager.setMidiMapping(event.note, for: targetDrumType)
+        return .saved(note: event.note)
     }
 
     private func timeoutCaptureIfNeeded(captureID: UUID) {
         guard isCapturing, activeCaptureID == captureID else { return }
         cancelCapture()
+        onTimeout?()
     }
 
     /// Production default: a background-queue `DispatchSourceTimer` whose handler
@@ -120,23 +123,6 @@ final class MIDILearnSession: ObservableObject {
             }
             timer.resume()
             return timer
-        }
-    }
-}
-
-private extension DrumType {
-    var learnDisplayName: String {
-        switch self {
-        case .kick: return "Kick"
-        case .snare: return "Snare"
-        case .hiHat: return "Hi-Hat"
-        case .hiHatPedal: return "Hi-Hat Pedal"
-        case .crash: return "Crash"
-        case .ride: return "Ride"
-        case .tom1: return "High Tom"
-        case .tom2: return "Mid Tom"
-        case .tom3: return "Low Tom"
-        case .cowbell: return "Cowbell"
         }
     }
 }

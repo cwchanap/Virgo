@@ -36,7 +36,7 @@ struct MIDILearnSessionTests {
             selectedSourceID: "source-2"
         )
 
-        #expect(accepted)
+        #expect(accepted == .saved(note: 40))
         #expect(settings.getMidiMapping(for: .snare) == 40)
         #expect(learnSession.isCapturing == false)
         #expect(learnSession.targetDrumType == nil)
@@ -59,13 +59,13 @@ struct MIDILearnSessionTests {
             learnSession.consume(
                 MIDINoteEvent(sourceID: "source-1", channel: 9, note: 36, velocity: 100, hostTime: 10),
                 selectedSourceID: "source-2"
-            ) == false
+            ) == nil
         )
         #expect(
             learnSession.consume(
                 MIDINoteEvent(sourceID: "source-2", channel: 9, note: 37, velocity: 0, hostTime: 20),
                 selectedSourceID: "source-2"
-            ) == false
+            ) == nil
         )
 
         #expect(settings.getMidiMapping(for: .kick) == 99)
@@ -90,6 +90,8 @@ struct MIDILearnSessionTests {
         )
         settings.setSelectedMIDISource(id: "source-2", displayName: "TD-17")
 
+        var timeouts = 0
+        learnSession.onTimeout = { timeouts += 1 }
         learnSession.beginCapture(for: .kick, timeoutSeconds: 0.5)
 
         // The injected scheduler fires on the main queue; yield until capture clears.
@@ -100,6 +102,7 @@ struct MIDILearnSessionTests {
         }
 
         #expect(learnSession.isCapturing == false, "Session should time out and stop capturing")
+        #expect(timeouts == 1)
         #expect(learnSession.targetDrumType == nil)
     }
 
@@ -139,27 +142,30 @@ struct MIDILearnSessionTests {
         #expect(learnSession.targetDrumType == nil)
     }
 
-    @Test("learn session records replacement feedback when an incoming note was already mapped")
-    func learnSessionRecordsReplacementFeedback() {
+    @Test("a pad that another drum has is reported and not saved, and a new capture can follow")
+    func learnSessionReportsAPadInUse() {
         let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(
-            suiteName: "MIDILearnSessionTests.learnSessionRecordsReplacementFeedback"
+            suiteName: "MIDILearnSessionTests.learnSessionReportsAPadInUse"
         )
         defer { userDefaults.removePersistentDomain(forName: suiteName) }
 
-        settings.setMidiMapping(38, for: .kick)
         settings.setSelectedMIDISource(id: "source-2", displayName: "TD-17")
+        let mappings = settings.getMidiMappings()
         let learnSession = MIDILearnSession(settingsManager: settings)
 
         learnSession.beginCapture(for: .snare)
-        let accepted = learnSession.consume(
-            MIDINoteEvent(sourceID: "source-2", channel: 9, note: 38, velocity: 100, hostTime: 10),
+        let capture = learnSession.consume(
+            MIDINoteEvent(sourceID: "source-2", channel: 9, note: 36, velocity: 100, hostTime: 10),
             selectedSourceID: "source-2"
         )
 
-        #expect(accepted)
-        #expect(settings.getMidiMapping(for: .kick) == nil)
-        #expect(settings.getMidiMapping(for: .snare) == 38)
-        #expect(learnSession.lastConflictMessage == "Replaced Kick with Snare for note 38")
+        #expect(capture == .inUse(note: 36, by: .kick))
+        #expect(settings.getMidiMappings() == mappings)
+        #expect(learnSession.isCapturing == false && learnSession.targetDrumType == nil)
+
+        learnSession.beginCapture(for: .crash)
+        #expect(learnSession.isCapturing && learnSession.targetDrumType == .crash)
+        learnSession.cancelCapture()
     }
 
     @Test("a stale timeout cannot cancel a newer capture")
@@ -240,59 +246,10 @@ struct MIDILearnSessionTests {
             MIDINoteEvent(sourceID: "source-B", channel: 9, note: 40, velocity: 100, hostTime: 10),
             selectedSourceID: "source-B"
         )
-        #expect(accepted == false,
+        #expect(accepted == nil,
                 "consume should reject events after cancelCapture")
         #expect(!learnSession.isCapturing,
                 "Session should remain non-capturing after rejected event")
-    }
-
-    // MARK: - learnDisplayName switch + conflict branches (consolidated from ContentViewMIDILearnCoverageTests)
-
-    /// Expected display names emitted by MIDILearnSession's private
-    /// `learnDisplayName` switch. Asserting every case locks the formatting
-    /// (hyphens, "Pedal", ordinal tom names) and exercises each switch branch.
-    /// The pre-existing conflict test only covered `.kick` / `.snare`.
-    private static let expectedLearnNames: [DrumType: String] = [
-        .kick: "Kick",
-        .snare: "Snare",
-        .hiHat: "Hi-Hat",
-        .hiHatPedal: "Hi-Hat Pedal",
-        .crash: "Crash",
-        .ride: "Ride",
-        .tom1: "High Tom",
-        .tom2: "Mid Tom",
-        .tom3: "Low Tom",
-        .cowbell: "Cowbell"
-    ]
-
-    @Test("learn conflict message uses each drum type display name")
-    func learnConflictMessageUsesEachDrumTypeDisplayName() {
-        let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(
-            suiteName: "MIDILearnSessionTests.learnConflictMessageUsesEachDrumTypeDisplayName"
-        )
-        defer { userDefaults.removePersistentDomain(forName: suiteName) }
-        settings.setSelectedMIDISource(id: "src", displayName: "Kit")
-
-        let all = DrumType.allCases
-        for (index, target) in all.enumerated() {
-            // Pair each target with a distinct previous drum so the conflict
-            // branch fires and BOTH learnDisplayName lookups run for every case.
-            let previous = all[(index + 1) % all.count]
-            settings.setMidiMapping(60, for: previous)
-
-            let session = MIDILearnSession(settingsManager: settings)
-            session.beginCapture(for: target)
-            let accepted = session.consume(
-                MIDINoteEvent(sourceID: "src", channel: 9, note: 60, velocity: 100, hostTime: 0),
-                selectedSourceID: "src"
-            )
-
-            let expected = "Replaced \(Self.expectedLearnNames[previous]!) " +
-                "with \(Self.expectedLearnNames[target]!) for note 60"
-            #expect(accepted, "Capture for \(target) should accept the mapped note")
-            #expect(session.lastConflictMessage == expected)
-            #expect(settings.getMidiMapping(for: target) == 60)
-        }
     }
 
     @Test("learn remaps silently when note already mapped to the same drum type")
@@ -311,9 +268,7 @@ struct MIDILearnSessionTests {
             selectedSourceID: "src"
         )
 
-        #expect(accepted)
-        // Covers the false branch of `previousDrum != targetDrumType`: no message.
-        #expect(session.lastConflictMessage == nil)
+        #expect(accepted == .saved(note: 44))
         #expect(settings.getMidiMapping(for: .snare) == 44)
     }
 
@@ -346,33 +301,5 @@ struct MIDILearnSessionTests {
 
         #expect(session.isCapturing == false)
         #expect(session.targetDrumType == nil)
-    }
-
-    @Test("capture transitions idle -> capturing -> idle and clears prior conflict on restart")
-    func captureTransitionsIdleToCapturingToIdleAndClearsPriorConflictOnRestart() {
-        let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(
-            suiteName: "MIDILearnSessionTests.captureTransitionsIdleToCapturingToIdleAndClearsPriorConflictOnRestart"
-        )
-        defer { userDefaults.removePersistentDomain(forName: suiteName) }
-        settings.setSelectedMIDISource(id: "src", displayName: "Kit")
-        settings.setMidiMapping(38, for: .kick)
-
-        let session = MIDILearnSession(settingsManager: settings)
-        #expect(session.isCapturing == false && session.targetDrumType == nil)
-
-        session.beginCapture(for: .snare)
-        #expect(session.isCapturing && session.targetDrumType == .snare)
-
-        _ = session.consume(
-            MIDINoteEvent(sourceID: "src", channel: 9, note: 38, velocity: 100, hostTime: 0),
-            selectedSourceID: "src"
-        )
-        #expect(session.lastConflictMessage != nil)
-        #expect(session.isCapturing == false)
-
-        // A fresh capture must clear the previous conflict message.
-        session.beginCapture(for: .crash)
-        #expect(session.lastConflictMessage == nil)
-        #expect(session.isCapturing && session.targetDrumType == .crash)
     }
 }

@@ -56,7 +56,7 @@ private final class CountingPacketListener: MIDIPreviewPacketListening {
 /// install/remove with token identity so mounted tests can prove the
 /// overlay installed exactly one monitor and teardown removed that
 /// exact token — deterministically, with no real event dispatch.
-private final class SpyKeyEventMonitor: KeyEventMonitoring {
+private final class CountingKeyEventMonitor: KeyEventMonitoring {
     private(set) var installedTokens: [NSObject] = []
     private(set) var removedTokens: [NSObject] = []
 
@@ -154,7 +154,7 @@ struct InputSettingsDestinationActiveTests {
         let packetListener: CountingPacketListener
         let learnSession: MIDILearnSession
         let keyCaptureState: InputKeyCaptureState
-        let keyEventMonitor: SpyKeyEventMonitor
+        let keyEventMonitor: CountingKeyEventMonitor
         let makeInput: SettingsView.MakeInput
 
         var inputView: InputSettingsView { makeInput(.test) {} }
@@ -188,7 +188,7 @@ struct InputSettingsDestinationActiveTests {
             isSelectedSourceAvailable: { registry.isSelectedSourceAvailable }
         )
         let keyCaptureState = InputKeyCaptureState()
-        let keyEventMonitor = SpyKeyEventMonitor()
+        let keyEventMonitor = CountingKeyEventMonitor()
         let makeInput: SettingsView.MakeInput = { layout, onBack in
             InputSettingsView(
                 layout: layout,
@@ -266,7 +266,7 @@ struct InputSettingsDestinationActiveTests {
         let hiddenEvent = MIDINoteEvent(
             sourceID: "source-1", channel: 9, note: 60, velocity: 120, hostTime: 10
         )
-        #expect(fixture.learnSession.consume(hiddenEvent, selectedSourceID: "source-1") == false)
+        #expect(fixture.learnSession.consume(hiddenEvent, selectedSourceID: "source-1") == nil)
         #expect(fixture.settings.getMidiMappings()[60] != .kick)
     }
 
@@ -395,7 +395,7 @@ struct InputSettingsDestinationActiveTests {
     // The handler contract is asserted here without installing a monitor:
     // an unmounted install's token lives in unreadable @State storage and
     // could never be removed (it would leak and swallow later tests' key
-    // events). Mounted install/removal is proven via SpyKeyEventMonitor
+    // events). Mounted install/removal is proven via CountingKeyEventMonitor
     // in the overlay + lifecycle tests below, on the mounted view itself.
     @Test("macOS key monitor: Command passes through, ordinary key binds")
     func keyMonitorCommandPassthroughAndOrdinaryBind() {
@@ -453,7 +453,7 @@ struct InputSettingsDestinationActiveTests {
         let keyCaptureState = InputKeyCaptureState()
         keyCaptureState.selectedDrumType = .snare
         keyCaptureState.isCapturingKey = true
-        let spy = SpyKeyEventMonitor()
+        let spy = CountingKeyEventMonitor()
         let inputView = InputSettingsView(
             layout: .test,
             onBack: {},

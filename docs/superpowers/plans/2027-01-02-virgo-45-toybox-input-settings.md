@@ -16,8 +16,8 @@ Nothing on screen changes in this step.
 
 ### 2. Editing
 
-- [ ] Let `MIDILearnSession` report a pad that is in use instead of moving it, and remove its message.
-- [ ] Add `InputMappingEditor` with unit tests for every way listening and a conflict can end.
+- [x] Let `MIDILearnSession` report a pad that is in use instead of moving it, and remove its message.
+- [x] Add `InputMappingEditor` with unit tests for every way listening and a conflict can end.
 
 ### 3. The screen
 

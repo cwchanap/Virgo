@@ -88,15 +88,6 @@ extension InputSettingsView {
             LedgerRow { midiDiagnosticsPanel }
             LedgerRow { midiActionLegend }
 
-            if let lastConflictMessage = midiLearnSession.lastConflictMessage {
-                LedgerRow {
-                    Text(lastConflictMessage)
-                        .font(.caption)
-                        .foregroundColor(theme.accent)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-
             ForEach(DrumType.allCases.sorted(by: { $0.sortOrder < $1.sortOrder }), id: \.self) { drumType in
                 midiMappingRow(for: drumType)
             }
