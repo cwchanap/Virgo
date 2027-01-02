@@ -159,6 +159,8 @@ class InputManager: ObservableObject {
     #if os(macOS)
     private var globalEventMonitor: Any?
     private var localEventMonitor: Any?
+    /// The window the run was started in. Keys of the app's other windows are not for it.
+    weak var window: NSWindow?
     #endif
     
     // Timing calculation cache
@@ -899,6 +901,8 @@ extension InputManager {
     private func startKeyboardListening() {
         // Stop any existing monitors first
         stopKeyboardListening()
+        // Not the key window, which can be a sheet that is closing.
+        window = NSApp?.mainWindow
         
         // Store monitors for proper cleanup
         globalEventMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -906,7 +910,9 @@ extension InputManager {
         }
         
         localEventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            self?.handleKeyboardEvent(event) == true ? nil : event
+            guard let self else { return event }
+            if let window = self.window, event.window !== window { return event }
+            return self.handleKeyboardEvent(event) ? nil : event
         }
     }
     

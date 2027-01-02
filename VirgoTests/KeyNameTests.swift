@@ -63,13 +63,10 @@ struct KeyNameTests {
         input.startListening(songStartTime: Date())
         defer { input.stopListening() }
 
-        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 99, height: 99), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = makeWindow()
         defer { window.close() }
         let text = NSTextView()
         window.contentView = text
-        window.orderBack(nil)
         #expect(window.makeFirstResponder(text))
 
         #expect(!input.handleKeyboardEvent(try press("f", 3, .command)))
@@ -79,6 +76,48 @@ struct KeyNameTests {
         #expect(input.handleKeyboardEvent(try press("f", 3)))
         try await Task.sleep(for: .milliseconds(200))
         #expect(delegate.receivedHits.map(\.drumType) == [.snare])
+    }
+
+    private func makeWindow() -> NSWindow {
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 99, height: 99), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderBack(nil)
+        return window
+    }
+
+    @Test("A run does not take the key that Settings listens for in another window")
+    func anotherWindow() async throws {
+        let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(
+            suiteName: "KeyNameTests.anotherWindow"
+        )
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let (run, other) = (makeWindow(), makeWindow())
+        defer { [run, other].forEach { $0.close() } }
+        let delegate = InputManagerMIDIGameplayTests.RecordingInputManagerDelegate()
+        let input = InputManager(settingsManager: settings)
+        input.delegate = delegate
+        input.configure(bpm: 120, timeSignature: .fourFour, notes: [])
+        input.startListening(songStartTime: Date())
+        defer { input.stopListening() }
+        // No window of the test host is the main one.
+        input.window = run
+        let editor = InputMappingEditor(
+            settings: settings, learnSession: MIDILearnSession(settingsManager: settings),
+            keyEvents: SystemKeyEventMonitor(), announce: { _ in }
+        )
+        defer { editor.cancel() }
+        editor.tap(.init(drum: .hiHat, kind: .key))
+
+        NSApp.sendEvent(try press("f", 3, in: other))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(editor.state == .conflict(.init(drum: .hiHat, mapping: .key("f"), owner: .snare)))
+        #expect(delegate.receivedHits.isEmpty)
+
+        editor.cancel()
+        NSApp.sendEvent(try press("j", 38, in: run))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(delegate.receivedHits.map(\.drumType) == [.hiHat])
     }
 
     /// Keys as they arrive from AppKit: keyCode and characters.
