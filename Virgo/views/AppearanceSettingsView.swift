@@ -30,14 +30,14 @@ struct AppearanceSettingsView: View {
                     )
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
             Text("Gameplay and results follow this too.")
                 .font(ToyboxType.body)
                 .foregroundStyle(theme.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
             // Only where there is room for it.
-            ViewThatFits(in: .vertical) {
-                ToyboxConfetti().frame(minHeight: 180, idealHeight: 180, maxHeight: 260)
-                Color.clear.frame(height: 0)
+            GeometryReader { room in
+                if room.size.height >= 180 { ToyboxConfetti().frame(maxHeight: 260) }
             }
         }
     }
@@ -66,6 +66,7 @@ private struct AppearanceCard: View {
                         .foregroundStyle(isSelected ? theme.selectedText : theme.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.4)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

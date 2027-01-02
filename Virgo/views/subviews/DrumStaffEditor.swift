@@ -100,6 +100,7 @@ struct DrumStaffEditor: View {
         let center = geometry.noteCenter(of: drum, at: shown)
         return DrumStaffHead(drum: drum, isMoving: move?.drum == drum)
             .frame(width: geometry.columnWidth, height: ToyboxMetrics.minTouchTarget)
+            .contentShape(.accessibility, Rectangle())
             .accessibilityElement()
             .accessibilityLabel(drum.displayName)
             .accessibilityValue(shown.displayName)
@@ -126,6 +127,7 @@ struct DrumStaffEditor: View {
                 // A single word shrinks instead of breaking.
                 .lineLimit(drum.displayName.contains(" ") ? 2 : 1)
                 .minimumScaleFactor(0.6)
+                .padding(.horizontal, 2)
         }
         .frame(
             width: geometry.columnWidth, height: geometry.pictureSize + geometry.nameHeight, alignment: .top

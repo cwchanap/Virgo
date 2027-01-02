@@ -21,7 +21,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
     func testInputSettingsViewRendering() async throws {
         try await TestSetup.withTestSetup {
             SwiftUITestUtilities.assertViewWithEnvironment(
-                InputSettingsView(),
+                InputSettingsView(layout: .test, onBack: {}),
                 size: CGSize(width: 1440, height: 1400)
             )
         }
@@ -35,7 +35,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             keyCaptureState.selectedDrumType = .snare
             keyCaptureState.isCapturingKey = true
             let mountedView = SwiftUITestUtilities.assertViewWithEnvironment(
-                InputSettingsView(keyCaptureState: keyCaptureState),
+                InputSettingsView(layout: .test, onBack: {}, keyCaptureState: keyCaptureState),
                 size: CGSize(width: 1440, height: 1400)
             )
             let renderedTexts = SwiftUITestUtilities.renderedTexts(from: mountedView.root)
@@ -60,7 +60,7 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             keyCaptureState.isCapturingKey = true
 
             SwiftUITestUtilities.assertViewWithEnvironment(
-                InputSettingsView(keyCaptureState: keyCaptureState),
+                InputSettingsView(layout: .test, onBack: {}, keyCaptureState: keyCaptureState),
                 size: CGSize(width: 1024, height: 768)
             )
         }
@@ -150,6 +150,8 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
 
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 InputSettingsView(
+                    layout: .test,
+                    onBack: {},
                     settingsManager: settings,
                     midiDeviceRegistry: registry,
                     midiDiagnosticsStore: diagnostics,
@@ -186,6 +188,8 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
 
             let mounted = SwiftUITestUtilities.assertViewWithEnvironment(
                 InputSettingsView(
+                    layout: .test,
+                    onBack: {},
                     settingsManager: settings,
                     midiLearnSession: learnSession
                 ),
@@ -390,78 +394,9 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             )
         }
     }
+}
 
-#if os(macOS)
-    /// HPA-1014 regression: with Task 1's outer NavigationStack gone, the
-    /// Settings tab's own stack owns this push — Input's Back must return to
-    /// Settings (never to Start, which no longer exists once started).
-    @Test("Settings Input push then Back returns to Settings")
-    func testSettingsInputBackReturnsToSettings() {
-        let viewport = CGSize(width: 1280, height: 1000)
-        let canvas = NavigationStack {
-            SettingsView()
-        }
-        .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
-        let session = HostedAccessibilitySession(of: canvas, viewport: viewport)
-        defer { session.close() }
-
-        let list = session.labels().labels
-        #expect(
-            list.contains("Input Settings, Configure keyboard and MIDI mappings"),
-            "settings list missing; got \(list)"
-        )
-
-        let push = session.press(targetLabel: "Input Settings, Configure keyboard and MIDI mappings")
-        #expect(push.found && push.accepted, "Input Settings press failed; labels: \(session.labels().labels)")
-
-        let detail = session.labels().labels
-        #expect(
-            detail.contains("Reset All Mappings to Default"),
-            "input detail missing after push; got \(detail)"
-        )
-        #expect(
-            !detail.contains("Input Settings, Configure keyboard and MIDI mappings"),
-            "settings list must be pushed away; got \(detail)"
-        )
-
-        let back = session.press(targetLabel: "Back")
-        #expect(back.found && back.accepted, "Back press failed; labels: \(session.labels().labels)")
-
-        let restored = session.labels().labels
-        #expect(
-            restored.contains("Input Settings, Configure keyboard and MIDI mappings"),
-            "Back must return to Settings; got \(restored)"
-        )
-        #expect(
-            !restored.contains("Reset All Mappings to Default"),
-            "input detail must be popped; got \(restored)"
-        )
-    }
-
-#endif
-
-    // MARK: - Settings views (consolidated from SwiftUIRenderingCoverageTests)
-
-    @Test("SettingsView renders inside a navigation stack")
-    func testSettingsViewRendering() async throws {
-        try await TestSetup.withTestSetup {
-            let view = NavigationStack {
-                SettingsView()
-            }
-            .environmentObject(MetronomeEngine(audioDriver: RecordingAudioDriver()))
-
-            SwiftUITestUtilities.assertViewWithEnvironment(view)
-        }
-    }
-
-    @Test("AudioSettingsView renders its sections")
-    func testAudioSettingsViewRendering() async throws {
-        try await TestSetup.withTestSetup {
-            let view = NavigationStack {
-                AudioSettingsView()
-            }
-
-            SwiftUITestUtilities.assertViewWithEnvironment(view)
-        }
-    }
+extension SettingsLayout {
+    /// Input beside the list, with room for all of it.
+    static let test = SettingsLayout(size: CGSize(width: 1440, height: 1200))
 }

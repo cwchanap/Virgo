@@ -30,8 +30,6 @@ struct DrumNotationSettingsView: View {
     }
 
     private var theme: ToyboxTheme { ToyboxTheme.resolve(colorScheme) }
-    /// Low and narrow windows have no room for the bar under the staff.
-    private var hasBarUnderStaff: Bool { layout.isSplit && !layout.isShort }
 
     var body: some View {
         SettingsPanel(
@@ -39,7 +37,7 @@ struct DrumNotationSettingsView: View {
             subtitle: "Drag a drum up or down.",
             layout: layout,
             onBack: onBack,
-            banner: hasBarUnderStaff ? nil : move.map(bar),
+            banner: layout.hasRoomUnderStaves ? nil : move.map(bar),
             accessory: { resetButton },
             content: {
                 DrumStaffEditor(
@@ -49,7 +47,7 @@ struct DrumNotationSettingsView: View {
                     onMove: { settings.setNotePosition($1, for: $0) }
                 )
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                if hasBarUnderStaff {
+                if layout.hasRoomUnderStaves {
                     ZStack { move.map(bar) }
                         .frame(maxWidth: .infinity)
                         .frame(height: 62)

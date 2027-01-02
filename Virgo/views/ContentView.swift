@@ -176,9 +176,7 @@ struct ContentView: View {
                     onPickBeat: { selectedDestination = .songs }
                 )
             case .settings:
-                NavigationStack {
-                    SettingsView()
-                }
+                SettingsView()
             }
         }
     }

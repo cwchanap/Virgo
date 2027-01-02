@@ -113,9 +113,9 @@ struct ToyboxAppShell<Content: View>: View {
             visited.insert(destination)
             resignStaleFocus()
         }
-        // Slots are clipped to the area above the dock; paint the destination's
-        // ground here so the dock and status-bar bands match it.
-        .modifier(ShellGround(isToybox: selection != .settings))
+        // Slots are clipped to the area above the dock; paint the ground here
+        // so the dock and status-bar bands match it.
+        .toyboxSurface()
         .tint(Palette.vermillion)
         // `.contain` keeps the container named without swallowing its
         // children: slot content and the four dock buttons (dock.* ids)
@@ -148,24 +148,6 @@ struct ToyboxAppShell<Content: View>: View {
         #elseif canImport(UIKit)
         hostingWindowBox.window?.endEditing(true)
         #endif
-    }
-}
-
-// MARK: - Ground
-
-/// The ground behind the dock. Settings keeps the old ground until its own ticket (VIRGO-46
-/// removes the choice). Every destination still gets the old `VirgoTheme`, which Settings
-/// draws with.
-private struct ShellGround: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-    let isToybox: Bool
-
-    func body(content: Content) -> some View {
-        let theme = VirgoTheme.resolve(.forColorScheme(colorScheme))
-        let ground = isToybox ? ToyboxTheme.resolve(colorScheme).ground : theme.background
-        content
-            .environment(\.theme, theme)
-            .background(ground.ignoresSafeArea())
     }
 }
 

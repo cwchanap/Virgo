@@ -22,16 +22,18 @@ struct SettingsPanel<Accessory: View, Banner: View, Content: View>: View {
     private var theme: ToyboxTheme { ToyboxTheme.resolve(colorScheme) }
 
     var body: some View {
-        if layout.isSplit {
-            panel
-                .clipShape(RoundedRectangle(
-                    cornerRadius: ToyboxMetrics.cardRadius - ToyboxMetrics.outlineWidth, style: .circular
-                ))
-                .padding(ToyboxMetrics.outlineWidth)
-                .toyboxSlab()
-        } else {
-            panel
-        }
+        // One structure for both widths, so a resize across 800pt keeps the content's state.
+        let outline = layout.isSplit ? ToyboxMetrics.outlineWidth : 0
+        let radius = layout.isSplit ? ToyboxMetrics.cardRadius : 0
+        panel
+            .clipShape(RoundedRectangle(cornerRadius: max(0, radius - outline), style: .circular))
+            .padding(outline)
+            .toyboxSlab(
+                fill: layout.isSplit ? theme.card : .clear,
+                outlineWidth: outline,
+                cornerRadius: radius,
+                shadowOffset: layout.isSplit ? ToyboxMetrics.cardShadow : ToyboxMetrics.noShadow
+            )
     }
 
     private var panel: some View {

@@ -120,7 +120,7 @@ private struct LifecycleHarness: View {
 struct InputSettingsDestinationActiveTests {
     @Test("isDestinationActive defaults to true and monitorsHardware defaults off in tests")
     func envAndHardwareDefaults() {
-        #expect(InputSettingsView().monitorsHardware == false)
+        #expect(InputSettingsView(layout: .test, onBack: {}).monitorsHardware == false)
     }
 
     #if os(macOS)
@@ -145,6 +145,7 @@ struct InputSettingsDestinationActiveTests {
         #expect(fixture.sourceListener.stopCount == 0 && fixture.packetListener.stopCount == 0)
     }
 
+    @MainActor
     private struct InputFixture {
         let settings: InputSettingsManager
         let userDefaults: UserDefaults
@@ -154,7 +155,9 @@ struct InputSettingsDestinationActiveTests {
         let learnSession: MIDILearnSession
         let keyCaptureState: InputKeyCaptureState
         let keyEventMonitor: SpyKeyEventMonitor
-        let inputView: InputSettingsView
+        let makeInput: SettingsView.MakeInput
+
+        var inputView: InputSettingsView { makeInput(.test) {} }
     }
 
     /// Builds the fake-backed Input fixture. Monitoring is opted in ONLY
@@ -186,15 +189,19 @@ struct InputSettingsDestinationActiveTests {
         )
         let keyCaptureState = InputKeyCaptureState()
         let keyEventMonitor = SpyKeyEventMonitor()
-        let inputView = InputSettingsView(
-            settingsManager: settings,
-            keyCaptureState: keyCaptureState,
-            midiDeviceRegistry: registry,
-            midiLearnSession: learnSession,
-            midiPreviewMonitor: preview,
-            keyEventMonitor: keyEventMonitor,
-            monitorsHardware: monitorsHardware
-        )
+        let makeInput: SettingsView.MakeInput = { layout, onBack in
+            InputSettingsView(
+                layout: layout,
+                onBack: onBack,
+                settingsManager: settings,
+                keyCaptureState: keyCaptureState,
+                midiDeviceRegistry: registry,
+                midiLearnSession: learnSession,
+                midiPreviewMonitor: preview,
+                keyEventMonitor: keyEventMonitor,
+                monitorsHardware: monitorsHardware
+            )
+        }
         return InputFixture(
             settings: settings,
             userDefaults: userDefaults,
@@ -204,7 +211,7 @@ struct InputSettingsDestinationActiveTests {
             learnSession: learnSession,
             keyCaptureState: keyCaptureState,
             keyEventMonitor: keyEventMonitor,
-            inputView: inputView
+            makeInput: makeInput
         )
     }
 
@@ -399,6 +406,8 @@ struct InputSettingsDestinationActiveTests {
 
         let keyCaptureState = InputKeyCaptureState()
         var view = InputSettingsView(
+            layout: .test,
+            onBack: {},
             settingsManager: settings,
             keyCaptureState: keyCaptureState,
             monitorsHardware: false
@@ -446,6 +455,8 @@ struct InputSettingsDestinationActiveTests {
         keyCaptureState.isCapturingKey = true
         let spy = SpyKeyEventMonitor()
         let inputView = InputSettingsView(
+            layout: .test,
+            onBack: {},
             settingsManager: settings,
             keyCaptureState: keyCaptureState,
             keyEventMonitor: spy,
@@ -477,3 +488,79 @@ struct InputSettingsDestinationActiveTests {
     }
     #endif
 }
+
+#if os(macOS)
+// MARK: - In the Settings screen
+
+extension InputSettingsDestinationActiveTests {
+    private final class Shown: ObservableObject {
+        @Published var isActive = true
+    }
+
+    private struct SettingsHost: View {
+        @ObservedObject var shown: Shown
+        let makeInput: SettingsView.MakeInput
+
+        var body: some View {
+            SettingsView(makeInput: makeInput).environment(\.isDestinationActive, shown.isActive)
+        }
+    }
+
+    private func expectListening(
+        _ fixture: InputFixture, on session: HostedAccessibilitySession, starts: Int, stops: Int, _ what: Comment
+    ) {
+        #expect(waitUntil(on: session) {
+            fixture.packetListener.startCount == starts && fixture.packetListener.stopCount == stops
+        }, what)
+        #expect(fixture.packetListener.startCount == starts && fixture.packetListener.stopCount == stops, what)
+        #expect(fixture.sourceListener.startCount == starts && fixture.sourceListener.stopCount == stops, what)
+    }
+
+    @Test("In Settings, Input listens once while shown and stops once each way it goes away, with the key capture")
+    func settingsScreenLifecycle() {
+        let fixture = makeFixture(monitorsHardware: true)
+        defer { fixture.userDefaults.removePersistentDomain(forName: fixture.suiteName) }
+        let wide = CGSize(width: 1280, height: 744)
+        let narrow = CGSize(width: 390, height: 756)
+        let shown = Shown()
+        let session = HostedAccessibilitySession(
+            of: SettingsHost(shown: shown, makeInput: fixture.makeInput), viewport: wide
+        )
+        defer { session.close() }
+
+        var visits = 1
+        func leave(_ how: Comment, _ action: () -> Void) {
+            expectListening(fixture, on: session, starts: visits, stops: visits - 1, "before \(how)")
+            fixture.keyCaptureState.selectedDrumType = .tom1
+            fixture.keyCaptureState.isCapturingKey = true
+            #expect(waitUntil(on: session) { fixture.keyEventMonitor.activeCount == 1 }, how)
+            action()
+            expectListening(fixture, on: session, starts: visits, stops: visits, how)
+            #expect(waitUntil(on: session) { fixture.keyEventMonitor.activeCount == 0 }, how)
+            #expect(!fixture.keyCaptureState.isCapturingKey && fixture.keyCaptureState.selectedDrumType == nil, how)
+            visits += 1
+        }
+
+        // The capture overlay covers the detail only, so the list stays usable.
+        leave("another section") { press(session, "Appearance") }
+        press(session, "Input")
+        leave("another destination") { shown.isActive = false }
+        // Hidden, nothing wakes it: not a resize either.
+        session.resize(to: narrow)
+        session.resize(to: wide)
+        expectListening(fixture, on: session, starts: visits - 1, stops: visits - 1, "hidden")
+        shown.isActive = true
+        leave("narrowing to the list") {
+            // The section was tapped, so the detail stays open at narrow width; its Back shows the list.
+            session.resize(to: narrow)
+            expectListening(fixture, on: session, starts: visits, stops: visits - 1, "the detail survives a resize")
+            press(session, "Back to Settings")
+        }
+        session.resize(to: wide)
+        expectListening(fixture, on: session, starts: visits, stops: visits - 1, "widening from the list")
+        leave("a resize to the list") { session.resize(to: narrow) }
+        press(session, "Input")
+        leave("Back") { press(session, "Back to Settings") }
+    }
+}
+#endif

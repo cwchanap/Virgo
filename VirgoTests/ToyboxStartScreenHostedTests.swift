@@ -283,13 +283,10 @@ struct ToyboxStartScreenHostedTests {
         }
     }
 
-    /// HPA-1014 gate flow through the REAL MainMenuView: Start tap → dock
-    /// shell → Settings destination → Input push → Back must land on the
-    /// Settings list — not Start, not an outer stack. This is the regression the
-    /// standalone-stack test above cannot catch (detail pushes retargeting
-    /// a removed outer NavigationStack, or Back dropping to Start).
-    @Test("hosted MainMenuView flow: Start, Settings destination, Input push, Back lands on Settings")
-    func testMainMenuStartSettingsInputBackFlow() throws {
+    /// The flow through the real MainMenuView: Start, dock shell, Settings with Input open,
+    /// and another section without leaving the shell.
+    @Test("hosted MainMenuView flow: Start, Settings opens on Input, another section replaces it")
+    func testMainMenuStartSettingsFlow() throws {
         let container = TestContainer.ephemeralContainer()
         TestContainer.keepStoreAlive(container.container)
         let viewport = CGSize(width: 1280, height: 832)
@@ -321,15 +318,17 @@ struct ToyboxStartScreenHostedTests {
         let settingsClicked = session.click(targetLabel: "Settings")
         #expect(settingsClicked, "Settings dock click failed; labels: \(session.labels().labels)")
 
-        let settingsList = pollLabels(on: session) {
-            $0.contains("Input Settings, Configure keyboard and MIDI mappings")
+        let settings = pollLabels(on: session) { $0.contains("Reset All Mappings to Default") }
+        for label in ["Input", "Drum notation", "Appearance", "Reset All Mappings to Default"] {
+            #expect(settings.contains(label), "Settings must show “\(label)”; got \(settings)")
         }
-        #expect(
-            settingsList.contains("Input Settings, Configure keyboard and MIDI mappings"),
-            "Settings destination must show the settings list; got \(settingsList)"
-        )
 
-        assertInputPushAndBack(on: session)
+        let press = session.press(targetLabel: "Appearance")
+        #expect(press.found && press.accepted, "Appearance press failed; labels: \(session.labels().labels)")
+        let appearance = pollLabels(on: session) { !$0.contains("Reset All Mappings to Default") }
+        #expect(!appearance.contains("Reset All Mappings to Default"), "Input must close; got \(appearance)")
+        #expect(appearance.contains("System"), "Appearance must open; got \(appearance)")
+        #expect(!appearance.contains("Start") && appearance.contains("Songs"), "the shell must stay; got \(appearance)")
     }
 
     /// Polls the live tree until the expected labels replace the previous
@@ -345,45 +344,6 @@ struct ToyboxStartScreenHostedTests {
             labels = session.labels().labels
         }
         return labels
-    }
-
-    /// Input push → Back half of the hosted flow, asserting Back lands on
-    /// the Settings list with the dock shell alive and Start gone.
-    private func assertInputPushAndBack(on session: HostedAccessibilitySession) {
-        let inputPress = session.press(
-            targetLabel: "Input Settings, Configure keyboard and MIDI mappings"
-        )
-        #expect(
-            inputPress.found && inputPress.accepted,
-            "Input Settings press failed; labels: \(session.labels().labels)"
-        )
-
-        let detail = pollLabels(on: session) { $0.contains("Reset All Mappings to Default") }
-        #expect(
-            detail.contains("Reset All Mappings to Default"),
-            "Input detail must push inside the Settings destination; got \(detail)"
-        )
-        #expect(!detail.contains("Start"), "detail must never fall back to Start; got \(detail)")
-
-        let backPress = session.press(targetLabel: "Back")
-        #expect(
-            backPress.found && backPress.accepted,
-            "Back press failed; labels: \(session.labels().labels)"
-        )
-
-        let restored = pollLabels(on: session) {
-            $0.contains("Input Settings, Configure keyboard and MIDI mappings")
-        }
-        #expect(
-            restored.contains("Input Settings, Configure keyboard and MIDI mappings"),
-            "Back must return to the Settings list; got \(restored)"
-        )
-        #expect(
-            !restored.contains("Reset All Mappings to Default"),
-            "Input detail must be popped; got \(restored)"
-        )
-        #expect(!restored.contains("Start"), "Back must not return to Start; got \(restored)")
-        #expect(restored.contains("Songs"), "dock shell must still be alive; got \(restored)")
     }
 
     /// Dispatches a hardware Escape key-down to the given window (the sheet's
