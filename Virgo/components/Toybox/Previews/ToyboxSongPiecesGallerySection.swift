@@ -93,7 +93,7 @@ struct ToyboxSongPiecesGallerySection: View {
                 ForEach(DrumType.allCases, id: \.self) { drum in
                     VStack(spacing: 6) {
                         ToyboxDrumPicture(drum: drum, size: 60)
-                        Text(drum.description)
+                        Text(drum.displayName)
                             .font(ToyboxType.rubik(13, weight: .bold))
                             .foregroundStyle(theme.mutedText)
                     }

@@ -10,6 +10,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var metronome: MetronomeEngine
     @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: 0) {
@@ -58,7 +59,9 @@ struct SettingsView: View {
                 .buttonStyle(PlainButtonStyle())
 
                 // Drum Notation Settings
-                NavigationLink(destination: DrumNotationSettingsView()) {
+                NavigationLink(destination: GeometryReader {
+                    DrumNotationSettingsView(layout: SettingsLayout(size: $0.size)) { dismiss() }
+                }.toyboxSurface()) {
                     settingsRow(
                         icon: "music.note",
                         title: "Drum Notation",

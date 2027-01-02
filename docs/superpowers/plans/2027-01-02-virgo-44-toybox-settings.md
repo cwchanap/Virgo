@@ -16,27 +16,27 @@ Nothing on screen changes in this step, except the kick's name in Settings.
 
 ### 2. Drum notation
 
-- [ ] Add `DrumStaffGeometry` with unit tests: one and two staves, the range of three ledger lines, snapping, positions stored outside the range.
-- [ ] Build `DrumStaffEditor`: drawing, drag, interrupted drag, VoiceOver.
-- [ ] Rebuild `DrumNotationSettingsView` around it: title row, bar, and reset through `.toyboxConfirmation`.
+- [x] Add `DrumStaffGeometry` with unit tests: one and two staves, the range of three ledger lines, snapping, positions stored outside the range.
+- [x] Build `DrumStaffEditor`: drawing, drag, interrupted drag, VoiceOver.
+- [x] Rebuild `DrumNotationSettingsView` around it: title row, bar, and reset through `.toyboxConfirmation`.
 
 ### 3. Appearance
 
-- [ ] Rebuild `AppearanceSettingsView` with the three preview cards.
+- [x] Rebuild `AppearanceSettingsView` with the three preview cards.
 
 ### 4. The screen
 
-- [ ] Add `SettingsSection` and `SettingsLayout`, and rebuild `SettingsView` on `ToyboxListDetailFrame`. Add Light and Dark previews.
-- [ ] Fit Input into the frame: no own title, back row or ground, stacked sections, and the capture overlay over the detail. Extend its listening tests to section changes, back, and narrowing the window.
-- [ ] Give Settings the Toybox ground, and remove the shell's choice of ground and the navigation stack around Settings.
-- [ ] Delete `AudioSettingsView` and the "Soon" rows with their tests.
+- [x] Add `SettingsSection` and `SettingsLayout`, and rebuild `SettingsView` on `ToyboxListDetailFrame`. Add Light and Dark previews.
+- [x] Fit Input into the frame: no own title, back row or ground, stacked sections, and the capture overlay over the detail. Extend its listening tests to section changes, back, and narrowing the window.
+- [x] Give Settings the Toybox ground, and remove the shell's choice of ground and the navigation stack around Settings.
+- [x] Delete `AudioSettingsView` and the "Soon" rows with their tests.
 
 ### 5. UI tests and guidance
 
-- [ ] UI tests and helpers find Settings by section identifiers. The test that leaves and re-enters Settings checks the selected section, because the default Mac window and the iPad have no Back there.
-- [ ] Add a UI test that moves a drum and resets it.
-- [ ] `CLAUDE.md`: Settings is on Toybox except for Input's content, every destination has the Toybox ground, and the drum picture component exists.
-- [ ] Run all the checks below.
+- [x] UI tests and helpers find Settings by section identifiers. The test that leaves and re-enters Settings checks the selected section, because the default Mac window and the iPad have no Back there.
+- [x] Add a UI test that moves a drum and resets it.
+- [x] `CLAUDE.md`: Settings is on Toybox except for Input's content, every destination has the Toybox ground, and the drum picture component exists.
+- [x] Run all the checks below.
 
 ## E2E acceptance criteria (run by an agent)
 

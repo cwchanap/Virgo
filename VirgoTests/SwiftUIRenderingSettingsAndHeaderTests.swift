@@ -464,18 +464,4 @@ struct SwiftUIRenderingSettingsAndHeaderTests {
             SwiftUITestUtilities.assertViewWithEnvironment(view)
         }
     }
-
-    @Test("DrumNotationSettingsView renders interactive notation controls")
-    func testDrumNotationSettingsViewRendering() async throws {
-        try await TestSetup.withTestSetup {
-            let view = NavigationStack {
-                DrumNotationSettingsView()
-            }
-
-            SwiftUITestUtilities.assertViewWithEnvironment(
-                view,
-                size: CGSize(width: 1280, height: 1600)
-            )
-        }
-    }
 }

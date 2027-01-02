@@ -209,7 +209,7 @@ func hostedAccessibilityNode<Content: View>(
 
 /// Breadth-first walk (same queue discipline as `walkAccessibilityTree`) that
 /// returns the first labeled node matching `targetLabel` with its role/value.
-private func labeledNodeInfo(
+func labeledNodeInfo(
     roots: [Any],
     targetLabel: String
 ) -> HostedAccessibilityNodeInfo? {
@@ -352,20 +352,21 @@ func walkAccessibilityTree(roots: [Any]) -> HostedAccessibilityDump {
 /// Presses `object` through the informal `accessibilityPerformPress` member
 /// via IMP dispatch — `NSObject.perform` cannot transport the Bool return and
 /// Swift protocol casts cannot duck-type an unadopted @objc protocol.
-private func performAccessibilityPress(_ object: NSObject) -> Bool {
+private func performAccessibilityPress(_ object: NSObject, _ selector: Selector) -> Bool {
     typealias PressIMP = @convention(c) (NSObject, Selector) -> Bool
-    let imp = object.method(for: accessibilityPressSelector)
-    return unsafeBitCast(imp, to: PressIMP.self)(object, accessibilityPressSelector)
+    let imp = object.method(for: selector)
+    return unsafeBitCast(imp, to: PressIMP.self)(object, selector)
 }
 
-private let accessibilityPressSelector = NSSelectorFromString("accessibilityPerformPress")
+let accessibilityPressSelector = NSSelectorFromString("accessibilityPerformPress")
 
 /// Breadth-first walk (same queue discipline as `walkAccessibilityTree`) that
 /// presses the first element whose label equals `targetLabel` and implements
 /// the informal press member. Returns (found, accepted).
 func pressLabeledElement(
     roots: [Any],
-    targetLabel: String
+    targetLabel: String,
+    selector: Selector = accessibilityPressSelector
 ) -> (found: Bool, accepted: Bool) {
     var queue = roots
     var visited = Set<ObjectIdentifier>()
@@ -377,8 +378,8 @@ func pressLabeledElement(
               visited.insert(ObjectIdentifier(object)).inserted else { continue }
         if shouldSkipAccessibilitySubtree(object) { continue }
         let label = performAXString(object, NSSelectorFromString("accessibilityLabel"))
-        if label == targetLabel, object.responds(to: accessibilityPressSelector) {
-            return (true, performAccessibilityPress(object))
+        if label == targetLabel, object.responds(to: selector) {
+            return (true, performAccessibilityPress(object, selector))
         }
         var children = performAXList(object, NSSelectorFromString("accessibilityChildren")) ?? []
         children += performAXList(
