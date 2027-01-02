@@ -46,8 +46,8 @@ struct SettingsPanel<Accessory: View, Banner: View, Content: View>: View {
             GeometryReader { area in
                 ScrollView {
                     VStack(alignment: .leading, spacing: layout.detailSpacing) {
-                        if !layout.hasSubtitleInTitleRow, let subtitle {
-                            subtitleText(subtitle).padding(.top, -4)
+                        if let scrollingSubtitle {
+                            subtitleText(scrollingSubtitle)
                         }
                         content()
                     }
@@ -57,8 +57,12 @@ struct SettingsPanel<Accessory: View, Banner: View, Content: View>: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
+            // Closer to the title. Inside the scroll view this would cut off the text.
+            .padding(.top, scrollingSubtitle == nil ? 0 : -4)
         }
     }
+
+    private var scrollingSubtitle: String? { layout.hasSubtitleInTitleRow ? nil : subtitle }
 
     /// The scroll view reaches the edges, so it does not cut off shadows.
     private var inset: CGFloat { layout.isSplit ? layout.cardPadding : layout.side }
