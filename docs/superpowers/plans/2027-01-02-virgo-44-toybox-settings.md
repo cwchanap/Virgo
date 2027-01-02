@@ -26,17 +26,17 @@ Nothing on screen changes in this step, except the kick's name in Settings.
 
 ### 4. The screen
 
-- [x] Add `SettingsSection` and `SettingsLayout`, and rebuild `SettingsView` on `ToyboxListDetailFrame`. Add Light and Dark previews.
-- [x] Fit Input into the frame: no own title, back row or ground, stacked sections, and the capture overlay over the detail. Extend its listening tests to section changes, back, and narrowing the window.
-- [x] Give Settings the Toybox ground, and remove the shell's choice of ground and the navigation stack around Settings.
-- [x] Delete `AudioSettingsView` and the "Soon" rows with their tests.
+- [ ] Add `SettingsSection` and `SettingsLayout`, and rebuild `SettingsView` on `ToyboxListDetailFrame`. Add Light and Dark previews.
+- [ ] Fit Input into the frame: no own title, back row or ground, stacked sections, and the capture overlay over the detail. Extend its listening tests to section changes, back, and narrowing the window.
+- [ ] Give Settings the Toybox ground, and remove the shell's choice of ground and the navigation stack around Settings.
+- [ ] Delete `AudioSettingsView` and the "Soon" rows with their tests.
 
 ### 5. UI tests and guidance
 
-- [x] UI tests and helpers find Settings by section identifiers. The test that leaves and re-enters Settings checks the selected section, because the default Mac window and the iPad have no Back there.
-- [x] Add a UI test that moves a drum and resets it.
-- [x] `CLAUDE.md`: Settings is on Toybox except for Input's content, every destination has the Toybox ground, and the drum picture component exists.
-- [x] Run all the checks below.
+- [ ] UI tests and helpers find Settings by section identifiers. The test that leaves and re-enters Settings checks the selected section, because the default Mac window and the iPad have no Back there.
+- [ ] Add a UI test that moves a drum and resets it.
+- [ ] `CLAUDE.md`: Settings is on Toybox except for Input's content, every destination has the Toybox ground, and the drum picture component exists.
+- [ ] Run all the checks below.
 
 ## E2E acceptance criteria (run by an agent)
 
