@@ -67,7 +67,7 @@ extension ToyboxTypeAccessibilityTests {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let screen = SettingsView(
             section: .drumNotation, showsDetail: true, userDefaults: userDefaults,
-            move: DrumStaffMove(drum: .snare, position: .spaceBetween3And4)
+            move: DrumStaffMove(drum: .snare, start: .line3, position: .spaceBetween3And4)
         )
         .defaultAppStorage(userDefaults)
         .appThemeRoot()

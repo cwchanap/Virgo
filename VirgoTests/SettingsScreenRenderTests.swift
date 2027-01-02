@@ -18,7 +18,7 @@ struct SettingsScreenRenderTests {
     private static let macWindow = CGSize(width: 1024, height: 452)
     private static let portrait = CGSize(width: 834, height: 1106)
     private static let narrow = CGSize(width: 390, height: 756)
-    private static let snareMove = DrumStaffMove(drum: .snare, position: .spaceBetween3And4)
+    private static let snareMove = DrumStaffMove(drum: .snare, start: .line3, position: .spaceBetween3And4)
 
     /// The screen over settings of its own.
     private func withScreen(

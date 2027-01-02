@@ -177,9 +177,9 @@ struct DrumStaffEditorTests {
         for geometry in [wide, narrow] {
             let bench = Bench()
             bench.drag(.snare, by: -2, in: geometry)
-            #expect(bench.move == DrumStaffMove(drum: .snare, position: .line3))
+            #expect(bench.move == DrumStaffMove(drum: .snare, start: .line3, position: .line3))
             bench.drag(.snare, by: -geometry.lineSpacing * 0.4, in: geometry)
-            #expect(bench.move == DrumStaffMove(drum: .snare, position: .spaceBetween3And4))
+            #expect(bench.move == DrumStaffMove(drum: .snare, start: .line3, position: .spaceBetween3And4))
             #expect(bench.stored == defaults, "nothing is saved before the drum is let go")
 
             bench.editor.dragEnded()
@@ -210,6 +210,26 @@ struct DrumStaffEditorTests {
         // What may still come from the gesture changes nothing.
         bench.editor.dragEnded()
         #expect(bench.saves == 0)
+    }
+
+    @Test("A drum that another window moves while it is held here keeps that change unless it is moved here too")
+    func movedInAnotherWindowWhileHeld() {
+        for isDragged in [false, true] {
+            let bench = Bench()
+            let start = wide.noteCenter(of: .snare, at: .line3)
+            bench.editor.dragChanged(from: start, by: 0, wide)
+            DrumNotationSettingsManager(userDefaults: bench.userDefaults).setNotePosition(.line1, for: .snare)
+            bench.settings.loadSettings()
+            if isDragged {
+                bench.editor.dragChanged(from: start, by: -wide.lineSpacing / 2, wide)
+                #expect(bench.move?.position == .spaceBetween3And4, "counted from where the drag began")
+            }
+
+            bench.editor.dragEnded()
+            #expect(bench.move == nil)
+            #expect(bench.saves == (isDragged ? 1 : 0))
+            #expect(bench.stored[.snare] == (isDragged ? .spaceBetween3And4 : .line1))
+        }
     }
 
     @Test("A drag beside the drums moves none")
