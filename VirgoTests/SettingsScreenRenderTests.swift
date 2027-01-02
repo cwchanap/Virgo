@@ -129,6 +129,18 @@ struct SettingsScreenRenderTests {
         }
     }
 
+    /// The scroll view reaches the bottom of the narrow screen, so its height tells where it cuts off.
+    @Test("the scroll view does not cut off the hint above the staves", arguments: [390, 520] as [CGFloat])
+    func hintIsWhole(width: CGFloat) throws {
+        try withScreen(CGSize(width: width, height: 756), .drumNotation) { session in
+            let hint = try #require(
+                session.frames().first { [$0.label, $0.value].contains("Drag a drum up or down.") }
+            )
+            let scroll = try #require(session.scrollGeometry())
+            #expect(hint.frame.maxY <= session.hostingWindowFrame.minY + scroll.viewportHeight + 0.01)
+        }
+    }
+
     @Test("everything fits at every width", arguments: [320, 430, 520, 799, 800, 1180] as [CGFloat])
     func fits(width: CGFloat) throws {
         let size = CGSize(width: width, height: 744)
