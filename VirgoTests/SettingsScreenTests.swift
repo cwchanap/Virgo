@@ -19,20 +19,34 @@ struct SettingsScreenTests {
 
     private struct Shell: View {
         @ObservedObject var shown: Shown
+        var section = SettingsSection.input
+        var showsDetail = false
         let input: InputSettingsManager
+        var keyCapture = InputKeyCaptureState()
         let userDefaults: UserDefaults
 
         var body: some View {
             ToyboxAppShell(selection: $shown.destination) { destination in
                 if destination == .settings {
-                    SettingsView(userDefaults: userDefaults, makeInput: {
-                        InputSettingsView(layout: $0, onBack: $1, settingsManager: input, monitorsHardware: false)
-                    })
+                    SettingsView(
+                        section: section, showsDetail: showsDetail, userDefaults: userDefaults,
+                        makeInput: {
+                            InputSettingsView(
+                                layout: $0, onBack: $1, settingsManager: input, keyCaptureState: keyCapture,
+                                monitorsHardware: false
+                            )
+                        }
+                    )
                 } else {
                     Text("Another screen")
                 }
             }
         }
+    }
+
+    private static func dockTop(_ elements: [HostedAccessibilityElementFrameInfo]) throws -> CGFloat {
+        let buttons = elements.filter { $0.identifier.hasPrefix("dock.") }
+        return try #require(buttons.map(\.frame.maxY).max()) + ToyboxMetrics.dockPadding
     }
 
     @Test("Settings opens on Input when wide and on the list when narrow, and keeps its section")
@@ -89,6 +103,42 @@ struct SettingsScreenTests {
         shows(list + ["System"], without: [input], "the section survives a visit elsewhere")
         session.resize(to: narrow)
         shows(["System", back], without: [input, "Input"], "the section survives narrowing")
+    }
+
+    @Test(
+        "Cancel is above the dock while a key is captured, also in a low window, and keeps the mapping",
+        arguments: [(1280, 832), (1024, 300), (800, 400), (640, 320), (320, 744)]
+            .map { CGSize(width: $0.0, height: $0.1) }
+    )
+    func captureCanBeCancelled(size: CGSize) throws {
+        let (manager, userDefaults, suite) = TestInputSettingsManager.makeIsolated(
+            suiteName: "SettingsScreenTests.\(UUID().uuidString)"
+        )
+        defer { userDefaults.removePersistentDomain(forName: suite) }
+        let keys = DrumType.allCases.map(manager.getKeyBinding)
+        let capture = InputKeyCaptureState()
+        (capture.selectedDrumType, capture.isCapturingKey) = (.hiHatPedal, true)
+        let session = HostedAccessibilitySession(
+            of: Shell(
+                shown: Shown(), showsDetail: true, input: manager, keyCapture: capture, userDefaults: userDefaults
+            ),
+            viewport: size
+        )
+        defer { session.close() }
+        try session.snapshot(
+            to: SongSheetHostedSupport.artifactDirectory()
+                .appendingPathComponent("settings-capture-\(Int(size.width)).png"),
+            colorScheme: .light
+        )
+
+        let elements = session.frames()
+        let cancel = try #require(elements.first { $0.label == "Cancel" }).frame
+        #expect(cancel.height >= 44 && cancel.width >= 44, "\(cancel)")
+        #expect(try cancel.minY >= Self.dockTop(elements) && cancel.maxY <= session.hostingWindowFrame.maxY)
+        #expect(session.click(targetLabel: "Cancel"))
+        _ = session.labels()
+        #expect(!capture.isCapturingKey && capture.selectedDrumType == nil)
+        #expect(DrumType.allCases.map(manager.getKeyBinding) == keys)
     }
 
     @Test("Each Appearance card sets its mode under the same stored value, and only that card is selected")
