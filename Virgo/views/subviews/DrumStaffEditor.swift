@@ -12,6 +12,8 @@ import SwiftUI
 /// A drum that is being dragged, and the position it would get now.
 struct DrumStaffMove: Equatable {
     let drum: DrumType
+    /// The stored position when the drag began. Another window may store a new one meanwhile.
+    let start: GameplayLayout.NotePosition
     var position: GameplayLayout.NotePosition
 }
 
@@ -171,7 +173,10 @@ struct DrumStaffEditor: View {
             geometry.touchArea(of: $0, at: position($0)).contains(start)
         }
         guard let drum else { return }
-        let moved = DrumStaffMove(drum: drum, position: geometry.position(from: position(drum), draggedBy: distance))
+        let begun = move?.start ?? position(drum)
+        let moved = DrumStaffMove(
+            drum: drum, start: begun, position: geometry.position(from: begun, draggedBy: distance)
+        )
         if move != moved { move = moved }
     }
 
@@ -179,7 +184,7 @@ struct DrumStaffEditor: View {
         guard let move else { return }
         self.move = nil
         // A tap on a drum that is stored further out leaves it there.
-        if move.position != DrumStaffGeometry.shown(position(move.drum)) { onMove(move.drum, move.position) }
+        if move.position != DrumStaffGeometry.shown(move.start) { onMove(move.drum, move.position) }
     }
 
     func dragInterrupted() {
