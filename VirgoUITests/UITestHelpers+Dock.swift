@@ -175,53 +175,15 @@ extension XCTestCase {
 
     @discardableResult
     func requireSettingsContent(in app: XCUIApplication, timeout: TimeInterval = 10) throws -> XCUIElement {
-        // Marker is the Input Settings row (a hittable link/button), NOT
-        // the header subtitle static text: on macOS that AXStaticText
-        // reports hittable == false even while Settings is active (CI
-        // 2026-12-15, testTabNavigation), so it can never satisfy the
-        // selected+hittable wait. The row is unique Settings-root
-        // content and is hittable on both macOS and iPad.
-        let rowPredicate = textContainsPredicate("Input Settings")
+        // The Input row shows beside an open section and as the narrow list.
         let foundRow = waitForActiveContentCandidates(
             "dock.settings", in: app, timeout: timeout
-        ) {
-            [
-                app.links.matching(rowPredicate).firstMatch,
-                app.buttons.matching(rowPredicate).firstMatch,
-                app.descendants(matching: .any).matching(rowPredicate).firstMatch,
-                app.staticTexts.matching(rowPredicate).firstMatch
-            ]
-        }
+        ) { [app.buttons["settings.input"]] }
         guard let content = foundRow else {
             XCTFail("Expected ACTIVE Settings content (dock selected + hittable)")
             throw UITestFailure.elementNotFound("Settings")
         }
         return content
-    }
-
-    /// Active-destination wait for an arbitrary static-text marker inside
-    /// a destination (e.g. a pushed detail's heading after switch-back):
-    /// dock item selected AND marker hittable, never existence alone —
-    /// a retained hidden slot keeps its detail text in the AX tree.
-    /// The marker text is unique to one slot, and that slot has exactly
-    /// one copy (retained, disabled while hidden), so the first match is
-    /// hittable iff its destination is active. (A previous round used
-    /// `allElementsBoundByAccessibilityElement` to check every match;
-    /// resolving that full-tree snapshot coincided with the app losing
-    /// its AX connection on macOS CI right after the Input detail push,
-    /// so this deliberately stays a plain firstMatch query.)
-    @discardableResult
-    func requireActiveStaticText(
-        _ dockIdentifier: String,
-        containing text: String,
-        in app: XCUIApplication,
-        timeout: TimeInterval = 10,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws -> XCUIElement {
-        try requireActiveContent(dockIdentifier, text, in: app, timeout: timeout, file: file, line: line) {
-            app.staticTexts.matching(textContainsPredicate(text)).firstMatch
-        }
     }
 
     // MARK: Gameplay playback / results helpers (HPA-1014 fix round 1)

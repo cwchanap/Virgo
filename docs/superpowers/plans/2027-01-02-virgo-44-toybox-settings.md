@@ -33,9 +33,9 @@ Nothing on screen changes in this step, except the kick's name in Settings.
 
 ### 5. UI tests and guidance
 
-- [ ] UI tests and helpers find Settings by section identifiers. The test that leaves and re-enters Settings checks the selected section, because the default Mac window and the iPad have no Back there.
-- [ ] Add a UI test that moves a drum and resets it.
-- [ ] `CLAUDE.md`: Settings is on Toybox except for Input's content, every destination has the Toybox ground, and the drum picture component exists.
+- [x] UI tests and helpers find Settings by section identifiers. The test that leaves and re-enters Settings checks the selected section, because the default Mac window and the iPad have no Back there.
+- [x] Add a UI test that moves a drum and resets it.
+- [x] `CLAUDE.md`: Settings is on Toybox except for Input's content, every destination has the Toybox ground, and the drum picture component exists.
 - [ ] Run all the checks below.
 
 ## E2E acceptance criteria (run by an agent)

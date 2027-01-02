@@ -317,8 +317,8 @@ migration completes. The Engraved guidance above stays in force until then.
 
 **Migrated screens:** Songs (`SongsTabView` with its header, song card, narrow row and empty states, and the server
 list it hosts: `ServerSongsView` and `ServerSongRow`), Metronome, Scores (`ScoresView`), gameplay, and session
-results (`SessionResultsView`). Results are no sheet: `GameplayView` shows them in the same window, over the
-gameplay column, which stays mounted but hidden (`toyboxKeptMounted`) so Play again starts at once. All their texts
+results (`SessionResultsView`), and Settings except for the content of Input. Results are no sheet: `GameplayView`
+shows them in the same window, over the gameplay column, which stays mounted but hidden (`toyboxKeptMounted`) so Play again starts at once. All their texts
 come from one value, `SessionResultsContent`, set when a run ends. Tapping a song presents the Toybox song sheet
 (`SongSheet`, which draws copied `SongSheetContent` values because it deletes its own song); the difficulty picker
 is gone, and the sheet is the only place a song is deleted — Scores has no Delete button and
@@ -331,8 +331,12 @@ The trophy goes to the kept attempt that set the chart's best (`ScoreRecord.setN
 UI-test seeds (`-UITesting`) record two Thunder Beat attempts (a full-speed Easy best and a 75% Medium run, through
 `ScorePersistenceService.recordAttempt`) so the sheet's score chips and Scores render without playing.
 `ContentView` owns the selected destination and the `ScoresSelection`, because gameplay replaces the floating-dock
-shell (`ToyboxAppShell`): leaving gameplay returns to where it was started. The shell paints the ground around the
-dock for the selected destination: Engraved for Settings, Toybox for the rest (`ShellGround`). `MetronomeScreen`
+shell (`ToyboxAppShell`): leaving gameplay returns to where it was started. The shell paints the Toybox ground around
+the dock for every destination. `SettingsView` shows its three sections (`SettingsSection`) on `ToyboxListDetailFrame`,
+and each section draws itself in a `SettingsPanel`, which is the card beside the list or the narrow screen with its own
+back button. Drum notation (`DrumStaffEditor` over `DrumStaffGeometry`) and Appearance are Toybox; Input
+(`InputSettingsView`) has the Toybox frame, but its content is still Engraved. Input listens to MIDI only while it is
+the open section of the active destination. `MetronomeScreen`
 draws the metronome and `MetronomeControls`, one for the whole app like the engine, owns the chosen tempo and time
 signature. Each tempo or signature set on a running `MetronomeEngine` restarts the bar with an accented click, so
 `MetronomeControls` sends a tempo only after 100 ms of stillness, and both together through one stop and start.
@@ -389,6 +393,7 @@ cross-platform `Font(ctFont)`. `ToyboxType` roles are `ToyboxFontSpec` values ap
   `ToyboxSlider`, `ToyboxToggle`, `ToyboxFeedback`
   (chip, status label, alert bar, empty-state card), `ToyboxConfirmation` (card, guard,
   `.toyboxConfirmation(...)` native sheet), `ToyboxDrumRing` + `ToyboxPreviewBadge`,
+  `ToyboxDrumPicture` (one drawing per drum),
   `ToyboxDifficultyPads` (on the existing `Difficulty`), `ToyboxSticker` + `ToyboxJudgmentBadge`,
   `ToyboxStatTile`, `ToyboxProgressBar`, `ToyboxConfetti`, `ToyboxScreenHeader`,
   `ToyboxListDetailFrame` (800pt split breakpoint, `showsDetail` owned by the caller, explicit activation

@@ -240,8 +240,7 @@ final class VirgoUITests: XCTestCase {
 
     /// Switching away and back retains each destination's live state:
     /// typed search + Server subtab (Songs), non-default BPM
-    /// (Metronome), and the pushed Input detail (Settings). Back pops
-    /// the Input detail only — never the shell.
+    /// (Metronome), and the open section (Settings).
     @MainActor
     func testDestinationStateSurvivesDockSwitches() throws {
         app.useUnreachableCatalog()
@@ -275,11 +274,14 @@ final class VirgoUITests: XCTestCase {
             "Server subtab should be retained after switching away and back"
         )
 
-        // Push the Input detail inside Settings.
-        try pushInputDetail()
+        // Settings opens on Input; open another section.
+        try tapDock("dock.settings", in: app)
+        _ = try requireSettingsContent(in: app)
+        XCTAssertTrue(app.buttons["settings.input"].isSelected, "Settings should open on Input")
+        try tapControl(named: "settings.drumNotation", in: app)
+        XCTAssertTrue(app.buttons["drumNotationReset"].waitForExistence(timeout: 5))
 
-        // Away and back: metronome BPM kept, Input detail still pushed
-        // (no stale Settings-list title in the AX tree meanwhile).
+        // Away and back: metronome BPM kept, the section still open.
         try tapDock("dock.metronome", in: app)
         _ = try requireMetronomeContent(in: app)
         XCTAssertTrue(
@@ -287,25 +289,46 @@ final class VirgoUITests: XCTestCase {
             "Non-default BPM should survive destination switches"
         )
         try tapDock("dock.settings", in: app)
-        // ACTIVE switch-back proof: dock.settings selected AND the Input
-        // detail marker hittable — existence alone would also match the
-        // retained hidden Input detail.
-        _ = try requireActiveStaticText(
-            "dock.settings", containing: "Keyboard Mapping", in: app, timeout: 5
-        )
-
-        // Back pops the detail, not the shell.
-        #if os(macOS)
-        _ = try tapControl(named: "Back", in: app, timeout: 5)
-        #else
-        app.navigationBars.buttons.firstMatch.tap()
-        #endif
         _ = try requireSettingsContent(in: app, timeout: 5)
-        XCTAssertTrue(
-            waitForNoElement(containing: "Keyboard Mapping", in: app, timeout: 5),
-            "Back should pop the Input detail"
-        )
+        XCTAssertTrue(app.buttons["settings.drumNotation"].isSelected, "The open section should survive")
+        XCTAssertTrue(app.buttons["drumNotationReset"].isHittable)
         _ = try requireDock(in: app, timeout: 5)
+    }
+
+    /// Drags the snare up and resets every drum. It changes the app's own stored drum positions.
+    @MainActor
+    func testMoveDrumAndReset() throws {
+        app.launch()
+        dismissSetupAssistantIfPresent(returningTo: app)
+        try openSongsView(in: app)
+        try tapDock("dock.settings", in: app)
+        _ = try requireSettingsContent(in: app)
+        try tapControl(named: "settings.drumNotation", in: app)
+
+        func reset() throws {
+            try tapControl(named: "drumNotationReset", in: app)
+            try tapControl(named: "drumNotationResetConfirm", in: app)
+            XCTAssertTrue(app.buttons["drumNotationResetConfirm"].waitForNonExistence(timeout: 5))
+        }
+        let snare = app.descendants(matching: .any)["drumStaff-drum_snare"]
+        XCTAssertTrue(snare.waitForExistence(timeout: 5))
+        try reset()
+        XCTAssertEqual(snare.value as? String, "Third line")
+
+        let start = snare.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -25)))
+        let moved = snare.value as? String
+        XCTAssertNotEqual(moved, "Third line", "The snare should follow the drag")
+
+        // The section opens again with the stored position.
+        try tapControl(named: "settings.appearance", in: app)
+        XCTAssertTrue(app.buttons["appearance-system"].waitForExistence(timeout: 5))
+        try tapControl(named: "settings.drumNotation", in: app)
+        XCTAssertTrue(snare.waitForExistence(timeout: 5))
+        XCTAssertEqual(snare.value as? String, moved)
+
+        try reset()
+        XCTAssertEqual(snare.value as? String, "Third line")
     }
 
     /// In the default window, Play and +10 are on screen without scrolling.
@@ -340,33 +363,6 @@ final class VirgoUITests: XCTestCase {
         XCTAssertTrue(
             waitForStaticText(containing: "130", in: app, timeout: 10),
             "BPM should show the non-default 130 after +10"
-        )
-    }
-
-    /// Pushes Settings -> Input. The detail's top heading ("Keyboard
-    /// Mapping") is the push marker: the Reset row sits below the fold
-    /// of its ScrollView and may not be realized until scrolled to.
-    private func pushInputDetail() throws {
-        try tapDock("dock.settings", in: app)
-        _ = try requireSettingsContent(in: app)
-        let inputRowPredicate = NSPredicate(
-            format: "label CONTAINS[c] %@", "Configure keyboard and MIDI mappings"
-        )
-        guard let inputRow = waitForFirstExisting([
-            app.links.matching(inputRowPredicate).firstMatch,
-            app.buttons.matching(inputRowPredicate).firstMatch,
-            app.descendants(matching: .any).matching(inputRowPredicate).firstMatch
-        ], timeout: 5) else {
-            XCTFail("Input Settings row should exist")
-            return
-        }
-        // Tap the row TITLE, not the full-width button center: the
-        // center lands on empty row space over the LedgerRow slab and
-        // does not activate the NavigationLink on iOS (observed on the
-        // iPad simulator: synthesized center tap, no push).
-        inputRow.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).click()
-        _ = try requireActiveStaticText(
-            "dock.settings", containing: "Keyboard Mapping", in: app, timeout: 5
         )
     }
 
