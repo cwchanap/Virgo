@@ -74,6 +74,12 @@ struct SettingsScreenRenderTests {
             try render("\(name)-moving", size, .drumNotation, move: Self.snareMove)
         }
         try render("7-390-list", Self.narrow, .input, showsDetail: false)
+        for (drum, position) in [(DrumType.hiHatPedal, GameplayLayout.NotePosition.belowLine2), (.snare, .belowLine2)] {
+            try render(
+                "moving-320-\(drum.storageKey)", CGSize(width: 320, height: 744), .drumNotation,
+                move: DrumStaffMove(drum: drum, start: .line3, position: position)
+            )
+        }
     }
 
     private static func drums(
@@ -125,6 +131,45 @@ struct SettingsScreenRenderTests {
                     let scroll = try #require(session.scrollGeometry())
                     #expect(scroll.contentHeight <= scroll.viewportHeight + 0.5, "\(size): \(scroll)")
                 }
+            }
+        }
+    }
+
+    /// All bars in one tall host. A text that is cut off or shrunk is narrower than it is by itself.
+    @Test("the bar shows the whole name of every drum and position", arguments: [320, 390] as [CGFloat])
+    func barIsReadable(width: CGFloat) throws {
+        func length(_ text: String, _ size: CGFloat, _ weight: ToyboxFontWeight) -> CGFloat {
+            NSHostingView(rootView: Text(text).font(ToyboxType.rubik(size, weight: weight))).fittingSize.width
+        }
+        let inside = SettingsLayout(size: CGSize(width: width, height: 744)).contentWidth
+        let bars = DrumType.allCases.flatMap { drum in
+            DrumStaffGeometry.positions.map { DrumStaffMove(drum: drum, start: .line3, position: $0) }
+        }
+        let session = HostedAccessibilitySession(
+            of: VStack(spacing: 0) {
+                ForEach(bars.indices, id: \.self) { DrumMoveBar(move: bars[$0], inset: 4).frame(height: 48) }
+            },
+            viewport: CGSize(width: inside, height: 48 * CGFloat(bars.count))
+        )
+        defer { session.close() }
+        let window = session.hostingWindowFrame
+        let elements = session.frames()
+
+        for (index, bar) in bars.enumerated() {
+            let row = CGRect(
+                x: window.minX, y: window.maxY - 48 * CGFloat(index + 1), width: inside, height: 48
+            )
+            let (name, target) = (bar.drum.displayName, bar.position.displayName)
+            for (text, sizes) in [
+                (name, [length(name, 16, .extraBold), length(name, 14, .extraBold)]),
+                (target, [length(target, 14, .bold)])
+            ] {
+                let shown = try #require(
+                    elements.first { [$0.label, $0.value].contains(text) && row.contains($0.frame) },
+                    "\(name) to \(target)"
+                )
+                let isWhole = sizes.contains { abs($0 - shown.frame.width) < 1 }
+                #expect(isWhole, "\(name) to \(target): “\(text)” is \(shown.frame.width) instead of \(sizes)")
             }
         }
     }

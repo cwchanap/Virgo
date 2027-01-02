@@ -8,7 +8,6 @@
 import SwiftUI
 
 struct DrumNotationSettingsView: View {
-    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var settings: DrumNotationSettingsManager
     @State private var move: DrumStaffMove?
     @State private var asksToReset = false
@@ -29,7 +28,9 @@ struct DrumNotationSettingsView: View {
         _move = State(initialValue: move)
     }
 
-    private var theme: ToyboxTheme { ToyboxTheme.resolve(colorScheme) }
+    private var bar: DrumMoveBar? {
+        move.map { DrumMoveBar(move: $0, inset: layout.isSplit ? 16 : 4) }
+    }
 
     var body: some View {
         SettingsPanel(
@@ -37,7 +38,7 @@ struct DrumNotationSettingsView: View {
             subtitle: "Drag a drum up or down.",
             layout: layout,
             onBack: onBack,
-            banner: layout.hasRoomUnderStaves ? nil : move.map(bar),
+            banner: layout.hasRoomUnderStaves ? nil : bar,
             accessory: { resetButton },
             content: {
                 DrumStaffEditor(
@@ -48,7 +49,7 @@ struct DrumNotationSettingsView: View {
                 )
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 if layout.hasRoomUnderStaves {
-                    ZStack { move.map(bar) }
+                    ZStack { bar }
                         .frame(maxWidth: .infinity)
                         .frame(height: 62)
                 }
@@ -79,35 +80,5 @@ struct DrumNotationSettingsView: View {
             }
         }
         .accessibilityIdentifier("drumNotationReset")
-    }
-
-    /// What is moving, and where to.
-    private func bar(_ move: DrumStaffMove) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "arrow.up.and.down")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(theme.textOnCandy)
-                .frame(width: 40, height: 40)
-                .background(ToyboxCandy.sun.color, in: RoundedRectangle(cornerRadius: 13, style: .circular))
-            ToyboxDrumPicture(drum: move.drum)
-            Text(move.drum.displayName)
-                .font(ToyboxType.button)
-                .foregroundStyle(theme.ink)
-            Text(move.position.displayName)
-                .font(ToyboxType.rubik(14, weight: .bold))
-                .foregroundStyle(theme.ink)
-                .padding(.horizontal, 12)
-                .frame(minHeight: ToyboxMetrics.chipHeight)
-                .background(
-                    theme.card, in: RoundedRectangle(cornerRadius: ToyboxMetrics.chipRadius, style: .circular)
-                )
-            Spacer(minLength: 0)
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.6)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .padding(.horizontal, layout.isSplit ? 16 : 4)
-        .frame(maxHeight: .infinity)
-        .background(theme.neutralChip, in: RoundedRectangle(cornerRadius: 18, style: .circular))
     }
 }
