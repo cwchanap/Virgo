@@ -116,7 +116,7 @@ Reset asks: "Reset drum notation?" "Every drum goes back to its default place on
 - List and detail sit side by side from 800pt. The list takes a quarter of the width, between 240 and 320pt, which gives the board's 320pt at 1280. Below 800pt the list opens the detail.
 - Beside the list, the detail is a card that fills the height. At narrow width its content sits on the ground.
 - The staff has ten drums in one row from 560pt of its own width, and two staves of five below that.
-- The distance between staff lines follows the height, from 14 to 30pt. In the default Mac window everything fits without scrolling. When it does not fit, the detail scrolls. A drag that starts on a drum moves the drum and never scrolls.
+- The distance between staff lines follows the height, from 14 to 30pt. In the default Mac window everything fits without scrolling. When it does not fit, the detail scrolls, and so do the sections in the list. A drag that starts on a drum moves the drum and never scrolls.
 - Each drum's touch area is at least 44 × 44pt.
 - The appearance cards are side by side from 390pt of their own width, and stacked below that.
 - When the height is below 560pt, the header and paddings are the compact ones, as in Scores.
