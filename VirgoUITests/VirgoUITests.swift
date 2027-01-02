@@ -311,25 +311,34 @@ final class VirgoUITests: XCTestCase {
             try tapControl(named: "drumNotationResetConfirm", in: app)
             XCTAssertTrue(app.buttons["drumNotationResetConfirm"].waitForNonExistence(timeout: 5))
         }
+        // The places tell the positions: on macOS a UI test cannot read the value of an adjustable element.
         let snare = app.descendants(matching: .any)["drumStaff-drum_snare"]
+        let kick = app.descendants(matching: .any)["drumStaff-drum_kick"]
+        func snareAboveKick() -> CGFloat { kick.frame.midY - snare.frame.midY }
         XCTAssertTrue(snare.waitForExistence(timeout: 5))
         try reset()
-        XCTAssertEqual(snare.value as? String, "Third line")
+        let atRest = snareAboveKick()
+        XCTAssertGreaterThan(atRest, 0, "The snare sits above the kick")
 
         let start = snare.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -25)))
-        let moved = try XCTUnwrap(snare.value as? String)
-        XCTAssertNotEqual(moved, "Third line", "The snare should follow the drag")
+        let target = start.withOffset(CGVector(dx: 0, dy: -25))
+        #if os(macOS)
+        start.click(forDuration: 0.2, thenDragTo: target)
+        #else
+        start.press(forDuration: 0.2, thenDragTo: target)
+        #endif
+        let moved = snareAboveKick()
+        XCTAssertGreaterThan(moved, atRest + 5, "The snare should follow the drag")
 
         // The section opens again with the stored position.
         try tapControl(named: "settings.appearance", in: app)
         XCTAssertTrue(app.buttons["appearance-system"].waitForExistence(timeout: 5))
         try tapControl(named: "settings.drumNotation", in: app)
         XCTAssertTrue(snare.waitForExistence(timeout: 5))
-        XCTAssertEqual(snare.value as? String, moved)
+        XCTAssertEqual(snareAboveKick(), moved, accuracy: 1)
 
         try reset()
-        XCTAssertEqual(snare.value as? String, "Third line")
+        XCTAssertEqual(snareAboveKick(), atRest, accuracy: 1)
     }
 
     /// In the default window, Play and +10 are on screen without scrolling.
