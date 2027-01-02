@@ -337,24 +337,23 @@ final class MIDIPreviewMonitor: ObservableObject {
 
     private func publish(event: MIDINoteEvent, sourceDisplayName: String) {
         if Thread.isMainThread {
-            MainActor.assumeIsolated {
-                onEvent?(event)
-                diagnosticsStore.record(
-                    event: event,
-                    mappedDrumType: settingsManager.getMidiMappings()[event.note],
-                    sourceDisplayName: sourceDisplayName
-                )
-            }
+            MainActor.assumeIsolated { deliver(event, sourceDisplayName: sourceDisplayName) }
         } else {
             Task { @MainActor in
-                self.onEvent?(event)
-                diagnosticsStore.record(
-                    event: event,
-                    mappedDrumType: self.settingsManager.getMidiMappings()[event.note],
-                    sourceDisplayName: sourceDisplayName
-                )
+                self.deliver(event, sourceDisplayName: sourceDisplayName)
             }
         }
     }
 
+    @MainActor
+    private func deliver(_ event: MIDINoteEvent, sourceDisplayName: String) {
+        onEvent?(event)
+        // A hit of another device would take the place of the chosen one's last hit.
+        if let chosen = settingsManager.getSelectedMIDISource(), chosen.id != event.sourceID { return }
+        diagnosticsStore.record(
+            event: event,
+            mappedDrumType: settingsManager.getMidiMappings()[event.note],
+            sourceDisplayName: sourceDisplayName
+        )
+    }
 }

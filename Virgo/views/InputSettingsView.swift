@@ -2,61 +2,13 @@
 //  InputSettingsView.swift
 //  Virgo
 //
-//  Created by Claude Code on 9/8/2025.
+//  Settings > Input: the MIDI source, and the key and the pad of each drum.
 //
 
 import SwiftUI
-import Combine
 #if os(macOS)
 import AppKit
 #endif
-
-@MainActor
-final class InputKeyCaptureState: ObservableObject {
-    @Published var selectedDrumType: DrumType?
-    @Published var isCapturingKey = false
-}
-
-@MainActor
-final class InputKeyCaptureViewModel: ObservableObject {
-    @Published var selectedDrumType: DrumType?
-    @Published var isCapturingKey = false
-
-    let state: InputKeyCaptureState
-    private var cancellables = Set<AnyCancellable>()
-
-    init(state: InputKeyCaptureState) {
-        self.state = state
-        selectedDrumType = state.selectedDrumType
-        isCapturingKey = state.isCapturingKey
-
-        state.$selectedDrumType
-            .sink { [weak self] selectedDrumType in
-                self?.selectedDrumType = selectedDrumType
-            }
-            .store(in: &cancellables)
-
-        state.$isCapturingKey
-            .sink { [weak self] isCapturingKey in
-                self?.isCapturingKey = isCapturingKey
-            }
-            .store(in: &cancellables)
-    }
-
-    func startCapture(for drumType: DrumType) {
-        state.selectedDrumType = drumType
-        state.isCapturingKey = true
-    }
-
-    func cancelCapture() {
-        state.isCapturingKey = false
-        state.selectedDrumType = nil
-    }
-
-    func completeCapture() {
-        cancelCapture()
-    }
-}
 
 private struct IsDestinationActiveKey: EnvironmentKey {
     static let defaultValue = true
@@ -101,26 +53,32 @@ final class SystemKeyEventMonitor: KeyEventMonitoring {
 }
 
 struct InputSettingsView: View {
-    @StateObject var settingsManager: InputSettingsManager
-    @StateObject var midiDeviceRegistry: MIDIDeviceRegistry
-    @StateObject var midiDiagnosticsStore: MIDIDiagnosticsStore
-    @StateObject var midiLearnSession: MIDILearnSession
-    @StateObject var midiPreviewMonitor: MIDIPreviewMonitor
-    @StateObject private var keyCaptureViewModel: InputKeyCaptureViewModel
-    @State private var showResetAlert = false
+    #if os(macOS)
+    nonisolated static let platformHasKeys = true
+    #else
+    /// Nothing in the iPad app hears a key.
+    nonisolated static let platformHasKeys = false
+    #endif
+
+    @StateObject private var settings: InputSettingsManager
+    @StateObject private var registry: MIDIDeviceRegistry
+    @StateObject private var editor: InputMappingEditor
+    @StateObject private var previewMonitor: MIDIPreviewMonitor
+    /// Not observed here: only the source bar redraws on a hit.
+    @State private var diagnostics: MIDIDiagnosticsStore
+    @State private var asksToReset = false
     @State private var appeared = false
     @State private var isMonitoringActive = false
-    @Environment(\.theme) var theme
     @Environment(\.isDestinationActive) private var isDestinationActive
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Gates only listener operations (source-change / packet listeners);
     /// transient-state cleanup always runs. Defaults off in unit/UI tests;
     /// tests opt in only with fake listeners.
     let monitorsHardware: Bool
 
-    let keyEventMonitor: KeyEventMonitoring
-
     private let layout: SettingsLayout
+    private let hasKeys: Bool
     private let onBack: () -> Void
 
     @MainActor
@@ -129,67 +87,84 @@ struct InputSettingsView: View {
         userDefaults: UserDefaults = .standard,
         onBack: @escaping () -> Void,
         settingsManager: InputSettingsManager? = nil,
-        keyCaptureState: InputKeyCaptureState? = nil,
         midiDeviceRegistry: MIDIDeviceRegistry? = nil,
         midiDiagnosticsStore: MIDIDiagnosticsStore? = nil,
-        midiLearnSession: MIDILearnSession? = nil,
         midiPreviewMonitor: MIDIPreviewMonitor? = nil,
-        keyEventMonitor: KeyEventMonitoring? = nil,
+        editor: InputMappingEditor? = nil,
+        hasKeys: Bool = Self.platformHasKeys,
         monitorsHardware: Bool = !TestEnvironment.isRunningTests &&
             !ProcessInfo.processInfo.arguments.contains(LaunchArguments.uiTesting)
     ) {
         self.layout = layout
         self.onBack = onBack
+        self.hasKeys = hasKeys
         self.monitorsHardware = monitorsHardware
-        self.keyEventMonitor = keyEventMonitor ?? SystemKeyEventMonitor()
-        let resolvedSettingsManager = settingsManager ?? InputSettingsManager(userDefaults: userDefaults)
-        let resolvedKeyCaptureState = keyCaptureState ?? InputKeyCaptureState()
-        let resolvedMIDIDiagnosticsStore = midiDiagnosticsStore ?? MIDIDiagnosticsStore()
-        let resolvedMIDIDeviceRegistry =
-            midiDeviceRegistry ?? MIDIDeviceRegistry(settingsManager: resolvedSettingsManager)
-        let resolvedMIDILearnSession =
-            midiLearnSession ?? MIDILearnSession(
-                settingsManager: resolvedSettingsManager,
-                isSelectedSourceAvailable: { resolvedMIDIDeviceRegistry.isSelectedSourceAvailable }
+        let settings = settingsManager ?? InputSettingsManager(userDefaults: userDefaults)
+        let registry = midiDeviceRegistry ?? MIDIDeviceRegistry(settingsManager: settings)
+        let diagnostics = midiDiagnosticsStore ?? MIDIDiagnosticsStore()
+        _settings = StateObject(wrappedValue: settings)
+        _registry = StateObject(wrappedValue: registry)
+        _diagnostics = State(initialValue: diagnostics)
+        _previewMonitor = StateObject(
+            wrappedValue: midiPreviewMonitor
+                ?? MIDIPreviewMonitor(diagnosticsStore: diagnostics, settingsManager: settings)
+        )
+        _editor = StateObject(
+            wrappedValue: editor ?? InputMappingEditor(
+                settings: settings,
+                learnSession: MIDILearnSession(
+                    settingsManager: settings,
+                    isSelectedSourceAvailable: { registry.isSelectedSourceAvailable }
+                ),
+                keyEvents: SystemKeyEventMonitor()
             )
-        let resolvedMIDIPreviewMonitor = midiPreviewMonitor ?? MIDIPreviewMonitor(
-            diagnosticsStore: resolvedMIDIDiagnosticsStore,
-            settingsManager: resolvedSettingsManager
-        )
-        self._settingsManager = StateObject(wrappedValue: resolvedSettingsManager)
-        self._midiDeviceRegistry = StateObject(wrappedValue: resolvedMIDIDeviceRegistry)
-        self._midiDiagnosticsStore = StateObject(wrappedValue: resolvedMIDIDiagnosticsStore)
-        self._midiLearnSession = StateObject(wrappedValue: resolvedMIDILearnSession)
-        self._midiPreviewMonitor = StateObject(wrappedValue: resolvedMIDIPreviewMonitor)
-        self._keyCaptureViewModel = StateObject(
-            wrappedValue: InputKeyCaptureViewModel(state: resolvedKeyCaptureState)
         )
     }
 
-    var selectedDrumType: DrumType? {
-        keyCaptureViewModel.selectedDrumType
-    }
-
-    var isCapturingKey: Bool {
-        keyCaptureViewModel.isCapturingKey
+    private var connectedSourceID: String? {
+        registry.isSelectedSourceAvailable ? registry.selectedSourceID : nil
     }
 
     var body: some View {
-        SettingsPanel(title: "Input", layout: layout, onBack: onBack) {
-            VStack(spacing: 0) {
-                keyboardMappingSection
-                midiMappingSection
-                resetSection
+        ScrollViewReader { scroll in
+            SettingsPanel(
+                title: "Input",
+                subtitle: hasKeys ? "Tap a chip, then press a key or hit a pad." : "Tap a chip, then hit a pad.",
+                layout: layout,
+                onBack: onBack,
+                banner: EmptyView?.none,
+                accessory: {
+                    SettingsResetButton(layout: layout) {
+                        editor.cancel()
+                        asksToReset = true
+                    }
+                    .accessibilityIdentifier("inputReset")
+                },
+                content: { content.dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
+            )
+            .onChange(of: editor.state) { _, state in
+                guard case .conflict = state else { return }
+                // After the strip is laid out.
+                Task { @MainActor in
+                    withAnimation(reduceMotion ? nil : .default) { scroll.scrollTo(InputMappingRow.conflictID) }
+                }
             }
         }
+        .toyboxConfirmation(
+            isPresented: $asksToReset,
+            title: "Reset all mappings?",
+            message: "Every \(hasKeys ? "key and pad" : "pad") goes back to its default.",
+            confirmLabel: "Reset",
+            confirmSystemImage: "arrow.clockwise",
+            isCompactWidth: !layout.isSplit,
+            confirmAccessibilityIdentifier: "inputResetConfirm",
+            cancelAccessibilityIdentifier: "inputResetCancel",
+            onConfirm: settings.resetToDefaults
+        )
         .onAppear {
             appeared = true
-            settingsManager.loadSettings()
-            midiPreviewMonitor.onEvent = { event in
-                _ = midiLearnSession.consume(
-                    event,
-                    selectedSourceID: midiDeviceRegistry.selectedSourceID
-                )
+            previewMonitor.onEvent = { [editor, registry] event in
+                editor.receive(event, selectedSourceID: registry.selectedSourceID)
             }
         }
         .onChange(of: appeared && isDestinationActive, initial: true) { _, effectiveIsActive in
@@ -200,67 +175,54 @@ struct InputSettingsView: View {
             appeared = false
             reconcileMonitoring(false)
         }
-        .overlay {
-            if isCapturingKey {
-                keyCapturingOverlay
-                    .clipShape(RoundedRectangle(
-                        cornerRadius: layout.isSplit ? ToyboxMetrics.cardRadius : 0, style: .circular
-                    ))
+        .onChange(of: connectedSourceID) { old, _ in
+            if old != nil { editor.stopListening() }
+        }
+        // Chosen in another window.
+        .onChange(of: settings.getSelectedMIDISource()?.id) { registry.refreshSources() }
+    }
+
+    // MARK: - Content
+
+    @ViewBuilder
+    private var content: some View {
+        MIDISourceBar(registry: registry, diagnostics: diagnostics, hasKeys: hasKeys, onSelect: selectSource)
+        VStack(spacing: 8) {
+            HStack(spacing: SettingsLayout.inputColumnSpacing) {
+                ForEach(0..<layout.inputColumns, id: \.self) { _ in
+                    InputColumnHeadings(rowWidth: layout.inputRowWidth, hasKeys: hasKeys)
+                }
+            }
+            let drums = DrumType.allCases.sorted { $0.sortOrder < $1.sortOrder }
+            ForEach(Array(stride(from: 0, to: drums.count, by: layout.inputColumns)), id: \.self) { start in
+                // The row beside a conflict keeps its height.
+                HStack(alignment: .top, spacing: SettingsLayout.inputColumnSpacing) {
+                    ForEach(drums[start..<min(start + layout.inputColumns, drums.count)], id: \.self, content: row)
+                }
             }
         }
     }
 
-    // MARK: - Reset Section
+    private func row(_ drum: DrumType) -> some View {
+        InputMappingRow(
+            drum: drum,
+            width: layout.inputRowWidth,
+            key: editor.mapping(of: .init(drum: drum, kind: .key)),
+            pad: editor.mapping(of: .init(drum: drum, kind: .pad)),
+            state: editor.state,
+            hasKeys: hasKeys,
+            hasSource: registry.isSelectedSourceAvailable,
+            actions: .init(tap: editor.tap, clear: editor.clear, replace: editor.replace, cancel: editor.cancel)
+        )
+    }
 
-    private var resetSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            LedgerRow {
-                HStack {
-                    Image(systemName: "arrow.clockwise")
-                        .foregroundColor(theme.accent)
-                    Text("Reset Settings")
-                        .font(AppType.headline)
-                        .foregroundColor(theme.primary)
-                    Spacer()
-                }
-            }
-
-            LedgerRow {
-                Button {
-                    showResetAlert = true
-                } label: {
-                    HStack {
-                        Image(systemName: "arrow.counterclockwise")
-                            .foregroundColor(theme.accent)
-                        Text("Reset All Mappings to Default")
-                            .fontWeight(.medium)
-                        Spacer()
-                    }
-                    .foregroundColor(theme.accent)
-                    .padding()
-                    .background(
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.clear)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .stroke(theme.accent.opacity(0.4), lineWidth: 1)
-                            )
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
-                .alert("Reset Input Mappings", isPresented: $showResetAlert) {
-                    Button("Cancel", role: .cancel) { }
-                    Button("Reset", role: .destructive) {
-                        settingsManager.resetToDefaults()
-                        midiLearnSession.cancelCapture()
-                        midiDeviceRegistry.refreshSources()
-                    }
-                } message: {
-                    Text("This will reset all keyboard and MIDI mappings to their default values " +
-                         "and clear the selected MIDI device. " +
-                         "This action cannot be undone.")
-                }
-            }
+    private func selectSource(_ id: String?) {
+        editor.stopListening()
+        if let source = registry.sources.first(where: { $0.id == id }) {
+            registry.selectSource(source)
+        } else if id == nil {
+            settings.clearSelectedMIDISource()
+            registry.refreshSources()
         }
     }
 
@@ -281,98 +243,37 @@ struct InputSettingsView: View {
     private func startMonitoring() {
         if monitorsHardware {
             // startMonitoring() refreshes sources itself.
-            midiDeviceRegistry.startMonitoring()
-            midiPreviewMonitor.start()
+            registry.startMonitoring()
+            previewMonitor.start()
         } else {
-            midiDeviceRegistry.refreshSources()
+            registry.refreshSources()
         }
     }
 
     private func stopMonitoring() {
         // Transient-state cleanup is never gated by monitorsHardware.
-        midiLearnSession.cancelCapture()
-        cancelKeyCapture()
+        editor.cancel()
         if monitorsHardware {
-            midiPreviewMonitor.stop()
-            midiDeviceRegistry.stopMonitoring()
+            previewMonitor.stop()
+            registry.stopMonitoring()
         }
     }
-
-    // MARK: - Key Capture Functions
-
-    func startKeyCapture(for drumType: DrumType) {
-        keyCaptureViewModel.startCapture(for: drumType)
-    }
-
-    func cancelKeyCapture() {
-        keyCaptureViewModel.cancelCapture()
-    }
-
-    var selectedSourceBinding: Binding<String?> {
-        Binding(
-            get: { midiDeviceRegistry.selectedSourceID },
-            set: { newValue in
-                // Cancel any active learn capture when the source changes.
-                // The capture was initiated against the previous source; allowing
-                // it to complete against a different device would produce misleading mappings.
-                midiLearnSession.cancelCapture()
-
-                guard let newValue else {
-                    settingsManager.clearSelectedMIDISource()
-                    midiDeviceRegistry.refreshSources()
-                    return
-                }
-
-                guard let source = midiDeviceRegistry.sources.first(where: { $0.id == newValue }) else {
-                    return
-                }
-
-                midiDeviceRegistry.selectSource(source)
-            }
-        )
-    }
-
-    #if os(macOS)
-    @State var keyMonitor: Any?
-
-    func startKeyEventMonitoring() {
-        stopKeyEventMonitoring()
-        keyMonitor = keyEventMonitor.installLocalMonitor { event in
-            guard let event = event as? NSEvent else { return nil }
-            if let passthrough = handleKeyMonitorEvent(event) {
-                return passthrough
-            }
-            return nil
-        }
-    }
-
-    /// Command-modified events pass through unchanged (dock shortcuts
-    /// Cmd-1…4 belong to the shell, never to a key binding); any other key
-    /// is consumed as the attempted binding.
-    func handleKeyMonitorEvent(_ event: NSEvent) -> NSEvent? {
-        guard isCapturingKey else { return event }
-        if event.modifierFlags.contains(.command) {
-            return event
-        }
-        handleKeyCaptureEvent(event)
-        return nil // Consume the event
-    }
-
-    func stopKeyEventMonitoring() {
-        if let monitor = keyMonitor {
-            keyEventMonitor.removeLocalMonitor(monitor)
-            keyMonitor = nil
-        }
-    }
-
-    private func handleKeyCaptureEvent(_ event: NSEvent) {
-        guard let drumType = selectedDrumType else { return }
-
-        let keyString = KeyName.name(of: event)
-        settingsManager.setKeyBinding(keyString, for: drumType)
-
-        stopKeyEventMonitoring()
-        keyCaptureViewModel.completeCapture()
-    }
-    #endif
 }
+
+#if DEBUG
+#Preview("Input, Light") {
+    InputSettingsView(layout: SettingsLayout(size: CGSize(width: 1280, height: 744))) {}
+        .frame(width: 846)
+        .padding()
+        .toyboxSurface()
+        .preferredColorScheme(.light)
+}
+
+#Preview("Input, Dark") {
+    InputSettingsView(layout: SettingsLayout(size: CGSize(width: 1280, height: 744))) {}
+        .frame(width: 846)
+        .padding()
+        .toyboxSurface()
+        .preferredColorScheme(.dark)
+}
+#endif

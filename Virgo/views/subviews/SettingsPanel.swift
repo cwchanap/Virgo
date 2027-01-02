@@ -114,3 +114,19 @@ extension SettingsPanel where Accessory == EmptyView, Banner == EmptyView {
         )
     }
 }
+
+/// "Reset all…" in the title row, for the sections that can be reset.
+struct SettingsResetButton: View {
+    let layout: SettingsLayout
+    let action: () -> Void
+
+    var body: some View {
+        if layout.hasSubtitleInTitleRow {
+            ToyboxOutlineButton("Reset all…", systemImage: "arrow.clockwise", action: action)
+        } else {
+            ToyboxRoundIconButton(
+                systemImage: "arrow.clockwise", accessibilityLabel: "Reset all…", action: action
+            )
+        }
+    }
+}

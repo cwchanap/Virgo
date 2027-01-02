@@ -101,6 +101,25 @@ struct MIDIPreviewMonitorTests {
         #expect(diagnostics.lastEvent?.mappedDrumType == .snare)
     }
 
+    @Test("with a chosen source only its hits are recorded, with none the hits of any device")
+    func recordsOnlyTheChosenSource() {
+        let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated()
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let diagnostics = MIDIDiagnosticsStore()
+        let monitor = MIDIPreviewMonitor(diagnosticsStore: diagnostics, settingsManager: settings)
+        func hit(_ note: UInt8, _ source: String) {
+            monitor.handle(packets: [.init(timestamp: 1, bytes: [0x99, note, 90])], sourceID: source,
+                           sourceDisplayName: source)
+        }
+
+        hit(40, "other")
+        #expect(diagnostics.lastEvent?.note == 40)
+        settings.setSelectedMIDISource(id: "kit", displayName: "Kit")
+        hit(41, "kit")
+        hit(42, "other")
+        #expect(diagnostics.lastEvent?.note == 41 && diagnostics.hitCount == 2)
+    }
+
     @Test("start and stop delegate live preview listening through the injected listener")
     func startAndStopDelegateLivePreviewListening() {
         let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(

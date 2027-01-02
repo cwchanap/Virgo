@@ -52,6 +52,12 @@ struct SettingsLayout: Equatable {
         let staves = DrumStaffEditor.heights(width: contentWidth, textScale: 1).lowerBound
         return isSplit && textSize <= .large && height >= staves + others
     }
+    /// Of the rows in Input.
+    var inputColumns: Int { contentWidth >= 620 ? 2 : 1 }
+    static let inputColumnSpacing: CGFloat = 14
+    var inputRowWidth: CGFloat {
+        (contentWidth - Self.inputColumnSpacing * CGFloat(inputColumns - 1)) / CGFloat(inputColumns)
+    }
     /// A subtitle in large text needs the room of the content, which scrolls.
     var hasSubtitleInTitleRow: Bool { isSplit && !textSize.isAccessibilitySize }
 }

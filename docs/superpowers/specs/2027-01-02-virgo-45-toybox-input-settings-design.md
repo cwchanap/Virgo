@@ -117,7 +117,7 @@ Pressing the key a drum already has just ends listening. Shortcuts with Command 
 
 The row grows a pink strip: warning icon, "F is already used by Snare." or "Pad 38 is already used by Snare.", Replace and Cancel. Nothing is saved until Replace, which moves the mapping here and clears it on the other drum. Cancel, Escape, a tap on a chip, a reset or leaving Input keeps everything as it was. If the other drum gives up the key in another window, the strip goes away.
 
-If the strip would be outside the visible part of the list, the list scrolls to it.
+If the strip would be outside the visible part of the list, the list scrolls to it. Where the window is too low for all of the strip, it shows the end, with the two buttons.
 
 ### Reset
 

@@ -5,8 +5,7 @@
 //  HPA-1014 Task 2: retained Input must be safe while hidden in another
 //  shell slot — activation reconciles `appeared && isDestinationActive`
 //  exactly once per transition, hardware listeners are gated by the
-//  injectable `monitorsHardware`, and key capture never swallows
-//  Command-modified events on macOS.
+//  injectable `monitorsHardware`, and listening ends when it goes away.
 //
 
 import Testing
@@ -50,33 +49,6 @@ private final class CountingPacketListener: MIDIPreviewPacketListening {
         onPackets = nil
     }
 }
-
-#if os(macOS)
-/// Counting stand-in for the `NSEvent` local-monitor seam: records every
-/// install/remove with token identity so mounted tests can prove the
-/// overlay installed exactly one monitor and teardown removed that
-/// exact token — deterministically, with no real event dispatch.
-private final class CountingKeyEventMonitor: KeyEventMonitoring {
-    private(set) var installedTokens: [NSObject] = []
-    private(set) var removedTokens: [NSObject] = []
-
-    var installCount: Int { installedTokens.count }
-    var removeCount: Int { removedTokens.count }
-    var activeCount: Int { installedTokens.count - removedTokens.count }
-
-    func installLocalMonitor(handler: @escaping (Any) -> Any?) -> Any? {
-        let token = NSObject()
-        installedTokens.append(token)
-        return token
-    }
-
-    func removeLocalMonitor(_ monitor: Any) {
-        if let token = monitor as? NSObject {
-            removedTokens.append(token)
-        }
-    }
-}
-#endif
 
 private struct StubSourceProvider: MIDISourceProviding {
     let stubSources: [MIDISourceDescriptor]
@@ -153,8 +125,8 @@ struct InputSettingsDestinationActiveTests {
         let sourceListener: CountingSourceChangeListener
         let packetListener: CountingPacketListener
         let learnSession: MIDILearnSession
-        let keyCaptureState: InputKeyCaptureState
-        let keyEventMonitor: CountingKeyEventMonitor
+        let editor: InputMappingEditor
+        let keyEventMonitor: SpyKeyEventMonitor
         let makeInput: SettingsView.MakeInput
 
         var inputView: InputSettingsView { makeInput(.test) {} }
@@ -187,18 +159,18 @@ struct InputSettingsDestinationActiveTests {
             settingsManager: settings,
             isSelectedSourceAvailable: { registry.isSelectedSourceAvailable }
         )
-        let keyCaptureState = InputKeyCaptureState()
-        let keyEventMonitor = CountingKeyEventMonitor()
+        let keyEventMonitor = SpyKeyEventMonitor()
+        let editor = InputMappingEditor(
+            settings: settings, learnSession: learnSession, keyEvents: keyEventMonitor, announce: { _ in }
+        )
         let makeInput: SettingsView.MakeInput = { layout, onBack in
             InputSettingsView(
                 layout: layout,
                 onBack: onBack,
                 settingsManager: settings,
-                keyCaptureState: keyCaptureState,
                 midiDeviceRegistry: registry,
-                midiLearnSession: learnSession,
                 midiPreviewMonitor: preview,
-                keyEventMonitor: keyEventMonitor,
+                editor: editor,
                 monitorsHardware: monitorsHardware
             )
         }
@@ -209,7 +181,7 @@ struct InputSettingsDestinationActiveTests {
             sourceListener: sourceListener,
             packetListener: packetListener,
             learnSession: learnSession,
-            keyCaptureState: keyCaptureState,
+            editor: editor,
             keyEventMonitor: keyEventMonitor,
             makeInput: makeInput
         )
@@ -232,32 +204,20 @@ struct InputSettingsDestinationActiveTests {
         #expect(outcome.found && outcome.accepted, "press on “\(label)” failed")
     }
 
-    /// Deactivate mid-learn (with key capture also active): one stop each,
-    /// both captures cancelled, mappings preserved, nothing captures hidden.
+    /// Deactivate mid-learn: one stop each, listening ends, mappings preserved, nothing captures hidden.
     private func deactivateDuringLearn(_ fixture: InputFixture, on session: HostedAccessibilitySession) {
-        fixture.learnSession.beginCapture(for: .kick)
+        fixture.editor.tap(.init(drum: .kick, kind: .pad))
         #expect(fixture.learnSession.isCapturing, "learn setup failed: source must be available")
-        fixture.keyCaptureState.selectedDrumType = .tom1
-        fixture.keyCaptureState.isCapturingKey = true
-        _ = session.labels()
-
-        // The mounted overlay installed exactly one key monitor (spy token).
-        #expect(waitUntil(on: session) { fixture.keyEventMonitor.installCount == 1 })
+        // For Escape.
         #expect(fixture.keyEventMonitor.activeCount == 1)
 
         press(session, "Deactivate input")
         #expect(waitUntil(on: session) {
             fixture.sourceListener.stopCount == 1 && fixture.packetListener.stopCount == 1
         })
-        // Deactivation cancelled key capture → overlay removal removed the
-        // exact installed monitor token (no leaked monitor while hidden).
-        #expect(waitUntil(on: session) { fixture.keyEventMonitor.removeCount == 1 })
+        #expect(fixture.editor.state == .idle, "deactivation must end listening")
         #expect(fixture.keyEventMonitor.activeCount == 0)
-        #expect(fixture.keyEventMonitor.removedTokens.first === fixture.keyEventMonitor.installedTokens.first)
         #expect(!fixture.learnSession.isCapturing, "deactivation during learn must cancel learn")
-        #expect(waitUntil(on: session) {
-            !fixture.keyCaptureState.isCapturingKey && fixture.keyCaptureState.selectedDrumType == nil
-        }, "deactivation must cancel key capture")
 
         #expect(fixture.settings.getMidiMappings()[38] == .snare)
         #expect(fixture.settings.getKeyBinding(for: .snare) == "f")
@@ -317,7 +277,7 @@ struct InputSettingsDestinationActiveTests {
         })
         #expect(session.labels().labels.contains("Input popped"))
         // No further key-capture cycle ran: monitor totals stay one-and-one.
-        #expect(fixture.keyEventMonitor.installCount == 1 && fixture.keyEventMonitor.removeCount == 1)
+        #expect(fixture.keyEventMonitor.installCount == 1 && fixture.keyEventMonitor.activeCount == 0)
     }
 
     @Test("hosted Input: pop while already inactive does not stop twice")
@@ -361,7 +321,7 @@ struct InputSettingsDestinationActiveTests {
         defer { session.close() }
 
         #expect(waitUntil(on: session) {
-            session.labels().labels.contains("Reset All Mappings to Default")
+            session.labels().labels.contains("Snare, key F")
         })
         press(session, "Deactivate input")
         press(session, "Activate input")
@@ -369,122 +329,6 @@ struct InputSettingsDestinationActiveTests {
         #expect(waitUntil(on: session) { session.labels().labels.contains("Input popped") })
         #expect(fixture.sourceListener.startCount == 0 && fixture.packetListener.startCount == 0)
         #expect(fixture.sourceListener.stopCount == 0 && fixture.packetListener.stopCount == 0)
-    }
-
-    // MARK: - macOS key capture
-
-    private func keyEvent(
-        characters: String,
-        keyCode: UInt16,
-        modifiers: NSEvent.ModifierFlags
-    ) -> NSEvent {
-        NSEvent.keyEvent(
-            with: .keyDown,
-            location: .zero,
-            modifierFlags: modifiers,
-            timestamp: 0,
-            windowNumber: 0,
-            context: nil,
-            characters: characters,
-            charactersIgnoringModifiers: characters,
-            isARepeat: false,
-            keyCode: keyCode
-        )!
-    }
-
-    // The handler contract is asserted here without installing a monitor:
-    // an unmounted install's token lives in unreadable @State storage and
-    // could never be removed (it would leak and swallow later tests' key
-    // events). Mounted install/removal is proven via CountingKeyEventMonitor
-    // in the overlay + lifecycle tests below, on the mounted view itself.
-    @Test("macOS key monitor: Command passes through, ordinary key binds")
-    func keyMonitorCommandPassthroughAndOrdinaryBind() {
-        let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(
-            suiteName: "InputSettingsDestinationActiveTests.keyMonitor"
-        )
-        defer { userDefaults.removePersistentDomain(forName: suiteName) }
-
-        let keyCaptureState = InputKeyCaptureState()
-        var view = InputSettingsView(
-            layout: .test,
-            onBack: {},
-            settingsManager: settings,
-            keyCaptureState: keyCaptureState,
-            monitorsHardware: false
-        )
-        view.startKeyCapture(for: .kick)
-        #expect(keyCaptureState.isCapturingKey && keyCaptureState.selectedDrumType == .kick)
-        #expect(view.selectedDrumType == .kick)
-
-        // Cmd-1 must never become a binding and must pass through unchanged.
-        let commandEvent = keyEvent(characters: "1", keyCode: 18, modifiers: [.command])
-        let passthrough = view.handleKeyMonitorEvent(commandEvent)
-        #expect(passthrough === commandEvent, "Command event must be returned unchanged")
-        #expect(settings.getKeyBinding(for: .kick) == "space", "Command shortcut became a binding")
-        #expect(keyCaptureState.isCapturingKey, "Command event must not complete capture")
-
-        // An ordinary key still binds and completes capture.
-        let ordinaryEvent = keyEvent(characters: "x", keyCode: 7, modifiers: [])
-        let consumed = view.handleKeyMonitorEvent(ordinaryEvent)
-        #expect(consumed == nil)
-        #expect(settings.getKeyBinding(for: .kick) == "x")
-        #expect(!keyCaptureState.isCapturingKey && keyCaptureState.selectedDrumType == nil)
-
-        // Once capture is cancelled (e.g. a dock switch before overlay
-        // disappearance removes the monitor), ordinary keys pass through.
-        let afterCancelEvent = keyEvent(characters: "z", keyCode: 6, modifiers: [])
-        let afterCancel = view.handleKeyMonitorEvent(afterCancelEvent)
-        #expect(afterCancel === afterCancelEvent, "post-cancel key must pass through unchanged")
-        #expect(settings.getKeyBinding(for: .kick) == "x", "post-cancel key must not rebind")
-    }
-
-    /// Mounted proof via the spy seam: with capture preset, the overlay
-    /// mounts and installs exactly one monitor token; pressing Cancel
-    /// cancels capture, removes the overlay, and its disappearance path
-    /// removes that exact token (spy-verified, no real dispatch needed).
-    /// Destination-deactivation removal is asserted in the lifecycle test.
-    @Test("macOS mounted overlay: Cancel installs one monitor and removes its exact token")
-    func mountedOverlayRemovalRunsTeardown() {
-        let (settings, userDefaults, suiteName) = TestInputSettingsManager.makeIsolated(
-            suiteName: "InputSettingsDestinationActiveTests.overlayRemoval"
-        )
-        defer { userDefaults.removePersistentDomain(forName: suiteName) }
-
-        let keyCaptureState = InputKeyCaptureState()
-        keyCaptureState.selectedDrumType = .snare
-        keyCaptureState.isCapturingKey = true
-        let spy = CountingKeyEventMonitor()
-        let inputView = InputSettingsView(
-            layout: .test,
-            onBack: {},
-            settingsManager: settings,
-            keyCaptureState: keyCaptureState,
-            keyEventMonitor: spy,
-            monitorsHardware: false
-        )
-
-        let session = HostedAccessibilitySession(
-            of: inputView,
-            viewport: CGSize(width: 1440, height: 1200)
-        )
-        defer { session.close() }
-
-        #expect(keyCaptureState.isCapturingKey)
-        #expect(waitUntil(on: session) { session.labels().labels.contains("Cancel") })
-        #expect(waitUntil(on: session) { spy.installCount == 1 })
-        #expect(spy.activeCount == 1)
-        #expect(spy.removeCount == 0)
-
-        press(session, "Cancel")
-        #expect(waitUntil(on: session) {
-            !keyCaptureState.isCapturingKey && keyCaptureState.selectedDrumType == nil
-        })
-        #expect(waitUntil(on: session) { !session.labels().labels.contains("Cancel") })
-        #expect(waitUntil(on: session) { spy.removeCount == 1 })
-        #expect(spy.activeCount == 0)
-        #expect(spy.removedTokens.first === spy.installedTokens.first)
-        // No binding was taken by the cancelled capture.
-        #expect(settings.getKeyBinding(for: .snare) == "f")
     }
     #endif
 }
@@ -531,17 +375,15 @@ extension InputSettingsDestinationActiveTests {
         var visits = 1
         func leave(_ how: Comment, _ action: () -> Void) {
             expectListening(fixture, on: session, starts: visits, stops: visits - 1, "before \(how)")
-            fixture.keyCaptureState.selectedDrumType = .tom1
-            fixture.keyCaptureState.isCapturingKey = true
-            #expect(waitUntil(on: session) { fixture.keyEventMonitor.activeCount == 1 }, how)
+            fixture.editor.tap(.init(drum: .tom1, kind: .key))
+            #expect(fixture.keyEventMonitor.activeCount == 1, how)
             action()
             expectListening(fixture, on: session, starts: visits, stops: visits, how)
             #expect(waitUntil(on: session) { fixture.keyEventMonitor.activeCount == 0 }, how)
-            #expect(!fixture.keyCaptureState.isCapturingKey && fixture.keyCaptureState.selectedDrumType == nil, how)
+            #expect(fixture.editor.state == .idle, how)
             visits += 1
         }
 
-        // The capture overlay covers the detail only, so the list stays usable.
         leave("another section") { press(session, "Appearance") }
         press(session, "Input")
         leave("another destination") { shown.isActive = false }

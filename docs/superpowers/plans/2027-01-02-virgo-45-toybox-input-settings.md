@@ -21,9 +21,9 @@ Nothing on screen changes in this step.
 
 ### 3. The screen
 
-- [ ] Build `MIDISourceBar` and `InputMappingRow`, with Light and Dark previews of their states.
-- [ ] Rebuild `InputSettingsView` with them: one or two columns, reset through `.toyboxConfirmation`, and no Key column on iPad.
-- [ ] Delete `MappingSections`, `KeyCapturingOverlay` and the two key capture classes. Move their tests to the new owners.
+- [x] Build `MIDISourceBar` and `InputMappingRow`, with Light and Dark previews of their states.
+- [x] Rebuild `InputSettingsView` with them: one or two columns, reset through `.toyboxConfirmation`, and no Key column on iPad.
+- [x] Delete `MappingSections`, `KeyCapturingOverlay` and the two key capture classes. Move their tests to the new owners.
 
 ### 4. UI tests and guidance
 

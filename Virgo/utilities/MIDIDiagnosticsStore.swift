@@ -13,8 +13,11 @@ struct MIDIDiagnosticSnapshot: Equatable {
 @MainActor
 final class MIDIDiagnosticsStore: ObservableObject {
     @Published private(set) var lastEvent: MIDIDiagnosticSnapshot?
+    /// Tells two equal hits apart.
+    private(set) var hitCount = 0
 
     func record(event: MIDINoteEvent, mappedDrumType: DrumType?, sourceDisplayName: String) {
+        hitCount += 1
         lastEvent = MIDIDiagnosticSnapshot(
             sourceID: event.sourceID,
             sourceDisplayName: sourceDisplayName,
