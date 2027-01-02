@@ -27,8 +27,8 @@ Nothing on screen changes in this step.
 
 ### 4. UI tests and guidance
 
-- [ ] Add a macOS UI test that sets, replaces, clears and resets a key.
-- [ ] `CLAUDE.md`: Input is on Toybox, mappings have their own store in UI tests, and key names have one owner.
+- [x] Add a macOS UI test that sets, replaces, clears and resets a key. (Compiled, not run yet.)
+- [x] `CLAUDE.md`: Input is on Toybox, mappings have their own store in UI tests, and key names have one owner.
 - [ ] Run all the checks below.
 
 ## E2E acceptance criteria (run by an agent)

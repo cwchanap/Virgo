@@ -295,6 +295,71 @@ final class VirgoUITests: XCTestCase {
         _ = try requireDock(in: app, timeout: 5)
     }
 
+    #if os(macOS)
+    /// Sets, replaces, clears and resets keys. With `-UITesting` the mappings are in a store of their own,
+    /// so those the app had before stay.
+    @MainActor
+    func testSetReplaceClearAndResetKeys() throws {
+        app.launch()
+        dismissSetupAssistantIfPresent(returningTo: app)
+        try openSongsView(in: app)
+        try tapDock("dock.settings", in: app)
+        _ = try requireSettingsContent(in: app)
+
+        func expect(_ drum: String, _ label: String, line: UInt = #line) {
+            let chip = app.buttons["inputKey-\(drum)"]
+            let hasLabel = NSPredicate(format: "label == %@", label)
+            let shown = XCTNSPredicateExpectation(predicate: hasLabel, object: chip)
+            let result = XCTWaiter.wait(for: [shown], timeout: 5)
+            XCTAssertEqual(result, .completed, "“\(chip.label)” instead of “\(label)”", line: line)
+        }
+        func listen(_ drum: String, _ name: String) throws {
+            try tapControl(named: "inputKey-\(drum)", in: app)
+            expect(drum, "\(name), Press a key…")
+        }
+        func reset() throws {
+            try tapControl(named: "inputReset", in: app)
+            try tapControl(named: "inputResetConfirm", in: app)
+            XCTAssertTrue(app.buttons["inputResetConfirm"].waitForNonExistence(timeout: 5))
+        }
+        // `-ResetState` keeps the settings.
+        try reset()
+
+        try listen("drum_hihat_pedal", "Hi-Hat Pedal")
+        app.typeKey("p", modifierFlags: [])
+        expect("drum_hihat_pedal", "Hi-Hat Pedal, key P")
+
+        for (button, hiHat, snare) in [
+            ("inputConflictCancel", "key J", "key F"), ("inputReplace", "key F", "no key")
+        ] {
+            try listen("drum_hihat", "Hi-Hat")
+            app.typeKey("f", modifierFlags: [])
+            XCTAssertTrue(waitForStaticText(containing: "F is already used by Snare.", in: app, timeout: 5))
+            try tapControl(named: button, in: app)
+            expect("drum_hihat", "Hi-Hat, \(hiHat)")
+            expect("drum_snare", "Snare, \(snare)")
+        }
+
+        try listen("drum_hihat", "Hi-Hat")
+        app.typeKey("\u{1B}", modifierFlags: [])
+        expect("drum_hihat", "Hi-Hat, key F")
+        try listen("drum_hihat", "Hi-Hat")
+        try tapControl(named: "inputClear", in: app)
+        expect("drum_hihat", "Hi-Hat, no key")
+
+        try tapDock("dock.songs", in: app)
+        _ = try requireSongsContent(in: app)
+        try tapDock("dock.settings", in: app)
+        expect("drum_hihat", "Hi-Hat, no key")
+        expect("drum_hihat_pedal", "Hi-Hat Pedal, key P")
+
+        try reset()
+        expect("drum_hihat", "Hi-Hat, key J")
+        expect("drum_snare", "Snare, key F")
+        expect("drum_hihat_pedal", "Hi-Hat Pedal, no key")
+    }
+    #endif
+
     /// Drags the snare up and resets every drum. With `-UITesting` the positions are in a store of their
     /// own, so those the app had before stay.
     @MainActor
