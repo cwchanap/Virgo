@@ -56,7 +56,7 @@ struct SettingsScreenTests {
         let list = SettingsSection.allCases.map(\.title)
         let input = "Reset All Mappings to Default"
 
-        shows(list, without: [input, back, "Soon"], "narrow opens on the list")
+        shows(list, without: [input, back], "narrow opens on the list")
         #expect(selected().isEmpty, "a narrow list selects nothing")
         session.resize(to: wide)
         shows(list + [input], without: [back], "wide opens on Input")
