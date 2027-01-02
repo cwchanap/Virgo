@@ -28,7 +28,7 @@ struct InputSettingsManagerTests {
         TestUserDefaults.makeIsolated(suiteName: "InputSettingsManagerTests.\(name)")
     }
 
-    @Test("Initialization seeds defaults when persisted values are missing")
+    @Test("Initialization uses the defaults when nothing is stored, and writes nothing")
     func testInitializationSeedsDefaults() {
         let (userDefaults, suiteName) = makeUserDefaults("testInitializationSeedsDefaults")
         defer { userDefaults.removePersistentDomain(forName: suiteName) }
@@ -47,8 +47,9 @@ struct InputSettingsManagerTests {
         #expect(midi[44] == .hiHatPedal)
         #expect(midi[56] == .cowbell)
 
-        #expect(userDefaults.data(forKey: "InputSettingsKeyboardMappings") != nil)
-        #expect(userDefaults.data(forKey: "InputSettingsMidiMappings") != nil)
+        // A write here would reach every other manager, and each of them would load and write again.
+        #expect(userDefaults.data(forKey: "InputSettingsKeyboardMappings") == nil)
+        #expect(userDefaults.data(forKey: "InputSettingsMidiMappings") == nil)
     }
 
     @Test("Initialization loads persisted keyboard and MIDI mappings")
@@ -171,16 +172,15 @@ struct InputSettingsManagerTests {
         #expect(manager.getMidiMapping(for: .snare) == 38)
     }
 
-    @Test("saveSettings writes current state to UserDefaults")
-    func testSaveSettingsWritesPersistedData() throws {
-        let (userDefaults, suiteName) = makeUserDefaults("testSaveSettingsWritesPersistedData")
+    @Test("Each change is written in the stored format")
+    func testChangesWritePersistedData() throws {
+        let (userDefaults, suiteName) = makeUserDefaults("testChangesWritePersistedData")
         defer { userDefaults.removePersistentDomain(forName: suiteName) }
 
         let manager = InputSettingsManager(userDefaults: userDefaults)
         manager.setKeyBinding("x", for: .kick)
         manager.setMidiMapping(99, for: .ride)
         manager.setSelectedMIDISource(id: "device-123", displayName: "Test Device")
-        manager.saveSettings()
 
         let keyboardData = userDefaults.data(forKey: "InputSettingsKeyboardMappings")
         let midiData = userDefaults.data(forKey: "InputSettingsMidiMappings")
@@ -255,23 +255,43 @@ struct InputSettingsManagerTests {
         #expect(reloadedManager.getSelectedMIDISource()?.displayName == "USB MIDI Device")
     }
 
-    @Test("resetToDefaults clears selected MIDI source and persists removal")
-    func testResetToDefaultsClearsSelectedMIDISource() {
-        let (userDefaults, suiteName) = makeUserDefaults("testResetToDefaultsClearsSelectedMIDISource")
+    @Test("resetToDefaults keeps the chosen MIDI source")
+    func testResetToDefaultsKeepsSelectedMIDISource() {
+        let (userDefaults, suiteName) = makeUserDefaults("testResetToDefaultsKeepsSelectedMIDISource")
         defer { userDefaults.removePersistentDomain(forName: suiteName) }
 
         let manager = InputSettingsManager(userDefaults: userDefaults)
         manager.setSelectedMIDISource(id: "device-456", displayName: "Another Device")
 
-        #expect(manager.getSelectedMIDISource() != nil)
-
         manager.resetToDefaults()
 
-        #expect(manager.getSelectedMIDISource() == nil)
+        #expect(manager.getSelectedMIDISource()?.id == "device-456")
+        #expect(InputSettingsManager(userDefaults: userDefaults).getSelectedMIDISource()?.id == "device-456")
+    }
 
-        // Verify that a fresh manager instance loads nil (cross-instance persistence)
-        let reloadedManager = InputSettingsManager(userDefaults: userDefaults)
-        #expect(reloadedManager.getSelectedMIDISource() == nil)
+    /// Two windows have a manager each, for the same settings.
+    @Test("A change made through one manager appears in another, and both changes are kept")
+    func managersShareTheMappings() async throws {
+        let (userDefaults, suiteName) = makeUserDefaults("managersShareTheMappings")
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+        let first = InputSettingsManager(userDefaults: userDefaults)
+        let second = InputSettingsManager(userDefaults: userDefaults)
+
+        first.setKeyBinding("x", for: .kick)
+        first.setMidiMapping(60, for: .cowbell)
+        // Straight away, before the second one has heard of the first change.
+        second.setKeyBinding("y", for: .snare)
+        second.setMidiMapping(61, for: .ride)
+        second.setSelectedMIDISource(id: "device-1", displayName: "TD-17")
+        #expect(second.getKeyBinding(for: .kick) == "x")
+        #expect(second.getMidiMapping(for: .cowbell) == 60)
+
+        for _ in 0..<100 where first.getSelectedMIDISource() == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(first.getSelectedMIDISource()?.id == "device-1")
+        #expect(first.getKeyBinding(for: .snare) == "y")
+        #expect(first.getMidiMapping(for: .ride) == 61)
     }
 
     @Test("clearSelectedMIDISource persists removal across manager instances")
@@ -290,26 +310,19 @@ struct InputSettingsManagerTests {
         #expect(reloadedManager.getSelectedMIDISource() == nil)
     }
 
-    @Test("Corrupt selected MIDI source payload is removed from UserDefaults on load")
-    func testCorruptSelectedMIDISourceSelfHeals() {
-        let (userDefaults, suiteName) = makeUserDefaults("testCorruptSelectedMIDISourceSelfHeals")
+    @Test("A corrupt MIDI source counts as none, and a new choice replaces it")
+    func testCorruptSelectedMIDISourceIsReplaced() {
+        let (userDefaults, suiteName) = makeUserDefaults("testCorruptSelectedMIDISourceIsReplaced")
         defer { userDefaults.removePersistentDomain(forName: suiteName) }
 
         // Plant corrupt data that will fail to decode
         userDefaults.set(Data("not-json".utf8), forKey: "InputSettingsSelectedMIDISource")
-        #expect(userDefaults.data(forKey: "InputSettingsSelectedMIDISource") != nil)
 
         let manager = InputSettingsManager(userDefaults: userDefaults)
-
-        // In-memory state should be nil
         #expect(manager.getSelectedMIDISource() == nil)
 
-        // Corrupt payload should be removed from UserDefaults (self-heal)
-        #expect(userDefaults.data(forKey: "InputSettingsSelectedMIDISource") == nil)
-
-        // A fresh manager should load without errors (no corrupt data to re-fail on)
-        let reloadedManager = InputSettingsManager(userDefaults: userDefaults)
-        #expect(reloadedManager.getSelectedMIDISource() == nil)
+        manager.setSelectedMIDISource(id: "device-1", displayName: "TD-17")
+        #expect(InputSettingsManager(userDefaults: userDefaults).getSelectedMIDISource()?.id == "device-1")
     }
 
     @Test("Injected user defaults keep settings isolated between stores")
@@ -450,8 +463,8 @@ struct InputSettingsManagerTests {
         }
     }
 
-    @Test("UI tests move and reset drums in a store of their own, and the regular one stays as it was")
-    func uiTestsHaveTheirOwnDrumPositions() {
+    @Test("UI tests change settings in a store of their own, and the regular one stays as it was")
+    func uiTestsHaveTheirOwnSettings() {
         let (regular, suite) = TestUserDefaults.makeIsolated()
         defer { regular.removePersistentDomain(forName: suite) }
         #expect(LaunchArguments.settingsStore(for: ["Virgo"]) === UserDefaults.standard)

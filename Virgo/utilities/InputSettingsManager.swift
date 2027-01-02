@@ -34,6 +34,7 @@ class InputSettingsManager: ObservableObject {
     @Published private var selectedMIDISource: SelectedMIDISource?
     
     private let userDefaults: UserDefaults
+    private var changes: AnyCancellable?
     private let coding: InputSettingsCoding
     private let keyboardMappingsKey = "InputSettingsKeyboardMappings"
     private let midiMappingsKey = "InputSettingsMidiMappings"
@@ -69,27 +70,26 @@ class InputSettingsManager: ObservableObject {
         self.userDefaults = userDefaults
         self.coding = coding
         loadSettings()
+        // Another window has its own manager for the same settings.
+        changes = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.loadSettings() }
     }
     
     // MARK: - Public Methods
     
+    /// Writes nothing, because each write calls this again.
     func loadSettings() {
-        loadKeyboardMappings()
-        loadMidiMappings()
-        loadSelectedMIDISource()
+        let (keyboard, midi, source) = (storedKeyboardMappings(), storedMidiMappings(), storedMIDISource())
+        if keyboardMappings != keyboard { keyboardMappings = keyboard }
+        if midiMappings != midi { midiMappings = midi }
+        if selectedMIDISource != source { selectedMIDISource = source }
     }
     
-    func saveSettings() {
-        saveKeyboardMappings()
-        saveMidiMappings()
-        saveSelectedMIDISource()
-    }
-    
+    /// The chosen MIDI source stays.
     func resetToDefaults() {
-        keyboardMappings = defaultKeyboardMappings
-        midiMappings = defaultMidiMappings
-        selectedMIDISource = nil
-        saveSettings()
+        saveKeyboardMappings(defaultKeyboardMappings)
+        saveMidiMappings(defaultMidiMappings)
     }
     
     // MARK: - Keyboard Mapping Methods
@@ -98,21 +98,16 @@ class InputSettingsManager: ObservableObject {
         return keyboardMappings.first { $0.value == drumType }?.key
     }
     
+    // Changes go on top of the stored set, so that one made in another window is kept.
+
     func setKeyBinding(_ key: String, for drumType: DrumType) {
-        // Remove any existing mapping for this drum type
-        keyboardMappings = keyboardMappings.filter { $0.value != drumType }
-        
-        // Remove any existing mapping for this key
-        keyboardMappings.removeValue(forKey: key)
-        
-        // Add the new mapping
-        keyboardMappings[key] = drumType
-        saveKeyboardMappings()
+        var mappings = storedKeyboardMappings().filter { $0.value != drumType }
+        mappings[key] = drumType
+        saveKeyboardMappings(mappings)
     }
     
     func removeKeyBinding(for drumType: DrumType) {
-        keyboardMappings = keyboardMappings.filter { $0.value != drumType }
-        saveKeyboardMappings()
+        saveKeyboardMappings(storedKeyboardMappings().filter { $0.value != drumType })
     }
     
     func getKeyboardMappings() -> [String: DrumType] {
@@ -126,20 +121,13 @@ class InputSettingsManager: ObservableObject {
     }
     
     func setMidiMapping(_ note: UInt8, for drumType: DrumType) {
-        // Remove any existing mapping for this drum type
-        midiMappings = midiMappings.filter { $0.value != drumType }
-        
-        // Remove any existing mapping for this MIDI note
-        midiMappings.removeValue(forKey: note)
-        
-        // Add the new mapping
-        midiMappings[note] = drumType
-        saveMidiMappings()
+        var mappings = storedMidiMappings().filter { $0.value != drumType }
+        mappings[note] = drumType
+        saveMidiMappings(mappings)
     }
     
     func removeMidiMapping(for drumType: DrumType) {
-        midiMappings = midiMappings.filter { $0.value != drumType }
-        saveMidiMappings()
+        saveMidiMappings(storedMidiMappings().filter { $0.value != drumType })
     }
     
     func getMidiMappings() -> [UInt8: DrumType] {
@@ -164,82 +152,68 @@ class InputSettingsManager: ObservableObject {
     
     // MARK: - Private Persistence Methods
     
-    private func loadKeyboardMappings() {
-        guard let data = userDefaults.data(forKey: keyboardMappingsKey) else {
-            keyboardMappings = defaultKeyboardMappings
-            saveKeyboardMappings()
-            return
-        }
+    private func storedKeyboardMappings() -> [String: DrumType] {
+        guard let data = userDefaults.data(forKey: keyboardMappingsKey) else { return defaultKeyboardMappings }
 
         do {
             let decoded = try coding.decode([String: String].self, from: data)
-            keyboardMappings = decodeDrumTypeMappings(
+            return decodeDrumTypeMappings(
                 decoded,
                 keyDescription: { $0 },
                 settingName: "keyboard"
             )
         } catch {
             Logger.error("Failed to decode keyboard input settings for key \(keyboardMappingsKey): \(error.localizedDescription)")
-            keyboardMappings = defaultKeyboardMappings
-            saveKeyboardMappings()
+            return defaultKeyboardMappings
         }
     }
     
-    private func saveKeyboardMappings() {
-        let encodable = keyboardMappings.mapValues { $0.description }
+    private func saveKeyboardMappings(_ mappings: [String: DrumType]) {
+        keyboardMappings = mappings
         do {
-            let data = try coding.encode(encodable)
+            let data = try coding.encode(mappings.mapValues { $0.description })
             userDefaults.set(data, forKey: keyboardMappingsKey)
         } catch {
             Logger.error("Failed to encode keyboard input settings for key \(keyboardMappingsKey): \(error.localizedDescription)")
         }
     }
     
-    private func loadMidiMappings() {
-        guard let data = userDefaults.data(forKey: midiMappingsKey) else {
-            midiMappings = defaultMidiMappings
-            saveMidiMappings()
-            return
-        }
+    private func storedMidiMappings() -> [UInt8: DrumType] {
+        guard let data = userDefaults.data(forKey: midiMappingsKey) else { return defaultMidiMappings }
 
         do {
             let decoded = try coding.decode([UInt8: String].self, from: data)
-            midiMappings = decodeDrumTypeMappings(
+            return decodeDrumTypeMappings(
                 decoded,
                 keyDescription: { String($0) },
                 settingName: "MIDI"
             )
         } catch {
             Logger.error("Failed to decode MIDI input settings for key \(midiMappingsKey): \(error.localizedDescription)")
-            midiMappings = defaultMidiMappings
-            saveMidiMappings()
+            return defaultMidiMappings
         }
     }
     
-    private func saveMidiMappings() {
-        let encodable = midiMappings.mapValues { $0.description }
+    private func saveMidiMappings(_ mappings: [UInt8: DrumType]) {
+        midiMappings = mappings
         do {
-            let data = try coding.encode(encodable)
+            let data = try coding.encode(mappings.mapValues { $0.description })
             userDefaults.set(data, forKey: midiMappingsKey)
         } catch {
             Logger.error("Failed to encode MIDI input settings for key \(midiMappingsKey): \(error.localizedDescription)")
         }
     }
     
-    private func loadSelectedMIDISource() {
-        guard let data = userDefaults.data(forKey: selectedMIDISourceKey) else {
-            selectedMIDISource = nil
-            return
-        }
+    private func storedMIDISource() -> SelectedMIDISource? {
+        guard let data = userDefaults.data(forKey: selectedMIDISourceKey) else { return nil }
 
         do {
-            selectedMIDISource = try coding.decode(SelectedMIDISource.self, from: data)
+            return try coding.decode(SelectedMIDISource.self, from: data)
         } catch {
             Logger.error(
                 "Failed to decode selected MIDI source for key \(selectedMIDISourceKey): \(error.localizedDescription)"
             )
-            selectedMIDISource = nil
-            userDefaults.removeObject(forKey: selectedMIDISourceKey)
+            return nil
         }
     }
     

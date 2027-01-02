@@ -25,7 +25,7 @@ In scope:
 Non-goals:
 
 - Several keys or pads per drum, velocity curves, profiles per device.
-- Changing how gameplay reads keys or pads, or how mappings are stored.
+- Changing how gameplay reads keys or pads (except finding 1b), or how mappings are stored.
 - Keyboard play on iPad.
 - Picking a MIDI source automatically.
 - Security hardening and rare edge cases.
@@ -33,6 +33,8 @@ Non-goals:
 ## Findings that shape the design
 
 **1. A key set in Settings can be dead in gameplay.** Settings and gameplay each have their own code that names a key, and they disagree. Setting a drum to `;` stores a name that gameplay never produces, so the drum stops reacting. The default for Ride works only because it was not set by hand. On layouts such as Dvorak more keys are affected. Both will use one function, the one gameplay has today, so gameplay itself does not change. A `;` that was set by hand before has to be set once more.
+
+**1b. No mapped key gets through in gameplay on current macOS** (found while building). For each mapped key gameplay reads the event's `pressure`, and AppKit raises an exception for that on a key event, so the press is lost. Nothing uses the velocity of a key, so it is no longer read. This is the only change to gameplay input.
 
 **2. Pads do not ask today either.** The ticket says keys should ask "the same as MIDI". In fact a pad that is already in use is moved silently too, and a text above the list says so afterwards. Both now ask first. The timeout and the check for a conflict stay, but a conflict no longer saves by itself.
 

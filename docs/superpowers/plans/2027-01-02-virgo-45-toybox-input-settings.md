@@ -10,9 +10,9 @@ One PR for the whole ticket. The spec owns the design values and decisions. This
 
 Nothing on screen changes in this step.
 
-- [ ] Add `KeyName` and use it in Settings and in gameplay. Gameplay keeps its current names.
-- [ ] Let `InputSettingsManager` pick up changes from another window and save on top of what is stored. Reset keeps the chosen source.
-- [ ] Give Input the store that Settings uses, so UI tests have their own mappings.
+- [x] Add `KeyName` and use it in Settings and in gameplay. Gameplay keeps its current names.
+- [x] Let `InputSettingsManager` pick up changes from another window and save on top of what is stored. Reset keeps the chosen source.
+- [x] Give Input the store that Settings uses, so UI tests have their own mappings.
 
 ### 2. Editing
 

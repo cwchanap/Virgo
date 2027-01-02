@@ -126,6 +126,7 @@ struct InputSettingsView: View {
     @MainActor
     init(
         layout: SettingsLayout,
+        userDefaults: UserDefaults = .standard,
         onBack: @escaping () -> Void,
         settingsManager: InputSettingsManager? = nil,
         keyCaptureState: InputKeyCaptureState? = nil,
@@ -141,7 +142,7 @@ struct InputSettingsView: View {
         self.onBack = onBack
         self.monitorsHardware = monitorsHardware
         self.keyEventMonitor = keyEventMonitor ?? SystemKeyEventMonitor()
-        let resolvedSettingsManager = settingsManager ?? InputSettingsManager()
+        let resolvedSettingsManager = settingsManager ?? InputSettingsManager(userDefaults: userDefaults)
         let resolvedKeyCaptureState = keyCaptureState ?? InputKeyCaptureState()
         let resolvedMIDIDiagnosticsStore = midiDiagnosticsStore ?? MIDIDiagnosticsStore()
         let resolvedMIDIDeviceRegistry =
@@ -367,38 +368,11 @@ struct InputSettingsView: View {
     private func handleKeyCaptureEvent(_ event: NSEvent) {
         guard let drumType = selectedDrumType else { return }
 
-        let keyString = keyStringFromEvent(event)
+        let keyString = KeyName.name(of: event)
         settingsManager.setKeyBinding(keyString, for: drumType)
 
         stopKeyEventMonitoring()
         keyCaptureViewModel.completeCapture()
-    }
-
-    private static let specialKeyCodes: [UInt16: String] = [
-        49: "space",
-        53: "escape",
-        36: "return",
-        48: "tab",
-        51: "delete",
-        123: "left",
-        124: "right",
-        125: "down",
-        126: "up"
-    ]
-
-    private func keyStringFromEvent(_ event: NSEvent) -> String {
-        // Handle special keys first
-        if let specialKey = Self.specialKeyCodes[event.keyCode] {
-            return specialKey
-        }
-
-        // For regular keys, use the character representation
-        if let characters = event.characters?.lowercased(), !characters.isEmpty {
-            return characters
-        }
-
-        // Fallback to key code for unmappable keys
-        return "key\(event.keyCode)"
     }
     #endif
 }

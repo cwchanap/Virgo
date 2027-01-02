@@ -59,13 +59,15 @@ struct SettingsView: View {
         showsDetail: Bool = false,
         userDefaults: UserDefaults = .standard,
         move: DrumStaffMove? = nil,
-        makeInput: @escaping MakeInput = { InputSettingsView(layout: $0, onBack: $1) }
+        makeInput: MakeInput? = nil
     ) {
         _section = State(initialValue: section)
         _showsDetail = State(initialValue: showsDetail)
         self.userDefaults = userDefaults
         self.move = move
-        self.makeInput = makeInput
+        self.makeInput = makeInput ?? {
+            InputSettingsView(layout: $0, userDefaults: userDefaults, onBack: $1)
+        }
     }
 
     var body: some View {
