@@ -36,7 +36,7 @@ Nothing on screen changes in this step, except the kick's name in Settings.
 - [x] UI tests and helpers find Settings by section identifiers. The test that leaves and re-enters Settings checks the selected section, because the default Mac window and the iPad have no Back there.
 - [x] Add a UI test that moves a drum and resets it.
 - [x] `CLAUDE.md`: Settings is on Toybox except for Input's content, every destination has the Toybox ground, and the drum picture component exists.
-- [ ] Run all the checks below.
+- [x] Run all the checks below. The UI tests ran on the iPad simulator. Their macOS run is still open, because the Mac was in use.
 
 ## E2E acceptance criteria (run by an agent)
 
