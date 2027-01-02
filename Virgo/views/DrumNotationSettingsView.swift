@@ -2,438 +2,114 @@
 //  DrumNotationSettingsView.swift
 //  Virgo
 //
-//  Created by Claude Code on 14/8/2025.
+//  Settings > Drum notation: where each drum sits on the staff.
 //
-// swiftlint:disable type_body_length cyclomatic_complexity function_body_length
 
 import SwiftUI
 
 struct DrumNotationSettingsView: View {
-    @StateObject private var settingsManager = DrumNotationSettingsManager()
-    @State private var showResetAlert = false
-    @State private var draggedDrumType: DrumType?
-    @State private var dragOffset: CGSize = .zero
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.theme) private var theme
-    
-    private let staffHeight: CGFloat = 200
-    private let staffLineSpacing: CGFloat = 20
-    private let noteSize: CGFloat = 32
-    
+    @Environment(\.colorScheme) private var colorScheme
+    @StateObject private var settings: DrumNotationSettingsManager
+    @State private var move: DrumStaffMove?
+    @State private var asksToReset = false
+
+    private let layout: SettingsLayout
+    private let onBack: () -> Void
+
+    /// `move` is for previews and renders.
+    init(
+        layout: SettingsLayout,
+        userDefaults: UserDefaults = .standard,
+        move: DrumStaffMove? = nil,
+        onBack: @escaping () -> Void
+    ) {
+        self.layout = layout
+        self.onBack = onBack
+        _settings = StateObject(wrappedValue: DrumNotationSettingsManager(userDefaults: userDefaults))
+        _move = State(initialValue: move)
+    }
+
+    private var theme: ToyboxTheme { ToyboxTheme.resolve(colorScheme) }
+    /// Low and narrow windows have no room for the bar under the staff.
+    private var hasBarUnderStaff: Bool { layout.isSplit && !layout.isShort }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                #if os(macOS)
-                // Title section with back button for macOS
-                LedgerRow {
-                    HStack {
-                        Button(action: { dismiss() }, label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "chevron.left")
-                                    .font(.title2)
-                                    .foregroundColor(theme.primary)
-                                Text("Back")
-                                    .font(.headline)
-                                    .foregroundColor(theme.primary)
-                            }
-                        })
-                        .buttonStyle(PlainButtonStyle())
-
-                        Spacer()
-
-                        Text("Drum Notation")
-                            .font(AppType.display)
-                            .foregroundColor(theme.primary)
-
-                        Spacer()
-                    }
-                }
-                #endif
-
-                // Header Section
-                headerSection
-
-                // Interactive Staff Section
-                interactiveStaffSection
-
-                // Instructions
-                instructionsSection
-
-                // Reset Section
-                resetSection
-            }
-            .padding(.top, 20)
-        }
-        .appSurface()
-        #if os(iOS)
-        .navigationTitle("Drum Notation")
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .onAppear {
-            settingsManager.loadSettings()
-        }
-    }
-    
-    // MARK: - Header Section
-    
-    private var headerSection: some View {
-        LedgerRow {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: "music.note")
-                        .foregroundColor(theme.accent)
-                    Text("Drum Note Positions")
-                        .font(AppType.headline)
-                        .foregroundColor(theme.primary)
-                    Spacer()
-                }
-
-                Text("Drag the drum symbols to position them on the staff lines. " +
-                     "This controls where each drum appears in the musical notation.")
-                    .font(.hanken(12))
-                    .foregroundColor(theme.secondary)
-                    .multilineTextAlignment(.leading)
-            }
-        }
-    }
-    
-    // MARK: - Interactive Staff Section
-    
-    private var interactiveStaffSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            LedgerRow {
-                HStack {
-                    Image(systemName: "hand.draw")
-                        .foregroundColor(theme.accent)
-                    Text("Interactive Staff")
-                        .font(AppType.headline)
-                        .foregroundColor(theme.primary)
-                    Spacer()
-                }
-            }
-
-            // Staff with draggable notes
-            ZStack {
-                // Staff lines and notes
-                GeometryReader { geometry in
-                    let staffWidth = geometry.size.width
-                    let staffCenterY = (staffHeight + 100) / 2
-
-                    ZStack {
-                        // Staff lines (5 lines)
-                        VStack(spacing: staffLineSpacing) {
-                            ForEach(0..<5) { _ in
-                                Rectangle()
-                                    .fill(theme.primary.opacity(0.5))
-                                    .frame(height: 2)
-                            }
-                        }
-                        .frame(height: 4 * staffLineSpacing)
-                        .position(x: staffWidth / 2, y: staffCenterY)
-
-                        // Virtual guide lines - extend the main VStack pattern seamlessly
-                        VStack(spacing: staffLineSpacing) {
-                            // Above-staff virtual lines (4 additional lines above)
-                            Rectangle()
-                                .fill(theme.rule)
-                                .frame(height: 2)
-                            Rectangle()
-                                .fill(theme.rule)
-                                .frame(height: 2)
-                            Rectangle()
-                                .fill(theme.rule)
-                                .frame(height: 2)
-                            Rectangle()
-                                .fill(theme.rule)
-                                .frame(height: 2)
-
-                            // Main staff lines (transparent - handled by the main VStack)
-                            ForEach(0..<5) { _ in
-                                Rectangle()
-                                    .fill(Color.clear)
-                                    .frame(height: 2)
-                            }
-
-                            // Below-staff virtual lines (4 additional lines below)
-                            Rectangle()
-                                .fill(theme.rule)
-                                .frame(height: 2)
-                            Rectangle()
-                                .fill(theme.rule)
-                                .frame(height: 2)
-                            Rectangle()
-                                .fill(theme.rule)
-                                .frame(height: 2)
-                            Rectangle()
-                                .fill(theme.rule)
-                                .frame(height: 2)
-                        }
-                        .frame(height: 12 * staffLineSpacing) // Total: 4 above + 4 main + 4 below = 12 gaps
-                        .position(x: staffWidth / 2, y: staffCenterY)
-
-                        // Draggable drum notes
-                        ForEach(DrumType.allCases, id: \.self) { drumType in
-                            draggableDrumNote(
-                                drumType: drumType,
-                                staffWidth: staffWidth,
-                                staffCenterY: staffCenterY
-                            )
-                        }
-                    }
-                }
-                .frame(height: staffHeight + 200)
-            }
-            .padding(.horizontal, Spacing.md)
-            .padding(.vertical, Spacing.md)
-            RuleDivider()
-        }
-    }
-    
-    // MARK: - Instructions Section
-    
-    private var instructionsSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            LedgerRow {
-                HStack {
-                    Image(systemName: "info.circle")
-                        .foregroundColor(theme.accent)
-                    Text("How to Use")
-                        .font(AppType.headline)
-                        .foregroundColor(theme.primary)
-                    Spacer()
-                }
-            }
-            instructionRow(icon: "hand.point.up.left", text: "Drag drum symbols up or down to position them")
-            instructionRow(icon: "line.3.horizontal", text: "Place symbols on staff lines or between them")
-            instructionRow(icon: "music.note", text: "Changes apply to all gameplay views")
-            instructionRow(icon: "arrow.clockwise", text: "Use Reset to restore default positions")
-        }
-    }
-
-    private func instructionRow(icon: String, text: String) -> some View {
-        LedgerRow {
-            HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .foregroundColor(theme.secondary)
-                    .frame(width: 16)
-                Text(text)
-                    .font(.hanken(12))
-                    .foregroundColor(theme.secondary)
-                Spacer()
-            }
-        }
-    }
-    
-    // MARK: - Draggable Drum Note
-    
-    private func draggableDrumNote(drumType: DrumType, staffWidth: CGFloat, staffCenterY: CGFloat) -> some View {
-        let currentPosition = settingsManager.getNotePosition(for: drumType)
-        let yPosition = staffCenterY + yOffsetForPosition(currentPosition)
-        let xPosition = xPositionForDrumType(drumType, staffWidth: staffWidth)
-        
-        return VStack(spacing: 4) {
-            // Drum symbol
-            Text(drumType.symbol)
-                .font(.system(size: noteSize))
-                .foregroundColor(draggedDrumType == drumType ? theme.accent : theme.primary)
-                .background(
-                    Circle()
-                        .fill(draggedDrumType == drumType ? theme.accent.opacity(0.2) : Color.clear)
-                        .frame(width: noteSize + 8, height: noteSize + 8)
+        SettingsPanel(
+            title: "Drum notation",
+            subtitle: "Drag a drum up or down.",
+            layout: layout,
+            onBack: onBack,
+            banner: hasBarUnderStaff ? nil : move.map(bar),
+            accessory: { resetButton },
+            content: {
+                DrumStaffEditor(
+                    width: layout.contentWidth,
+                    position: settings.getNotePosition,
+                    move: $move,
+                    onMove: { settings.setNotePosition($1, for: $0) }
                 )
-
-            // Drum name
-            Text(drumType.displayName)
-                .font(.system(size: 10))
-                .foregroundColor(theme.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .position(x: xPosition, y: yPosition)
-        .offset(draggedDrumType == drumType ? dragOffset : .zero)
-        .scaleEffect(draggedDrumType == drumType ? 1.1 : 1.0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: draggedDrumType == drumType)
-        .gesture(
-            DragGesture()
-                .onChanged { value in
-                    if draggedDrumType == nil {
-                        draggedDrumType = drumType
-                    }
-                    if draggedDrumType == drumType {
-                        // Calculate the target Y position based on drag
-                        let targetY = yPosition + value.translation.height
-                        let relativeY = targetY - staffCenterY
-                        
-                        // Create extended snapping positions including additional guide lines
-                        let extendedPositions: [CGFloat] = [
-                            -6.0, -5.0, -4.5, -4.0, -3.5, -3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0,
-                            0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0
-                        ]
-                        
-                        let normalizedTarget = relativeY / staffLineSpacing
-                        let nearestNormalized = extendedPositions.min {
-                            abs($0 - normalizedTarget) < abs($1 - normalizedTarget)
-                        } ?? 0.0
-                        let nearestY = nearestNormalized * staffLineSpacing
-                        
-                        // Snap to the nearest position
-                        dragOffset = CGSize(width: 0, height: nearestY - (yPosition - staffCenterY))
-                    }
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                if hasBarUnderStaff {
+                    ZStack { move.map(bar) }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 62)
                 }
-                .onEnded { value in
-                    if draggedDrumType == drumType {
-                        let targetY = yPosition + value.translation.height
-                        let relativeY = targetY - staffCenterY
-                        let newPosition = positionForYOffset(relativeY)
-                        settingsManager.setNotePosition(newPosition, for: drumType)
-                        
-                        draggedDrumType = nil
-                        dragOffset = .zero
-                    }
-                }
+            }
+        )
+        .toyboxConfirmation(
+            isPresented: $asksToReset,
+            title: "Reset drum notation?",
+            message: "Every drum goes back to its default place on the staff.",
+            confirmLabel: "Reset",
+            confirmSystemImage: "arrow.clockwise",
+            isCompactWidth: !layout.isSplit,
+            confirmAccessibilityIdentifier: "drumNotationResetConfirm",
+            cancelAccessibilityIdentifier: "drumNotationResetCancel",
+            onConfirm: settings.resetToDefaults
         )
     }
-    
-    // MARK: - Position Calculation Helpers
-    
-    private func yOffsetForPosition(_ position: GameplayLayout.NotePosition) -> CGFloat {
-        switch position {
-        // Extended positions above staff
-        case .aboveLine9: return -9 * staffLineSpacing
-        case .aboveLine8: return -8 * staffLineSpacing
-        case .aboveLine7: return -7 * staffLineSpacing
-        case .aboveLine6: return -6 * staffLineSpacing
-        case .aboveLine5: return -5 * staffLineSpacing
-        
-        // Main staff positions
-        case .line5: return -4 * staffLineSpacing
-        case .spaceBetween4And5: return -3.5 * staffLineSpacing
-        case .line4: return -3 * staffLineSpacing
-        case .spaceBetween3And4: return -2.5 * staffLineSpacing
-        case .line3: return -2 * staffLineSpacing
-        case .spaceBetween2And3: return -1.5 * staffLineSpacing
-        case .line2: return -1 * staffLineSpacing
-        case .spaceBetween1And2: return -0.5 * staffLineSpacing
-        case .line1: return 0 * staffLineSpacing
-        
-        // Extended positions below staff
-        case .spaceBetweenLine1AndBelow: return 0.5 * staffLineSpacing
-        case .belowLine1: return 1 * staffLineSpacing
-        case .belowLine2: return 2 * staffLineSpacing
-        case .belowLine3: return 3 * staffLineSpacing
-        case .belowLine4: return 4 * staffLineSpacing
-        case .belowLine5: return 5 * staffLineSpacing
-        case .belowLine6: return 6 * staffLineSpacing
-        }
-    }
-    
-    // Extended positions for better above and below staff support
-    private func extendedYOffsetForNormalizedValue(_ normalizedOffset: CGFloat) -> CGFloat {
-        // Add more granular positions above and below staff
-        let clampedOffset = max(-6.5, min(5.5, normalizedOffset)) // Extend range symmetrically
-        return clampedOffset * staffLineSpacing
-    }
-    
-    private func positionForYOffset(_ yOffset: CGFloat) -> GameplayLayout.NotePosition {
-        let normalizedOffset = yOffset / staffLineSpacing
-        
-        // Find the closest position with full extended range
-        let positions: [(GameplayLayout.NotePosition, CGFloat)] = [
-            // Extended positions above staff
-            (.aboveLine9, -9.0),
-            (.aboveLine8, -8.0),
-            (.aboveLine7, -7.0),
-            (.aboveLine6, -6.0),
-            (.aboveLine5, -5.0),
-            
-            // Main staff positions
-            (.line5, -4.0),
-            (.spaceBetween4And5, -3.5),
-            (.line4, -3.0),
-            (.spaceBetween3And4, -2.5),
-            (.line3, -2.0),
-            (.spaceBetween2And3, -1.5),
-            (.line2, -1.0),
-            (.spaceBetween1And2, -0.5),
-            (.line1, 0.0),
-            
-            // Extended positions below staff
-            (.spaceBetweenLine1AndBelow, 0.5),
-            (.belowLine1, 1.0),
-            (.belowLine2, 2.0),
-            (.belowLine3, 3.0),
-            (.belowLine4, 4.0),
-            (.belowLine5, 5.0),
-            (.belowLine6, 6.0)
-        ]
-        
-        // Allow full extended range
-        let clampedOffset = max(-9.5, min(6.5, normalizedOffset))
-        
-        let closestPosition = positions.min { abs($0.1 - clampedOffset) < abs($1.1 - clampedOffset) }
-        return closestPosition?.0 ?? .line3
-    }
-    
-    private func xPositionForDrumType(_ drumType: DrumType, staffWidth: CGFloat) -> CGFloat {
-        let drumTypes = DrumType.allCases.sorted(by: { $0.sortOrder < $1.sortOrder })
-        let index = drumTypes.firstIndex(of: drumType) ?? 0
-        let spacing = staffWidth / CGFloat(drumTypes.count + 1)
-        return spacing * CGFloat(index + 1)
-    }
-    
-    // MARK: - Reset Section
-    
-    private var resetSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            LedgerRow {
-                HStack {
-                    Image(systemName: "arrow.clockwise")
-                        .foregroundColor(theme.accent)
-                    Text("Reset Settings")
-                        .font(AppType.headline)
-                        .foregroundColor(theme.primary)
-                    Spacer()
-                }
-            }
 
-            LedgerRow {
-                Button {
-                    showResetAlert = true
-                } label: {
-                    HStack {
-                        Image(systemName: "arrow.counterclockwise")
-                            .foregroundColor(theme.accent)
-                        Text("Reset All Positions to Default")
-                            .fontWeight(.medium)
-                        Spacer()
-                    }
-                    .foregroundColor(theme.accent)
-                    .padding()
-                    .background(
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.clear)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .stroke(theme.accent.opacity(0.4), lineWidth: 1)
-                            )
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
-                .alert("Reset Drum Notation", isPresented: $showResetAlert) {
-                    Button("Cancel", role: .cancel) { }
-                    Button("Reset", role: .destructive) {
-                        settingsManager.resetToDefaults()
-                    }
-                } message: {
-                    Text("This will reset all drum note positions to their default staff line assignments. " +
-                         "This action cannot be undone.")
+    @ViewBuilder
+    private var resetButton: some View {
+        Group {
+            if layout.hasSubtitleInTitleRow {
+                ToyboxOutlineButton("Reset all…", systemImage: "arrow.clockwise") { asksToReset = true }
+            } else {
+                ToyboxRoundIconButton(systemImage: "arrow.clockwise", accessibilityLabel: "Reset all…") {
+                    asksToReset = true
                 }
             }
         }
+        .accessibilityIdentifier("drumNotationReset")
     }
-}
 
-#Preview {
-    NavigationStack {
-        DrumNotationSettingsView()
+    /// What is moving, and where to.
+    private func bar(_ move: DrumStaffMove) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "arrow.up.and.down")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(theme.textOnCandy)
+                .frame(width: 40, height: 40)
+                .background(ToyboxCandy.sun.color, in: RoundedRectangle(cornerRadius: 13, style: .circular))
+            ToyboxDrumPicture(drum: move.drum)
+            Text(move.drum.displayName)
+                .font(ToyboxType.button)
+                .foregroundStyle(theme.ink)
+            Text(move.position.displayName)
+                .font(ToyboxType.rubik(14, weight: .bold))
+                .foregroundStyle(theme.ink)
+                .padding(.horizontal, 12)
+                .frame(minHeight: ToyboxMetrics.chipHeight)
+                .background(
+                    theme.card, in: RoundedRectangle(cornerRadius: ToyboxMetrics.chipRadius, style: .circular)
+                )
+            Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, layout.isSplit ? 16 : 4)
+        .frame(maxHeight: .infinity)
+        .background(theme.neutralChip, in: RoundedRectangle(cornerRadius: 18, style: .circular))
     }
 }

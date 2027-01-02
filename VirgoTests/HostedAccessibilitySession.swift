@@ -160,6 +160,28 @@ final class HostedAccessibilitySession {
         return outcome
     }
 
+    /// What a VoiceOver swipe up or down does on an adjustable element.
+    func adjust(targetLabel: String, up: Bool) -> (found: Bool, accepted: Bool) {
+        let name = up ? "accessibilityPerformIncrement" : "accessibilityPerformDecrement"
+        pump()
+        let outcome = pressLabeledElement(
+            roots: [hostingView, window], targetLabel: targetLabel, selector: NSSelectorFromString(name)
+        )
+        pump()
+        return outcome
+    }
+
+    /// Role, value and selection of the first element labeled `label`, once it is there.
+    func node(labeled label: String) -> HostedAccessibilityNodeInfo? {
+        let deadline = Date().addingTimeInterval(2)
+        var node: HostedAccessibilityNodeInfo?
+        repeat {
+            pump()
+            node = labeledNodeInfo(roots: [hostingView, window], targetLabel: label)
+        } while node == nil && Date() < deadline
+        return node
+    }
+
     /// Dispatches a REAL mouse click at the center of the first element
     /// labeled `targetLabel` (AX frames are screen coordinates, bottom-left
     /// origin — converted to window points here). Dock buttons refuse the
