@@ -2,42 +2,39 @@
 //  GameplayLayout+NotePosition.swift
 //  Virgo
 //
-//  Extracted from DrumNotationSettingsView to keep that file under SwiftLint's
-//  600-line file-length warn threshold. These display/persistence helpers on
-//  GameplayLayout.NotePosition are independent of the settings view's state.
+//  The names of the staff positions: the ones players read, and the stored ones.
 //
 
-import SwiftUI
-
 extension GameplayLayout.NotePosition {
+    /// Lines and spaces are counted from the bottom.
     var displayName: String {
         switch self {
         // Extended positions above staff
-        case .aboveLine9: return "Above Line 9"
-        case .aboveLine8: return "Above Line 8"
-        case .aboveLine7: return "Above Line 7"
-        case .aboveLine6: return "Above Line 6"
-        case .aboveLine5: return "Above Line 5"
+        case .aboveLine9: return "Fifth line above"
+        case .aboveLine8: return "Fourth line above"
+        case .aboveLine7: return "Third line above"
+        case .aboveLine6: return "Second line above"
+        case .aboveLine5: return "First line above"
 
         // Main staff positions
-        case .line5: return "Line 5 (Top)"
-        case .spaceBetween4And5: return "Space 4-5"
-        case .line4: return "Line 4"
-        case .spaceBetween3And4: return "Space 3-4"
-        case .line3: return "Line 3 (Middle)"
-        case .spaceBetween2And3: return "Space 2-3"
-        case .line2: return "Line 2"
-        case .spaceBetween1And2: return "Space 1-2"
-        case .line1: return "Line 1 (Bottom)"
+        case .line5: return "Fifth line"
+        case .spaceBetween4And5: return "Fourth space"
+        case .line4: return "Fourth line"
+        case .spaceBetween3And4: return "Third space"
+        case .line3: return "Third line"
+        case .spaceBetween2And3: return "Second space"
+        case .line2: return "Second line"
+        case .spaceBetween1And2: return "First space"
+        case .line1: return "First line"
 
         // Extended positions below staff
-        case .spaceBetweenLine1AndBelow: return "Below Space"
-        case .belowLine1: return "Below Line 1"
-        case .belowLine2: return "Below Line 2"
-        case .belowLine3: return "Below Line 3"
-        case .belowLine4: return "Below Line 4"
-        case .belowLine5: return "Below Line 5"
-        case .belowLine6: return "Below Line 6"
+        case .spaceBetweenLine1AndBelow: return "Space below"
+        case .belowLine1: return "First line below"
+        case .belowLine2: return "Second line below"
+        case .belowLine3: return "Third line below"
+        case .belowLine4: return "Fourth line below"
+        case .belowLine5: return "Fifth line below"
+        case .belowLine6: return "Sixth line below"
         }
     }
 
@@ -69,37 +66,6 @@ extension GameplayLayout.NotePosition {
         case .belowLine4: return "belowLine4"
         case .belowLine5: return "belowLine5"
         case .belowLine6: return "belowLine6"
-        }
-    }
-
-    var previewOffset: CGFloat {
-        switch self {
-        // Extended positions above staff
-        case .aboveLine9: return -72
-        case .aboveLine8: return -64
-        case .aboveLine7: return -56
-        case .aboveLine6: return -48
-        case .aboveLine5: return -40
-
-        // Main staff positions
-        case .line5: return -32
-        case .spaceBetween4And5: return -28
-        case .line4: return -24
-        case .spaceBetween3And4: return -20
-        case .line3: return -16
-        case .spaceBetween2And3: return -12
-        case .line2: return -8
-        case .spaceBetween1And2: return -4
-        case .line1: return 0
-
-        // Extended positions below staff
-        case .spaceBetweenLine1AndBelow: return 4
-        case .belowLine1: return 8
-        case .belowLine2: return 16
-        case .belowLine3: return 24
-        case .belowLine4: return 32
-        case .belowLine5: return 40
-        case .belowLine6: return 48
         }
     }
 }

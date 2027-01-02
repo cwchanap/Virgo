@@ -14,7 +14,7 @@ struct DrumTypeExtensionsAndConstantsTests {
     @Test("DrumType display names and sort order cover all cases")
     func testDrumTypeDisplayNameAndSortOrder() {
         let expected: [DrumTypeTestData] = [
-            DrumTypeTestData(type: .kick, displayName: "Kick Drum", sortOrder: 0),
+            DrumTypeTestData(type: .kick, displayName: "Kick", sortOrder: 0),
             DrumTypeTestData(type: .snare, displayName: "Snare", sortOrder: 1),
             DrumTypeTestData(type: .hiHat, displayName: "Hi-Hat", sortOrder: 2),
             DrumTypeTestData(type: .hiHatPedal, displayName: "Hi-Hat Pedal", sortOrder: 3),

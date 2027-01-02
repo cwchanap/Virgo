@@ -10,7 +10,7 @@ import Foundation
 extension DrumType {
     var displayName: String {
         switch self {
-        case .kick: return "Kick Drum"
+        case .kick: return "Kick"
         case .snare: return "Snare"
         case .hiHat: return "Hi-Hat"
         case .hiHatPedal: return "Hi-Hat Pedal"

@@ -250,6 +250,20 @@ struct GameplayLayoutTests {
         }
     }
 
+    @Test("Players read lines and spaces counted from the bottom")
+    func testNotePositionPlayerFacingNames() {
+        let names: [(GameplayLayout.NotePosition, String)] = [
+            (.aboveLine5, "First line above"), (.line5, "Fifth line"), (.spaceBetween4And5, "Fourth space"),
+            (.spaceBetween3And4, "Third space"), (.line3, "Third line"), (.spaceBetween1And2, "First space"),
+            (.line1, "First line"), (.spaceBetweenLine1AndBelow, "Space below"), (.belowLine1, "First line below")
+        ]
+        for (position, name) in names {
+            #expect(position.displayName == name)
+        }
+        let all = GameplayLayout.NotePosition.allCases
+        #expect(Set(all.map(\.displayName)).count == all.count)
+    }
+
     // MARK: - calculateMeasurePositions
 
     @Test("calculateMeasurePositions returns correct count")

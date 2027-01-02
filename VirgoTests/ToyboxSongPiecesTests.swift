@@ -97,10 +97,38 @@ struct ToyboxSongPiecesTests {
         .toyboxSurface()
     }
 
+    // MARK: - Drum pictures
+
+    @MainActor
+    @Test("every drum has its own picture, on a light tile in Dark", arguments: [ColorScheme.light, .dark])
+    func drumPictures(colorScheme: ColorScheme) throws {
+        let theme = ToyboxTheme.resolve(colorScheme)
+        let pictures = try DrumType.allCases.map { drum in
+            try rasterizeHostedView(
+                ToyboxDrumPicture(drum: drum, size: 60)
+                    .frame(width: 80, height: 80)
+                    .background(theme.card),
+                size: CGSize(width: 80, height: 80),
+                colorScheme: colorScheme
+            )
+        }
+        for (index, picture) in pictures.enumerated() {
+            let card = picture.pixel(at: 0)
+            // Beside the picture, on the tile's left edge at half height.
+            let scale = picture.width / 80
+            let tile = picture.pixel(at: picture.height / 2 * picture.width + 13 * scale)
+            #expect((channelDelta(tile, card) > 300) == (colorScheme == .dark))
+            #expect(picture.count { channelDelta($0, tile) > 100 } > picture.pixelCount / 50)
+            for other in pictures[..<index] {
+                #expect(differingPixelFraction(picture, other) > 0.01)
+            }
+        }
+    }
+
 #if DEBUG
     // MARK: - Song pieces gallery (references the DEBUG-only gallery section)
 
-    private static let gallerySize = CGSize(width: 1280, height: 800)
+    private static let gallerySize = CGSize(width: 1280, height: 1000)
 
     @MainActor
     @Test("song pieces gallery renders light and dark and writes labeled PNGs")
