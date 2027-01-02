@@ -13,4 +13,12 @@ enum LaunchArguments {
     /// Skip seeding sample data after reset - used for tests that assert empty state
     static let skipSeed = "-SkipSeed"
     static let uiTestingBGMFailure = "-UITestingBGMFailure"
+    static let uiTestingSuite = "cwchanap.Virgo.UITesting"
+
+    /// Where the Settings screen keeps the drum positions. UI tests move and reset drums, so they get
+    /// a store of their own. Gameplay always reads the regular one.
+    static func settingsStore(for arguments: [String], regular: UserDefaults = .standard) -> UserDefaults {
+        guard arguments.contains(uiTesting) else { return regular }
+        return UserDefaults(suiteName: uiTestingSuite) ?? regular
+    }
 }

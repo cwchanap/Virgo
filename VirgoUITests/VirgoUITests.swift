@@ -295,7 +295,8 @@ final class VirgoUITests: XCTestCase {
         _ = try requireDock(in: app, timeout: 5)
     }
 
-    /// Drags the snare up and resets every drum. It changes the app's own stored drum positions.
+    /// Drags the snare up and resets every drum. With `-UITesting` the positions are in a store of their
+    /// own, so those the app had before stay.
     @MainActor
     func testMoveDrumAndReset() throws {
         app.launch()
