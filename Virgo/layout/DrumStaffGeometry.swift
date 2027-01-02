@@ -25,6 +25,9 @@ struct DrumStaffGeometry: Equatable {
     let lineSpacing: CGFloat
     let pictureSize: CGFloat
     let nameHeight: CGFloat
+    let columnWidth: CGFloat
+    /// Right of the clef. Every drum keeps a width of 44pt, if need be over the clef's margin.
+    private let columnsStart: CGFloat
     private let isCompact: Bool
 
     private static let drums: [DrumType] = [
@@ -40,7 +43,11 @@ struct DrumStaffGeometry: Equatable {
         // 560pt with the outline around the staff.
         let staves = width < 554 ? [Array(Self.drums[..<5]), Array(Self.drums[5...])] : [Self.drums]
         let staveHeight = height / CGFloat(staves.count)
-        let columnWidth = (width - 74 - Self.trailing) / CGFloat(staves[0].count)
+        let columns = CGFloat(staves[0].count)
+        columnsStart = min(
+            staves.count == 1 ? 74 : 52, width - Self.trailing - ToyboxMetrics.minTouchTarget * columns
+        )
+        columnWidth = (width - Self.trailing - columnsStart) / columns
         // Two lines of names.
         let nameGrowth = 28 * (max(1, textScale) - 1)
 
@@ -69,15 +76,6 @@ struct DrumStaffGeometry: Equatable {
 
     var staveHeight: CGFloat { 2 * Self.margin + 10 * lineSpacing + pictureSize + nameHeight }
     var height: CGFloat { staveHeight * CGFloat(staves.count) }
-
-    /// Right of the clef. Every drum keeps a width of 44pt, if need be over the clef's margin.
-    private var columnsStart: CGFloat {
-        let count = CGFloat(staves[0].count)
-        let preferred: CGFloat = staves.count == 1 ? 74 : 52
-        return min(preferred, width - Self.trailing - ToyboxMetrics.minTouchTarget * count)
-    }
-
-    var columnWidth: CGFloat { (width - Self.trailing - columnsStart) / CGFloat(staves[0].count) }
 
     // MARK: - Places
 

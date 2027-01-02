@@ -129,7 +129,7 @@ struct SettingsScreenRenderTests {
         }
     }
 
-    @Test("everything fits at every width", arguments: [320, 520, 799, 800, 1180] as [CGFloat])
+    @Test("everything fits at every width", arguments: [320, 430, 520, 799, 800, 1180] as [CGFloat])
     func fits(width: CGFloat) throws {
         let size = CGSize(width: width, height: 744)
         try render("fit-\(Int(width))", size, .drumNotation, move: Self.snareMove)

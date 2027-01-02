@@ -45,6 +45,18 @@ struct DrumStaffEditorTests {
         }
     }
 
+    @Test("Two staves get the large pictures and names from columns of 64pt")
+    func pictureAndNameSize() {
+        for width in [384, 390, 405] as [CGFloat] {
+            let geometry = DrumStaffGeometry(width: width, height: 624)
+            #expect(geometry.columnWidth >= 64)
+            #expect(geometry.pictureSize == 40 && geometry.nameSize == 13, "\(width)pt")
+        }
+        for geometry in [narrow, DrumStaffGeometry(width: 383, height: 624)] {
+            #expect(geometry.pictureSize == 32 && geometry.nameSize == 12, "\(geometry.width)pt")
+        }
+    }
+
     @Test("Drums can be moved up to three ledger lines above and below the staff")
     func offeredPositions() {
         #expect(DrumStaffGeometry.positions.first == .aboveLine7)
@@ -57,7 +69,7 @@ struct DrumStaffEditorTests {
 
     @Test("Every drum has its own touch area of at least 44 by 44pt inside the staff")
     func touchAreas() {
-        for width in [282, 352, 458, 554, 644, 790, 1000] as [CGFloat] {
+        for width in [282, 352, 390, 458, 554, 644, 790, 1000] as [CGFloat] {
             let geometry = DrumStaffGeometry(width: width, height: 10)
             for position in DrumStaffGeometry.positions {
                 let areas = DrumType.allCases.map { geometry.touchArea(of: $0, at: position) }
