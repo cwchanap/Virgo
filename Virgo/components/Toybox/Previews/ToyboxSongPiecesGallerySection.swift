@@ -16,6 +16,7 @@ struct ToyboxSongPiecesGallerySection: View {
             drumRingsSection
             summaryPadsSection
             interactivePadsSection
+            drumPicturesSection
         }
     }
 
@@ -81,6 +82,23 @@ struct ToyboxSongPiecesGallerySection: View {
                 available: [.easy: 30, .medium: 50, .hard: 70],
                 onSelect: { _ in }
             )
+        }
+    }
+
+    // MARK: - Drum pictures
+
+    private var drumPicturesSection: some View {
+        songPiecesCard("Drum pictures") {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84))], spacing: 16) {
+                ForEach(DrumType.allCases, id: \.self) { drum in
+                    VStack(spacing: 6) {
+                        ToyboxDrumPicture(drum: drum, size: 60)
+                        Text(drum.description)
+                            .font(ToyboxType.rubik(13, weight: .bold))
+                            .foregroundStyle(theme.mutedText)
+                    }
+                }
+            }
         }
     }
 

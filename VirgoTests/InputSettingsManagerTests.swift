@@ -426,6 +426,30 @@ struct InputSettingsManagerTests {
         }
     }
 
+    /// Two iPad windows have a manager each, for the same setting.
+    @Test("A drum moved through one DrumNotationSettingsManager appears in another, and both moves are kept")
+    func drumNotationSettingsManagersShareTheSetting() async throws {
+        try await TestSetup.withTestSetup {
+            let (userDefaults, _) = TestUserDefaults.makeIsolated()
+            let first = DrumNotationSettingsManager(userDefaults: userDefaults)
+            let second = DrumNotationSettingsManager(userDefaults: userDefaults)
+
+            first.setNotePosition(.spaceBetween3And4, for: .snare)
+            // Straight away, before the second one has heard of the first move.
+            second.setNotePosition(.line1, for: .kick)
+            #expect(second.getNotePosition(for: .snare) == .spaceBetween3And4)
+
+            for _ in 0..<100 where first.getNotePosition(for: .kick) != .line1 {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(first.getNotePosition(for: .kick) == .line1)
+
+            let stored = DrumNotationSettingsManager.loadPositions(from: userDefaults)
+            #expect(stored[.snare] == .spaceBetween3And4)
+            #expect(stored[.kick] == .line1)
+        }
+    }
+
     @Test("DrumNotationSettingsManager setNotePosition persists immediately")
     func drumNotationSettingsManagerSetAndGet() async throws {
         try await TestSetup.withTestSetup {

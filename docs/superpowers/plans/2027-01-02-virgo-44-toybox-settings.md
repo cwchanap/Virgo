@@ -10,9 +10,9 @@ One PR for the whole ticket. The spec owns the design values and decisions. This
 
 Nothing on screen changes in this step, except the kick's name in Settings.
 
-- [ ] Add `ToyboxDrumPicture` with a gallery section.
-- [ ] Move `DrumNotationSettingsManager` to its own file and let it reload when the setting changes elsewhere.
-- [ ] Give the staff positions their player-facing names, remove the unused preview offsets, and rename "Kick Drum" to "Kick".
+- [x] Add `ToyboxDrumPicture` with a gallery section.
+- [x] Move `DrumNotationSettingsManager` to its own file and let it reload when the setting changes elsewhere.
+- [x] Give the staff positions their player-facing names, remove the unused preview offsets, and rename "Kick Drum" to "Kick".
 
 ### 2. Drum notation
 
